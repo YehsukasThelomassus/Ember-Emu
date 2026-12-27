@@ -225,7 +225,8 @@ if (TARGET dynarmic::dynarmic)
     target_sources(tests PRIVATE core/jit_rsqrt_estimate.cpp)
     target_sources(tests PRIVATE core/jit_recip_estimate.cpp)
     target_sources(tests PRIVATE core/jit_round_int.cpp core/jit_long_block.cpp)
-    target_sources(tests PRIVATE core/jit_codegen.cpp core/jit_fcma_half.cpp)
+    target_sources(tests PRIVATE core/jit_codegen.cpp core/jit_fcma_half.cpp
+                                 core/jit_vector_fp_arith.cpp)
     target_link_libraries(tests PRIVATE dynarmic::dynarmic)
 endif()
 
