@@ -155,6 +155,7 @@ static FileSys::VirtualFile VfsDirectoryCreateFileWrapper(const FileSys::Virtual
 
 // Common //
 #include "common/frizti_settings.h"
+#include "common/fs/atomic_file.h"
 #include "common/fs/file.h"
 #include "common/fs/fs.h"
 #include "common/logging.h"
@@ -736,8 +737,7 @@ Settings::Frizti::Record LoadFriztiRecord() {
 
 void SaveFriztiRecord(const Settings::Frizti::Record& record) {
     const std::string text = Settings::Frizti::SerializeRecord(record);
-    if (Common::FS::WriteStringToFile(FriztiRecordPath(), Common::FS::FileType::TextFile, text) !=
-        text.size()) {
+    if (!Common::FS::ReplaceFileContents(FriztiRecordPath(), text)) {
         LOG_WARNING(Frontend, "Could not write {}",
                     Common::FS::PathToUTF8String(FriztiRecordPath()));
     }

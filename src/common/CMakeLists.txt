@@ -79,6 +79,8 @@ add_library(
     free_region_manager.h
     frizti_settings.cpp
     frizti_settings.h
+    fs/atomic_file.cpp
+    fs/atomic_file.h
     fs/file.cpp
     fs/file.h
     fs/fs.cpp
