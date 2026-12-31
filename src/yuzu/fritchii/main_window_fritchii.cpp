@@ -13,6 +13,7 @@
 #include "qt_common/qt_common.h"
 #include "qt_common/util/game.h"
 #include "ui_main.h"
+#include "yuzu/fritchii/ember_adaptive.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
 #include "yuzu/fritchii/game_controls.h"
@@ -57,7 +58,15 @@ void MainWindow::SetUpFritchiiUi() {
         *ui, *this,
         {.export_log = [this] { OnExportLog(); },
          .whats_new = [this] { FritchiiUi::ShowWhatsNew(this); },
-         .delete_shader_cache = [delete_shader_cache] { delete_shader_cache(OcarinaOfTime); }});
+         .delete_shader_cache = [delete_shader_cache] { delete_shader_cache(OcarinaOfTime); },
+         .auto_setup = [this] { ShowEmberSetup(false); },
+         .adaptive_tuning =
+             [this] {
+                 if (EmberAdaptive::ShowWindow(this, emulation_running || boot_in_progress)) {
+                     UpdateOotFpsButton();
+                     OnSaveConfig();
+                 }
+             }});
 
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.

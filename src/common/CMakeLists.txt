@@ -50,6 +50,7 @@ add_library(
     jit_symbols.h
     frame_budget.cpp
     frame_budget.h
+    frame_samples.h
     lowend_sim.cpp
     lowend_sim.h
     nx2_hitch.cpp
@@ -79,6 +80,8 @@ add_library(
     free_region_manager.h
     frizti_settings.cpp
     frizti_settings.h
+    fs/atomic_file.cpp
+    fs/atomic_file.h
     fs/file.cpp
     fs/file.h
     fs/fs.cpp

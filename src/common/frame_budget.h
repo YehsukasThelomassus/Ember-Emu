@@ -25,6 +25,7 @@ inline constexpr size_t Groups = static_cast<size_t>(Group::Count);
 
 namespace Detail {
 inline std::atomic<bool> g_wanted{};
+inline std::atomic<bool> g_sampled{};
 inline std::atomic<u64> g_gpu_busy_ns{};
 /// 0: no GPU measurement yet, 1: timestamps work, 2: the GPU or driver can't time the queue.
 inline std::atomic<u8> g_gpu_state{};
@@ -35,9 +36,21 @@ inline void SetWanted(bool wanted) {
     Detail::g_wanted.store(wanted, std::memory_order_relaxed);
 }
 
-/// Whether anything shows the rows (the scheduler times submissions only then).
+/// From Ember Adaptive Tuning: the GPU's busy time is read for a moment, whatever the overlay
+/// shows. Apart from SetWanted, so neither switches the other's measurement off.
+inline void SetSampled(bool sampled) {
+    Detail::g_sampled.store(sampled, std::memory_order_relaxed);
+}
+
+/// Whether anything needs the times (the scheduler times submissions only then).
 [[nodiscard]] inline bool Wanted() {
-    return Detail::g_wanted.load(std::memory_order_relaxed);
+    return Detail::g_wanted.load(std::memory_order_relaxed) ||
+           Detail::g_sampled.load(std::memory_order_relaxed);
+}
+
+/// All GPU busy time measured so far, for a reader of its own differences (Take has one caller).
+[[nodiscard]] inline u64 GpuBusyNs() {
+    return Detail::g_gpu_busy_ns.load(std::memory_order_relaxed);
 }
 
 /// From the scheduler: GPU busy time from submissions that finished.

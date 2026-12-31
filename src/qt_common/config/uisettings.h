@@ -162,6 +162,10 @@ struct Values {
     // The one-time offer of "OoT occlusion speed-up: Full" (yuzu/fritchii/occlusion_offer.cpp):
     // empty, "pending" (a game could use it), or the answer. Never asked again once answered.
     Setting<std::string> fritchii_occl_offer{linkage, {}, "fritchii_occl_offer", Category::Ui};
+    // Ember Auto Setup (yuzu/fritchii/ember_setup.cpp): empty until answered, then the choice.
+    Setting<std::string> ember_setup{linkage, {}, "ember_setup", Category::Ui};
+    // Ember Adaptive Tuning (yuzu/fritchii/ember_adaptive.cpp): empty suggests, "auto" or "off".
+    Setting<std::string> ember_tuning{linkage, {}, "ember_tuning", Category::Ui};
 
     // Linux/MinGW may support (requires libdl support)
     SwitchableSetting<bool> enable_gamemode{linkage,

@@ -33,6 +33,7 @@
 #include <QScrollArea>
 #include <QStyleFactory>
 
+#include "common/fs/atomic_file.h"
 #include "common/fs/fs_paths.h"
 #include "common/fs/path_util.h"
 #include "frontend_common/profile_import.h"
@@ -239,6 +240,13 @@ void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& 
     // Tools: setup tools first; Amiibo; rarely used things under Advanced.
     QMenu* tools = ui.menu_Tools;
     tools->clear();
+    auto* auto_setup = new QAction(tr("Ember A&uto Setup..."), &window);
+    QObject::connect(auto_setup, &QAction::triggered, &window, hooks.auto_setup);
+    tools->addAction(auto_setup);
+    auto* tuning = new QAction(tr("Ember Adaptive &Tuning..."), &window);
+    QObject::connect(tuning, &QAction::triggered, &window, hooks.adaptive_tuning);
+    tools->addAction(tuning);
+    tools->addSeparator();
     tools->addAction(ui.action_Install_Keys);
     tools->addMenu(ui.menuInstall_Firmware);
     tools->addAction(ui.action_Verify_installed_contents);
@@ -627,10 +635,8 @@ bool ClearOcarinaGameOverrides() {
     QByteArray text = file.readAll();
     file.close();
     text.replace("\\use_global=false", "\\use_global=true");
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return false;
-    }
-    const bool ok = file.write(text) == text.size();
+    const bool ok = Common::FS::ReplaceFileContents(
+        file.filesystemFileName(), {text.constData(), static_cast<size_t>(text.size())});
     LOG_INFO(Frontend, "Ocarina of Time's game-specific settings back on the global ones: {}",
              ok ? "done" : "failed");
     return ok;

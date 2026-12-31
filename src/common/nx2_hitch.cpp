@@ -16,6 +16,7 @@
 #include <fmt/format.h>
 
 #include "common/cpu_features.h"
+#include "common/frame_samples.h"
 #include "common/fritchii_jit_list.h"
 #include "common/fs/path_util.h"
 #include "common/host_memory.h"
@@ -1075,6 +1076,7 @@ void RegisterThread(const char* name) {
 }
 
 void OnPresent(long long gap_us) {
+    FrameSamples::g_presents.Note(gap_us);
     g_hang_last_present_ns.store(NowNs(), std::memory_order_relaxed);
     g_hang_presents.fetch_add(1, std::memory_order_relaxed);
     [[maybe_unused]] static const bool hang_watch = StartHangWatch();

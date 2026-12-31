@@ -3191,6 +3191,15 @@ never asked again. FRITCHII_OCCL_OFFER=0 never asks; =ask asks at every plain la
 (screenshots). In the settings, Full is greyed out where it can't act (the picked card runs one
 follower without FRITCHII_ONEF_OCCL: by default NVIDIA, Intel and RADV), with one tooltip line.
 
+Ember Auto Setup (Ember): one window at the first plain launch answers this question, the one about
+the recommended settings, Max Resolution's and the 60 / 30 FPS one. FRITCHII_EMBER_SETUP=0 brings
+the separate questions back; =ask shows the window at every plain launch.
+
+Ember Adaptive Tuning (Ember): collects every present's gap while OoT runs docked, without pauses,
+loads, shader builds and the first minute, and after a game may suggest one step of the render
+height (Tools > Ember Adaptive Tuning: suggest, automatic, off). Results: config/ember-tuning.ini;
+log: "Ember Adaptive Tuning: ...". FRITCHII_EMBER_TUNING=0 measures and asks nothing.
+
 Preparing shaders: the extensions change files the stamp hashes, but no prepared pipeline (every
 new SPIR-V path runs only for a variant made during play, never stored on disk; any other module
 is byte-identical; vk_graphics_pipeline.cpp gained draw-time code only). Nx2ShaderStamp.cmake maps

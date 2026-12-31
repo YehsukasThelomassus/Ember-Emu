@@ -6,10 +6,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <optional>
 #include <string_view>
+#include <thread>
+#include "common/fs/atomic_file.h"
 #include "common/fs/fs.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
@@ -83,23 +86,11 @@ void Config::WriteToIni() const {
         break;
     }
     LOG_INFO(Config, "Writing {} configuration to: {}", config_type, config_loc);
-    FILE* fp = nullptr;
-#ifdef _WIN32
-    fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb");
-#else
-    fp = fopen(config_loc.c_str(), "wb");
-#endif
-
-    if (fp == nullptr) {
-        LOG_ERROR(Frontend, "Config file could not be saved!");
-        return;
-    }
-
-    CSimpleIniA::FileWriter writer(fp);
-    const SI_Error rc = config->Save(writer, false);
-    fclose(fp);
-    if (rc < 0) {
-        LOG_ERROR(Frontend, "Config file could not be saved!");
+    // Never the file itself: a crash or a full disk while it is written would lose every setting.
+    std::string text;
+    const SI_Error rc = config->Save(text, false);
+    if (rc < 0 || !FS::ReplaceFileContents(FS::ToU8String(config_loc), text)) {
+        LOG_ERROR(Frontend, "Config file could not be saved! The previous one was kept.");
     } else if (on_written) {
         on_written(*this);
     }
@@ -113,7 +104,13 @@ void Config::SetUpIni() {
     FILE* fp = nullptr;
 #ifdef _WIN32
     _wfopen_s(&fp, Common::UTF8ToUTF16W(config_loc).data(), L"rb, ccs=UTF-8");
-    if (fp == nullptr) {
+    // Another program (a virus scanner, a backup) may hold the file for a moment. Only a file
+    // that is not there is created: opening an existing one to write would empty it.
+    for (int attempt = 0; fp == nullptr && attempt < 25 && FS::Exists(config_loc); ++attempt) {
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        _wfopen_s(&fp, Common::UTF8ToUTF16W(config_loc).data(), L"rb, ccs=UTF-8");
+    }
+    if (fp == nullptr && !FS::Exists(config_loc)) {
         fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb, ccs=UTF-8");
     }
 #else

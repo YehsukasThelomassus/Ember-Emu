@@ -271,6 +271,7 @@ private:
         Silent,   ///< sets the tuned values when the revision is new (fresh config, Reset)
         AskFirst, ///< app start: a player with an earlier version's settings is asked first
         Keep,     ///< after Restore Settings: the restored settings stay, this revision handled
+        Chosen,   ///< the player picked one of Ember Auto Setup's choices: the whole set
     };
     void MigrateFriztiSettings(FriztiStart start = FriztiStart::Silent);
     /// Hardware-gated recommended settings, once the cards are known (after NoteCards): today
@@ -411,6 +412,9 @@ private slots:
     void OnConfigure();
     /// Asks whether Ocarina of Time runs at 60 or 30 FPS (Settings::values.oot_30fps).
     void AskOotFrameRate();
+    /// Ember Auto Setup (yuzu/fritchii/ember_setup.h): asks, backs the settings up, applies and
+    /// saves. `first`: the launch that asks by itself, where closing the window is an answer.
+    void ShowEmberSetup(bool first);
     void OnConfigureTas();
     void OnDecreaseVolume();
     void OnIncreaseVolume();
