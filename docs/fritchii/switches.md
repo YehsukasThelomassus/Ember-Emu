@@ -8652,3 +8652,53 @@ their own. 1 = strict with guards, 3 = strict without, 0 = off. Check the `CPU p
   restores the locked path.
 - FRITCHII_COLD_SWEEP_KEEP_RESAMPLED=3 (range keep) measured: 10,070 targets kept (8,955 by range) for no fewer losses;
   the default stays 1.
+
+### EDEN_NX2_CLAIM_HELD_BUILDS, FRITCHII_HELD_BUILD_BOOST
+
+Both boot, default 1, 0 = as Fritchii 6.5. They shorten the wait of a draw held for an unbuilt
+native graphics pipeline and change neither what is built nor what is drawn (Fritchii #62 by
+ServerOmega; the boost is written anew, since #62's never lowered the worker again on Windows).
+- EDEN_NX2_CLAIM_HELD_BUILDS: the scheduler thread runs the build itself when no worker has started
+  it, instead of waiting for the first in, first out queue to reach it.
+- FRITCHII_HELD_BUILD_BOOST: a worker already running the build does so at normal instead of below
+  normal priority until it is done (common/thread_boost.h). It matters when every logical processor
+  is busy.
+#62's third part, a cap after which held draws are skipped, is not in: it can drop a draw into a
+layer the game renders once. FRITCHII_PIPELINE_WAIT_BUDGET is the existing opt-in for that trade.
+Compare "ms of draws held for unbuilt pipelines" in the "Async discard in the last 10 s" line.
+
+### FRITCHII_ASYNC_REDRAWN_DEPTH on AMD
+
+Boot. Ember turns it on by default on AMD's proprietary driver too (Fritchii 6.5: Intel's Windows
+driver only). FRITCHII_ASYNC_REDRAWN already skips a new object's colour draw while its pipeline
+compiles, but its depth pre-pass draw still held the frame. That draw is now skipped too, only into
+targets written in each of the last 8 frames. The object shows up a little later; layers drawn
+once, occlusion counting draws and first-time targets still wait. 0 = as 6.5. Not measured in a game.
+
+### EDEN_NX2_DEFER_WFI
+
+Boot, default 1, 0 = as Fritchii 6.5. A guest wait for idle inside a render pass whose draws wrote
+nothing but its attachments, with no query result waiting to be synced, keeps the pass open instead
+of ending it and recording a full barrier. The pass ends at the next draw that samples one of its
+attachments (the rule the fragment barrier already uses). Draws with storage writes or transform
+feedback, and pending query syncs, take the full wait as before. Port of zortos293/Lichii 19fb883e5b
+(Augusto Almeida). If something flickers that did not before, try 0 first.
+
+### EDEN_NX2_MARK_KEPT_VERTEX
+
+Boot, default 1, 0 = as Fritchii 6.5. A draw marks the vertex buffers it keeps bound from an earlier
+draw as used, not only the ones it binds. Without the mark, an upload to such a buffer could be
+moved ahead of the draw once the GPU was done with the earlier draw, and the draw read the newer
+bytes. The vertex part of zortos293/Lichii #4152 (st0vE).
+
+### FRITCHII_VRR_CADENCE
+
+Boot, default 0. 1 spaces the frames evenly at the game's own rate where the driver has no present
+wait (AMD on Windows), for a variable refresh display. A frame is held for a few milliseconds so
+that it is presented on time, which costs that much input delay. When the game runs uncapped or
+below its rate, only early frames are held, by at most 6 ms. Replaces the present-wait pacer where
+there is one. A 10-second report line in the log tells what it did. From Fritchii PR #79
+(kakavasha729), where it was on by default for AMD.
+
+FRITCHII_CADENCE_RENDER_WAIT=1 (boot, default 0): with the cadence on, always wait until the GPU has
+rendered the frame, also when it is already due.

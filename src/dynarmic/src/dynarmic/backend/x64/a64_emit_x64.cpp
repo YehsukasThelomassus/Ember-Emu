@@ -1592,7 +1592,7 @@ void A64EmitX64::GenCntpctFallback() {
 void A64EmitX64::EmitA64GetCNTPCT(A64EmitContext& ctx, IR::Inst* inst) {
     if (cntpct_fallback != nullptr) {
         // FRITCHII_JIT_INLINE_CNTPCT: WallClock::GetCNTPCT inline, bit for bit:
-        // MultiplyHigh(FencedRDTSC(), factor). The factor is read here at run time, so a
+        // MultiplyHigh(OrderedRDTSC(), factor). The factor is read here at run time, so a
         // changed CPU clock or core speed sync (factor 0) takes the host call again.
         ctx.reg_alloc.ScratchGpr(code, HostLoc::RAX);
         const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr(code, HostLoc::RDX);
@@ -1601,7 +1601,6 @@ void A64EmitX64::EmitA64GetCNTPCT(A64EmitContext& ctx, IR::Inst* inst) {
         Xbyak::Label done;
         code.lfence();
         code.rdtsc();
-        code.lfence();
         code.shl(rdx, 32);
         code.or_(rax, rdx);
         code.mov(tmp, reinterpret_cast<u64>(conf.inline_cntpct_factor));

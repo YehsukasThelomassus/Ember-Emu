@@ -310,7 +310,7 @@ struct UserConfig {
     bool wall_clock_cntpct = false;
 
     /// Fritchii (FRITCHII_JIT_INLINE_CNTPCT, x86-64 backend, with wall_clock_cntpct): CNTPCT_EL0
-    /// reads are computed in the block as the high 64 bits of lfence; rdtsc; lfence times
+    /// reads are computed in the block as the high 64 bits of lfence; rdtsc times
     /// *inline_cntpct_factor, the same as the host's WallClock::GetCNTPCT. A factor of 0 (read at
     /// run time) calls GetCNTPCT through a thunk that keeps every register. nullptr = always the
     /// host call, as before.

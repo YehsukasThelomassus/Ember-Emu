@@ -8825,9 +8825,20 @@ void RasterizerVulkan::WaitForIdle() {
                                                "RasterizerVulkan::WaitForIdle");
         }
     }
+    // EDEN_NX2_DEFER_WFI (boot, default 1; port of zortos293/Lichii 19fb883e5b by Augusto Almeida):
+    // in a render pass whose draws stored nothing outside its attachments, with no query result to
+    // sync, the pass stays open. The next draw that samples one of its attachments, or follows a
+    // draw that stores, ends it (Configure's HasFragmentBarrier test), and EndRenderPass has the
+    // attachments' barriers. Before, every wait for idle ended the pass. 0: as before.
+    static const bool defer_clean_wfi = [] {
+        const char* const value = std::getenv("EDEN_NX2_DEFER_WFI");
+        return value == nullptr || value[0] != '0';
+    }();
+    const bool clean_pass = defer_clean_wfi && scheduler.IsRenderPassActive() &&
+                            !scheduler.RenderPassHasStores() && !query_cache.HasPendingSync();
     query_cache.NotifyWFI();
 
-    if (device.IsMoltenVK() && scheduler.IsRenderPassActive()) {
+    if ((clean_pass || device.IsMoltenVK()) && scheduler.IsRenderPassActive()) {
         scheduler.DeferFragmentBarrier();
         fence_manager.SignalOrdering();
         return;

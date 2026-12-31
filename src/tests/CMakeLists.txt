@@ -147,6 +147,7 @@ add_executable(tests
     common/scratch_buffer.cpp
     common/slot_vector.cpp
     common/sparse_large_vector.cpp
+    common/thread_boost.cpp
     common/thread_pinning.cpp
     common/undefined_fix.cpp
     common/unique_function.cpp
@@ -201,7 +202,7 @@ target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain
 
 if (TARGET dynarmic::dynarmic)
     target_sources(tests PRIVATE core/window_trace.cpp)
-    target_sources(tests PRIVATE core/jit_fdiv_2s.cpp)
+    target_sources(tests PRIVATE core/jit_fdiv_2s.cpp core/jit_vector_forwarding.cpp)
     target_sources(tests PRIVATE core/jit_rsqrt_estimate.cpp)
     target_sources(tests PRIVATE core/jit_recip_estimate.cpp)
     target_link_libraries(tests PRIVATE dynarmic::dynarmic)
