@@ -43,10 +43,10 @@ std::vector<Item> Items(const std::vector<VkDeviceInfo::Record>& records) {
     // v6.1 tied the GPU threads to the P-cores, which halved fps on some 12th to 14th gen Intel
     // CPUs; 6.2 lets Windows place them and turns off a leftover EDEN_HYBRID_CORES=0 (main.cpp).
     if (Common::IntelHybridCpu()) {
-        items.push_back({QObject::tr("Fixed in 6.2: Intel 12th to 14th gen"),
-                         QObject::tr("The fps drop on Intel CPUs with P-cores and E-cores is fixed. "
+        items.push_back({QObject::tr("Intel 12th to 14th gen"),
+                         QObject::tr("The fps drop on Intel CPUs with P-cores and E-cores was fixed in Fritchii 6.2. "
                                      "You don't need EDEN_HYBRID_CORES=0 any more: if you had "
-                                     "added it, Fritchii turned it off for you.")});
+                                     "added it, Ember turned it off for you.")});
     }
     items.insert(items.end(), {
         {QObject::tr("Killing enemies"),
@@ -66,7 +66,7 @@ std::vector<Item> Items(const std::vector<VkDeviceInfo::Record>& records) {
                                      "tested default.")});
     }
     items.push_back({QObject::tr("Mods"),
-                     QObject::tr("A mod that changes the same game code as Fritchii can turn off "
+                     QObject::tr("A mod that changes the same game code as Ember can turn off "
                                  "high refresh. Ctrl+U tells you which one.")});
     items.push_back({QObject::tr("Weaker PCs and Steam Deck"),
                      QObject::tr("Keep Max Resolution off and pick a lower Resolution in "
@@ -114,7 +114,7 @@ QLabel* Label(const QString& text, const char* object_name) {
 void ShowImpl(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records, bool first) {
     const auto items = Items(records);
     const QString title = QObject::tr("Good to know: very important, please read");
-    const QString footer = QObject::tr("Anything else: Help > Export Log, then send it to us.");
+    const QString footer = QObject::tr("Anything else: Help > Export Log, then Help > Report a Problem.");
 
     if (!FritchiiUi::Enabled()) {
         QStringList lines;
@@ -136,7 +136,7 @@ void ShowImpl(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records,
 
     ReadFirstDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("FritchiiKnownIssues"));
-    dialog.setWindowTitle(QObject::tr("Fritchii: very important, please read"));
+    dialog.setWindowTitle(QObject::tr("Ember: very important, please read"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     dialog.setMinimumWidth(640);
     auto* layout = new QVBoxLayout(&dialog);

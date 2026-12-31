@@ -227,7 +227,7 @@ RequestResult Fetch(const std::string& url, const std::string& path) {
         httplib::Request request{
             .method = "GET",
             .path = path,
-            .headers = {{"Accept", "application/vnd.github+json"}, {"User-Agent", "Fritchii"}},
+            .headers = {{"Accept", "application/vnd.github+json"}, {"User-Agent", "Ember"}},
         };
 
         client->set_follow_location(true);
@@ -265,7 +265,7 @@ ReleaseList GetReleases() {
     const auto response = Fetch(url, Common::g_build_auto_update_api_path);
 
     if (!response.body) {
-        LOG_WARNING(Common, "Failed to get Fritchii releases");
+        LOG_WARNING(Common, "Failed to get Ember releases");
         return {.status = response.status};
     }
 

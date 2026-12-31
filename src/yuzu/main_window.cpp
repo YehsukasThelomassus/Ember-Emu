@@ -824,11 +824,11 @@ bool AskUseRecommendedSettings() {
     const QString title = MainWindow::tr("Use the recommended settings?");
     const QString lead =
         (!version.isEmpty() && version.front().isDigit()
-             ? MainWindow::tr("Fritchii %1 comes with settings tuned for OoT.").arg(version)
-             : MainWindow::tr("Fritchii comes with settings tuned for OoT.")) +
+             ? MainWindow::tr("Ember %1 comes with settings tuned for OoT.").arg(version)
+             : MainWindow::tr("Ember comes with settings tuned for OoT.")) +
         QLatin1Char(' ') + MainWindow::tr("Your own changes would be replaced.");
     if (!FritchiiUi::ApplyTheme()) {
-        QMessageBox box(QMessageBox::Question, QStringLiteral("Fritchii"), title,
+        QMessageBox box(QMessageBox::Question, QStringLiteral("Ember"), title,
                         QMessageBox::NoButton);
         box.setInformativeText(lead);
         QPushButton* const use =
@@ -840,7 +840,7 @@ bool AskUseRecommendedSettings() {
     }
     QDialog dialog;
     dialog.setObjectName(QStringLiteral("FritchiiSettingsPrompt"));
-    dialog.setWindowTitle(QStringLiteral("Fritchii"));
+    dialog.setWindowTitle(QStringLiteral("Ember"));
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(40, 34, 40, 30);
     layout->setSpacing(14);
@@ -2473,7 +2473,7 @@ bool MainWindow::LoadROM(const QString& filename, Service::AM::FrontendAppletPar
                     tr("Error while loading ROM! %1", "%1 signifies a numeric error code.")
                         .arg(QString::fromStdString(error_code));
                 const auto description =
-                    tr("%1<br>Please redump your files or ask on Discord/Stoat for help.",
+                    tr("%1<br>Please dump your own files again and try once more.",
                        "%1 signifies an error string.")
                         .arg(QString::fromStdString(
                             GetResultStatusString(static_cast<Loader::ResultStatus>(error_id))));
@@ -2556,7 +2556,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
     if (close_pending) {
         return;
     }
-    LOG_INFO(Frontend, "Fritchii starting...");
+    LOG_INFO(Frontend, "Ember starting...");
 
     if (params.program_id == 0 ||
         params.program_id > static_cast<u64>(Service::AM::AppletProgramId::MaxProgramId)) {
@@ -2609,7 +2609,7 @@ void MainWindow::BootGame(const QString& filename, Service::AM::FrontendAppletPa
                    "Vulkan, 1x resolution, GPU Fast, asynchronous shaders, BC3, conservative VRAM, "
                    "reactive flushing off, FIFO Relaxed VSync, handheld mode, ScaleForce, and "
                    "FXAA.\n\n"
-                   "They apply to Mario Kart World until Fritchii is closed. Your saved settings "
+                   "They apply to Mario Kart World until Ember is closed. Your saved settings "
                    "are not changed."),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
         LOG_INFO(Config, "MKW recommended settings accepted: {}", use_recommended_mkw_settings);
@@ -2934,7 +2934,7 @@ void MainWindow::AbandonEmulationThread() {
                  "Emulation thread failed to stop ({} ms, {} ms since its last progress), "
                  "ending the process{}",
                  emu_force_stop_clock.elapsed(), emu_progress_clock.elapsed(),
-                 close_pending ? "" : " and starting Fritchii again");
+                 close_pending ? "" : " and starting Ember again");
     Common::Log::Stop();
     if (!close_pending) {
         QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
@@ -4076,7 +4076,7 @@ void MainWindow::OnOpenModsPage() {
 }
 
 void MainWindow::OnOpenUserHandbook() {
-    OpenURL(QUrl(QStringLiteral("https://github.com/Frizti/Fritchii#readme")));
+    OpenURL(QUrl(QStringLiteral("https://github.com/YehsukasThelomassus/Ember-Emu#readme")));
 }
 
 void MainWindow::ToggleFullscreen() {
@@ -4366,7 +4366,7 @@ void MainWindow::OnConfigure() {
 
         if (!restore.isEmpty() && !FritchiiUi::RestoreSettingsFiles(restore)) {
             QMessageBox::warning(this, tr("Restore Settings"),
-                                 tr("Some settings could not be restored. Fritchii's defaults "
+                                 tr("Some settings could not be restored. Ember's defaults "
                                     "fill the gaps."));
         }
         config = std::make_unique<QtConfig>();
@@ -4786,8 +4786,8 @@ void MainWindow::SetUpProfilingMode() {
         if (on == ProfilingMode::Active()) {
             return;
         }
-        QString text = on ? tr("Restart Fritchii to turn profiling mode on.")
-                          : tr("Restart Fritchii to turn profiling mode off.");
+        QString text = on ? tr("Restart Ember to turn profiling mode on.")
+                          : tr("Restart Ember to turn profiling mode off.");
         if (emulation_running || boot_in_progress) {
             text += QStringLiteral("\n\n") + tr("Save your game first.");
         }
@@ -5629,7 +5629,7 @@ void MainWindow::OnEmulatorUpdateAvailable() {
         QString text;
         switch (result.failure) {
         case UpdateChecker::Failure::RateLimited:
-            text = tr("Could not check for updates: GitHub rate limit reached. Fritchii will try "
+            text = tr("Could not check for updates: GitHub rate limit reached. Ember will try "
                       "again at the next start.");
             break;
         case UpdateChecker::Failure::Http:
@@ -5696,7 +5696,7 @@ void MainWindow::ShowRestartNote() {
         QTimer::singleShot(1000, this, &MainWindow::ShowRestartNote);
         return;
     }
-    QMessageBox::information(this, tr("Fritchii"), restart_note);
+    QMessageBox::information(this, tr("Ember"), restart_note);
 }
 
 void MainWindow::ShowUpdate(const UpdateChecker::CheckResult& result) {
@@ -6272,7 +6272,7 @@ void MainWindow::OnCheckGraphicsBackend() {
         UISettings::values.gui_force_x11.SetValue(true);
         GraphicsBackend::SetForceX11(true);
         QMessageBox::information(this, tr("Restart Required"),
-                                 tr("Restart Fritchii to apply the X11 backend."));
+                                 tr("Restart Ember to apply the X11 backend."));
     }
 }
 #endif
@@ -6397,8 +6397,8 @@ bool MainWindow::ConfirmClose() {
         UISettings::values.confirm_before_stopping.GetValue() == ConfirmStop::Ask_Based_On_Game)
         return true;
 
-    const auto text = tr("Are you sure you want to close Fritchii?");
-    return question(this, tr("Fritchii"), text);
+    const auto text = tr("Are you sure you want to close Ember?");
+    return question(this, tr("Ember"), text);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
@@ -6512,7 +6512,7 @@ bool MainWindow::ConfirmChangeGame() {
 
     // Use custom question to link controller navigation
     return question(
-        this, tr("Fritchii"),
+        this, tr("Ember"),
         tr("Are you sure you want to stop the emulation? Any unsaved progress will be lost."),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 }
@@ -6521,10 +6521,10 @@ bool MainWindow::ConfirmForceLockedExit() {
     if (QtCommon::emu_thread == nullptr)
         return true;
 
-    const auto text = tr("The currently running application has requested Fritchii to not exit.\n\n"
+    const auto text = tr("The currently running application has requested Ember to not exit.\n\n"
                          "Would you like to bypass this and exit anyway?");
 
-    return question(this, tr("Fritchii"), text);
+    return question(this, tr("Ember"), text);
 }
 
 void MainWindow::RequestGameExit() {

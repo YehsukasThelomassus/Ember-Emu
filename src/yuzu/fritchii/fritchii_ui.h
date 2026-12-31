@@ -64,9 +64,12 @@ struct GraphicsHooks {
 [[nodiscard]] const char* LoadingBarStyle();
 
 /// The Fritchii Discord server and the owner's donation page, opened in the browser.
-inline constexpr const char* DiscordInvite = "https://discord.gg/fritchii";
+inline constexpr const char* ProjectPage = "https://github.com/YehsukasThelomassus/Ember-Emu";
+inline constexpr const char* IssuesPage =
+    "https://github.com/YehsukasThelomassus/Ember-Emu/issues";
+/// Frizti's own page: Ember takes no donations.
 inline constexpr const char* DonateLink = "https://buymeacoffee.com/frizti";
-void OpenDiscord();
+void OpenIssues();
 void OpenDonate();
 /// Help > Copy Data from Eden or Lichii (v5.8.1): asks, then restarts into the import.
 void CopyDataFromOldFolder(QMainWindow& window);

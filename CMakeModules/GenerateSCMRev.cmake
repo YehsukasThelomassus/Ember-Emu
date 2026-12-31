@@ -13,8 +13,8 @@ endfunction()
 
 get_timestamp(BUILD_DATE)
 
-# Fritchii (the Frizti fork, named Frizti v1..v3.5 before v4) releases are numbered v1, v2, v3.5, v4...:
-# dist/frizti_version.txt holds the number.
+# Ember (based on Fritchii 6.5): dist/frizti_version.txt holds the version, always written N.M or
+# N.M.P, as in the release tag "ember-v1.0". A CI build tag never changes the name or the version.
 set(FRIZTI_VERSION_FILE "${CMAKE_SOURCE_DIR}/dist/frizti_version.txt")
 if (EXISTS "${FRIZTI_VERSION_FILE}")
     file(STRINGS "${FRIZTI_VERSION_FILE}" FRIZTI_VERSION LIMIT_COUNT 1 REGEX "^[0-9]+([.][0-9]+)?([.][0-9]+)?$")
@@ -25,11 +25,11 @@ if (EXISTS "${FRIZTI_VERSION_FILE}")
     endif()
 endif()
 
-if (LICHII_BUILD_TAG MATCHES "^build-[0-9]+$")
-    set(BUILD_VERSION "${LICHII_BUILD_TAG}")
-    set(IS_DEV_BUILD false)
-elseif (FRIZTI_VERSION)
+if (FRIZTI_VERSION)
     set(BUILD_VERSION "v${FRIZTI_VERSION}")
+    set(IS_DEV_BUILD false)
+elseif (LICHII_BUILD_TAG MATCHES "^build-[0-9]+$")
+    set(BUILD_VERSION "${LICHII_BUILD_TAG}")
     set(IS_DEV_BUILD false)
 elseif (DEFINED GIT_RELEASE)
     set(BUILD_VERSION "${GIT_TAG}")
@@ -47,8 +47,8 @@ else()
     set(IS_NIGHTLY_BUILD false)
 endif()
 
-if (FRIZTI_VERSION AND NOT LICHII_BUILD_TAG MATCHES "^build-[0-9]+$")
-    # Logs keep the commit: "Fritchii vN | <branch>-<commit>".
+if (FRIZTI_VERSION)
+    # Logs keep the commit: "Ember vN.M | <branch>-<commit>".
     string(SUBSTRING ${GIT_COMMIT} 0 10 GIT_DESC)
 else()
     set(GIT_DESC ${BUILD_VERSION})
@@ -56,25 +56,25 @@ endif()
 
 # Generate cpp with Git revision from template
 
-set(BUILD_AUTO_UPDATE_STABLE_REPO "zortos293/Lichii")
+set(BUILD_AUTO_UPDATE_STABLE_REPO "YehsukasThelomassus/Ember-Emu")
 set(BUILD_AUTO_UPDATE_STABLE_API "api.github.com")
-set(BUILD_AUTO_UPDATE_API_PATH "/repos/zortos293/Lichii/releases?per_page=100")
+set(BUILD_AUTO_UPDATE_API_PATH "/repos/YehsukasThelomassus/Ember-Emu/releases?per_page=100")
 set(BUILD_AUTO_UPDATE_WEBSITE "https://github.com")
-set(BUILD_AUTO_UPDATE_REPO "zortos293/Lichii")
+set(BUILD_AUTO_UPDATE_REPO "YehsukasThelomassus/Ember-Emu")
 if (NIGHTLY_BUILD)
-    set(REPO_NAME "Lichii Nightly")
-elseif (FRIZTI_VERSION AND NOT LICHII_BUILD_TAG MATCHES "^build-[0-9]+$")
-    set(REPO_NAME "Fritchii")
+    set(REPO_NAME "Ember Nightly")
+elseif (FRIZTI_VERSION)
+    set(REPO_NAME "Ember")
 else()
     set(REPO_NAME "Lichii")
 endif()
 
 # What players see (title bar, About, update messages): dist/frizti_version_label.txt when it
-# exists (v6: "v6.0 Beta", the .0 for 60 fps), else the version. The number in
-# dist/frizti_version.txt stays what updaters parse (N.0 is spelled N there).
+# exists (for a name such as "v1.1 Beta"), else the version. The number in dist/frizti_version.txt
+# stays what the updater parses.
 set(BUILD_LABEL "${BUILD_VERSION}")
 set(FRIZTI_LABEL_FILE "${CMAKE_SOURCE_DIR}/dist/frizti_version_label.txt")
-if (FRIZTI_VERSION AND NOT LICHII_BUILD_TAG MATCHES "^build-[0-9]+$" AND EXISTS "${FRIZTI_LABEL_FILE}")
+if (FRIZTI_VERSION AND EXISTS "${FRIZTI_LABEL_FILE}")
     file(STRINGS "${FRIZTI_LABEL_FILE}" FRIZTI_LABEL LIMIT_COUNT 1)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FRIZTI_LABEL_FILE}")
     if (FRIZTI_LABEL)

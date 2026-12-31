@@ -265,8 +265,8 @@ QWidget* Home::MakePage() {
     layout->setContentsMargins(56, 24, 56, 36);
     layout->setSpacing(0);
 
-    // Discord and Donate in plain sight at the top right, with their names (2026-11-10: the
-    // rail's bare icons were easy to miss).
+    // The links in plain sight at the top right, with their names (2026-11-10: the rail's bare icons
+    // were easy to miss).
     auto* links = new QHBoxLayout;
     links->setSpacing(10);
     links->addStretch(1);
@@ -289,16 +289,7 @@ QWidget* Home::MakePage() {
         ShowSavesWindow(window, hooks.emulation_running);
     });
     links->addWidget(saves);
-    links->addWidget(link(QStringLiteral("community"), tr("Discord"), &OpenDiscord));
-    // Buy Me a Coffee (owner, 2026-11-12): the support link in its own yellow, so it is seen.
-    auto* coffee = new QPushButton(IconTinted(QStringLiteral("coffee"), QColor(0x1b, 0x1b, 0x1f), 18),
-                                   tr("Buy me a coffee"), page);
-    coffee->setObjectName(QStringLiteral("FritchiiCoffee"));
-    coffee->setIconSize(QSize(18, 18));
-    coffee->setCursor(Qt::PointingHandCursor);
-    coffee->setFocusPolicy(Qt::NoFocus);
-    connect(coffee, &QPushButton::clicked, this, [] { OpenDonate(); });
-    links->addWidget(coffee);
+    links->addWidget(link(QStringLiteral("community"), tr("Report a problem"), &OpenIssues));
     layout->addLayout(links);
     layout->addSpacing(28);
 

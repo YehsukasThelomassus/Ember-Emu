@@ -2147,7 +2147,7 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         }
         if (name == "main") {
             LOG_INFO(Loader,
-                     "    - Skipping mod \"{}\": it is Dark's Dynamic FPS, which Fritchii has "
+                     "    - Skipping mod \"{}\": it is Dark's Dynamic FPS, which Ember has "
                      "built in",
                      mod->GetName());
         }
