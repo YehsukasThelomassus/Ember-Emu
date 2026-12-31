@@ -1,0 +1,522 @@
+# SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds Ember for Windows x64 as Lichii builds its windows-x86_64-pgo package: clang-cl with ThinLTO
+# and Lichii's published profile. Nothing is published unless a run is started by hand with `publish`
+# set. Inputs reach the scripts through the environment, never through ${{ }} in their text.
+name: ember-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "CPU target: v3 needs AVX2 and is tuned for Zen 3, generic runs on older CPUs"
+        type: choice
+        options: [v3, generic]
+        default: v3
+      pgo_train:
+        description: "Build the instrumented program that records a new profile (never published)"
+        type: boolean
+        default: false
+      publish:
+        description: "What to do with the finished files (only from the ember branch)"
+        type: choice
+        options: ["no", draft, release]
+        default: "no"
+  push:
+    branches: [ember]
+    paths:
+      - "src/**"
+      - "CMakeLists.txt"
+      - "CMakeModules/**"
+      - "externals/**"
+      - "dist/**"
+      - "tools/ember/**"
+      - "tools/windows/**"
+      - "cpmfile.json"
+      - "lichii-windows.profdata"
+      - ".github/workflows/ember-windows.yml"
+
+  pull_request:
+    branches: [ember]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ember-windows-${{ github.ref }}-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}
+  cancel-in-progress: false
+
+env:
+  # The one place that names the product in file names.
+  ASSET_PREFIX: Ember
+  TAG_PREFIX: ember-v
+  VARIANT: ${{ inputs.variant || 'v3' }}
+  PGO_TRAIN: ${{ inputs.pgo_train || false }}
+  PUBLISH: ${{ inputs.publish || 'no' }}
+  # clang-cl puts a hash of the source file's path into the names of anonymous namespaces, and Lichii's
+  # profile holds the names made from this path. Sources compiled anywhere else would not match them.
+  SRC: D:/a/Lichii/Lichii
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 340
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      CCACHE_DIR: D:/a/Lichii/Lichii/.ccache
+      CCACHE_MAXSIZE: 3000M
+    steps:
+      - name: Refuse to publish what must not be published
+        run: |
+          set -euo pipefail
+          if [ "$PUBLISH" = no ]; then exit 0; fi
+          if [ "$PGO_TRAIN" = true ]; then echo "::error::An instrumented build is never published"; exit 1; fi
+          if [ "$GITHUB_REF" != refs/heads/ember ]; then echo "::error::Releases come from the ember branch only"; exit 1; fi
+
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Put the sources where the profile expects them
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$SRC")"
+          git clone --quiet --no-hardlinks "$GITHUB_WORKSPACE" "$SRC"
+          git -C "$SRC" checkout --quiet -B "${GITHUB_REF_NAME//\//-}" "$GITHUB_SHA"
+          git -C "$SRC" log -1 --format='%H %s'
+
+      - name: Read the version
+        id: version
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          file=dist/ember_version.txt
+          if [ ! -f "$file" ]; then file=dist/frizti_version.txt; fi
+          version=$(tr -d '\r' < "$file" | grep -m1 -oE '^[0-9]+(\.[0-9]+){0,2}$')
+          suffix=
+          if [ "$VARIANT" != v3 ]; then suffix+="-$VARIANT"; fi
+          if [ "$PGO_TRAIN" = true ]; then suffix+=-instrumented; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "EMBER_VERSION=$version" >> "$GITHUB_ENV"
+          echo "ZIP_NAME=$ASSET_PREFIX-v$version-Windows-x64$suffix.zip" >> "$GITHUB_ENV"
+          echo "SETUP_NAME=$ASSET_PREFIX-v$version-Setup$suffix.exe" >> "$GITHUB_ENV"
+
+      - name: Keep Windows Defender out of the build folders
+        shell: pwsh
+        run: |
+          try { Add-MpPreference -ExclusionPath $env:SRC, $env:RUNNER_TEMP } catch { Write-Host "Skipped: $_" }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Restore LLVM
+        id: llvm-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: llvm-win64-v1-${{ hashFiles('tools/windows/install-llvm.ps1') }}
+
+      - name: Install LLVM
+        shell: pwsh
+        run: ./tools/windows/install-llvm.ps1
+
+      - name: Save LLVM
+        if: github.ref == 'refs/heads/ember' && steps.llvm-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: ${{ steps.llvm-cache.outputs.cache-primary-key }}
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtcharts qtimageformats
+          cache: true
+
+      - name: Install ccache
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'ccache.zip'
+          & curl.exe -fsSL --retry 3 --retry-delay 2 -o $zip https://github.com/ccache/ccache/releases/download/v4.14.2/ccache-4.14.2-windows-x86_64.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download ccache' }
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne '6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84') {
+              throw 'ccache checksum mismatch'
+          }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP 'ccache-4.14.2-windows-x86_64' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Install glslang
+        shell: pwsh
+        run: ./tools/windows/install-glslang.ps1
+
+      - name: Install NSIS
+        shell: pwsh
+        run: ./tools/windows/install-nsis.ps1
+
+      - name: Restore dependency downloads
+        id: cpm-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: D:/a/Lichii/Lichii/.cache/cpm
+          key: ember-cpm-v1-${{ hashFiles('cpmfile.json', 'CMakeLists.txt', 'CMakeModules/CPM*.cmake', 'externals/**/CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+          restore-keys: ember-cpm-v1-
+
+      - name: Restore compiler objects
+        id: compiler-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            D:/a/Lichii/Lichii/.ccache
+            D:/a/Lichii/Lichii/.lto-cache
+          key: ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('lichii-windows.profdata') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('lichii-windows.profdata') }}-
+
+      - name: Configure
+        env:
+          # Git Bash must not rewrite clang-cl and lld flags such as /OPT:REF as paths.
+          MSYS_NO_PATHCONV: 1
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          base_flags="-DWIN32 -D_WINDOWS -DNOMINMAX"
+          if [ "$VARIANT" = v3 ]; then base_flags+=" -march=x86-64-v3 -mtune=znver3"; fi
+          # Strips "D:/a/Lichii/Lichii/" from the names of file-local functions, as the profile has them.
+          strip_n=$(( $(printf '%s' "$SRC" | tr -cd / | wc -c) + 1 ))
+          src_flags="-Z7 -gcodeview-ghash -flto=thin"
+          src_flags+=" -fmacro-prefix-map=$SRC/= -mllvm -static-func-strip-dirname-prefix=$strip_n"
+          if [ "$PGO_TRAIN" = true ]; then
+            src_flags+=" -fprofile-generate -fprofile-update=atomic"
+          else
+            test -s lichii-windows.profdata
+            src_flags+=" -fprofile-use=$SRC/lichii-windows.profdata"
+            src_flags+=" -mllvm -pgo-warn-missing-function -mllvm -no-pgo-warn-mismatch-comdat-weak=false"
+            src_flags+=" -Wno-error=profile-instr-out-of-date -Wno-error=profile-instr-unprofiled -Wno-error=backend-plugin"
+          fi
+          lto_cache="/lldltocache:$SRC/.lto-cache /lldltocachepolicy:prune_interval=0s:prune_after=24h:cache_size_bytes=1600m"
+          cmake -S . -B build/release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DYUZU_TESTS=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_USE_BUNDLED_QT=OFF \
+            "-DQt6_DIR=${QT_ROOT_DIR//\\//}/lib/cmake/Qt6" \
+            -DYUZU_USE_BUNDLED_SDL3=ON \
+            -DENABLE_UPDATE_CHECKER=ON \
+            "-DLICHII_BUILD_PLATFORM=windows-x86_64-$VARIANT" \
+            -DUSE_DISCORD_PRESENCE=OFF \
+            -DUSE_CCACHE=ON \
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
+            -DCMAKE_JOB_POOLS:STRING=link=1 \
+            -DCMAKE_JOB_POOL_LINK=link \
+            "-DCMAKE_C_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_CXX_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_LINKER=$LLVM_ROOT/bin/lld-link.exe" \
+            "-DCMAKE_AR=$LLVM_ROOT/bin/llvm-lib.exe" \
+            "-DCMAKE_EXE_LINKER_FLAGS=/DEBUG:GHASH /DEBUG:FULL /OPT:REF /OPT:ICF $lto_cache" \
+            "-DCMAKE_C_FLAGS=$base_flags" \
+            "-DCMAKE_CXX_FLAGS=-EHsc $base_flags" \
+            "-DLICHII_SRC_COMPILE_OPTIONS=$src_flags"
+
+      - name: Save dependency downloads
+        if: github.ref == 'refs/heads/ember' && steps.cpm-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: D:/a/Lichii/Lichii/.cache/cpm
+          key: ${{ steps.cpm-cache.outputs.cache-primary-key }}
+
+      - name: Build
+        env:
+          CCACHE_COMPILERCHECK: string:llvm-${{ hashFiles('tools/windows/install-llvm.ps1') }}
+        run: |
+          set -euo pipefail
+          cd "$SRC"
+          ccache --zero-stats
+          cmake --build build/release --target yuzu --parallel 2>&1 | tee "$RUNNER_TEMP/build.log" |
+            grep -vE 'Wbackend-plugin|no profile data available|hash mismatch'
+          ccache --show-stats
+          ccache --cleanup
+          du -sh .ccache .lto-cache 2> /dev/null || true
+
+      - name: Show the first errors
+        if: failure()
+        run: grep -nE -m 60 'error:|FAILED:|undefined symbol|CMake Error' "$RUNNER_TEMP/build.log" || true
+
+      - name: Save compiler objects
+        if: always() && github.ref == 'refs/heads/ember' && steps.compiler-cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            D:/a/Lichii/Lichii/.ccache
+            D:/a/Lichii/Lichii/.lto-cache
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+
+      - name: Report how well the profile fits
+        if: env.PGO_TRAIN != 'true'
+        run: |
+          set -euo pipefail
+          python tools/ember/pgo_summary.py "$RUNNER_TEMP/build.log" tools/ember/fritchii_only_sources.txt |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:SRC
+          $bin = Join-Path $env:SRC 'build/release/bin'
+          $exe = 'ember.exe', 'fritchii.exe' | Where-Object { Test-Path "$bin/$_" } | Select-Object -First 1
+          if (-not $exe) { throw 'The build produced neither ember.exe nor fritchii.exe' }
+          "MAIN_EXE=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force build/release/symbols | Out-Null
+          Get-ChildItem $bin -Filter *.pdb | Move-Item -Destination build/release/symbols
+          Copy-Item "$bin/$exe" build/release/symbols
+          # Import libraries and the like are build leftovers.
+          Get-ChildItem $bin -Recurse -Include *.lib, *.exp, *.ilk | Remove-Item
+          & windeployqt --release --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler `
+            --dir $bin --libdir $bin --plugindir "$bin/plugins" "$bin/$exe"
+          if ($LASTEXITCODE -ne 0) { throw 'windeployqt failed' }
+          # The Visual C++ runtime goes beside the program, so nobody has to install it first.
+          $crt = Get-ChildItem (Join-Path $env:VCToolsRedistDir 'x64') -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (-not $crt) { throw 'The Visual C++ runtime was not found' }
+          Copy-Item "$($crt.FullName)/*.dll" $bin
+          Copy-Item LICENSE.txt, README.md $bin
+          Copy-Item -Recurse -Force LICENSES $bin
+          # Never in a package: Frizti's recipes (all rights reserved), anything of a player's, symbols.
+          $banned = Get-ChildItem $bin -Recurse -Force | Where-Object {
+            $_.Name -like '*.nx2recipe' -or $_.Name -match '^(prod|title)\.keys$' -or
+            $_.Extension -in '.nca', '.nsp', '.xci', '.nro', '.pdb', '.profraw' -or
+            ($_.PSIsContainer -and $_.Name -in 'user', 'recipes', 'nand', 'keys') }
+          if ($banned) { throw "Must not ship: $($banned.FullName -join ', ')" }
+          foreach ($need in $exe, 'Qt6Core.dll', 'Qt6Widgets.dll', 'plugins/platforms/qwindows.dll', 'vcruntime140.dll',
+                            'LICENSE.txt', 'LICENSES/Fritchii-Additional-Terms.txt') {
+            if (-not (Test-Path "$bin/$need" -PathType Leaf)) { throw "Missing from the package: $need" }
+          }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE/out" | Out-Null
+          Compress-Archive -Path "$bin/*" -DestinationPath "$env:GITHUB_WORKSPACE/out/$env:ZIP_NAME" -CompressionLevel Optimal
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:SRC
+          # installer.nsi takes the program files from ../bin, next to dist.
+          Copy-Item -Recurse build/release/bin bin
+          Set-Location dist
+          & $env:MAKENSIS /V3 "/DPRODUCT_VERSION=$env:EMBER_VERSION" /DARCH=x64 "/DVARIANT=$env:VARIANT" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'makensis failed' }
+          $setup = @(Get-ChildItem -File -Filter *.exe | Where-Object { $_.Name -match 'setup|installer' })
+          if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)" }
+          Move-Item $setup[0].FullName "$env:GITHUB_WORKSPACE/out/$env:SETUP_NAME"
+
+      - name: Start the packaged program once
+        shell: pwsh
+        run: ./tools/ember/smoke-test.ps1 -Zip "out/$env:ZIP_NAME" -Exe $env:MAIN_EXE -Out "$env:RUNNER_TEMP/smoke"
+
+      - name: Upload the smoke test's screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-test-${{ inputs.variant || 'v3' }}
+          path: ${{ runner.temp }}/smoke/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write the checksums
+        run: |
+          set -euo pipefail
+          cd out
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+          cat SHA256SUMS.txt | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ember-windows-x64-${{ inputs.variant || 'v3' }}${{ inputs.pgo_train && '-instrumented' || '' }}
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload the symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-${{ inputs.variant || 'v3' }}${{ inputs.pgo_train && '-instrumented' || '' }}-${{ github.sha }}
+          path: D:/a/Lichii/Lichii/build/release/symbols/
+          if-no-files-found: error
+          retention-days: 90
+
+  tests:
+    name: Unit tests
+    runs-on: windows-2022
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2000M
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Test the build scripts
+        run: cd tools/ember && python -m unittest -v test_pgo_summary
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Restore LLVM
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/llvm
+          key: llvm-win64-v1-${{ hashFiles('tools/windows/install-llvm.ps1') }}
+
+      - name: Install LLVM, ccache and glslang
+        shell: pwsh
+        run: |
+          ./tools/windows/install-llvm.ps1
+          ./tools/windows/install-glslang.ps1
+          $zip = Join-Path $env:RUNNER_TEMP 'ccache.zip'
+          & curl.exe -fsSL --retry 3 --retry-delay 2 -o $zip https://github.com/ccache/ccache/releases/download/v4.14.2/ccache-4.14.2-windows-x86_64.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download ccache' }
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne '6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84') {
+              throw 'ccache checksum mismatch'
+          }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP 'ccache-4.14.2-windows-x86_64' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Restore downloads and objects
+        id: cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+          key: ember-tests-v1-${{ inputs.variant || 'v3' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ember-tests-v1-${{ inputs.variant || 'v3' }}-
+
+      # Without the Qt program, LTO and the profile: the tests check behaviour, and this builds in a
+      # fraction of the time. The CPU target is the release's.
+      - name: Configure
+        env:
+          MSYS_NO_PATHCONV: 1
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          set -euo pipefail
+          flags="-DWIN32 -D_WINDOWS -DNOMINMAX"
+          if [ "$VARIANT" = v3 ]; then flags+=" -march=x86-64-v3 -mtune=znver3"; fi
+          cmake -S . -B build/tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DYUZU_TESTS=ON \
+            -DDYNARMIC_TESTS=ON \
+            -DENABLE_QT=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_USE_BUNDLED_SDL3=ON \
+            -DENABLE_UPDATE_CHECKER=ON \
+            -DUSE_CCACHE=ON \
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
+            "-DCMAKE_C_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_CXX_COMPILER=$LLVM_ROOT/bin/clang-cl.exe" \
+            "-DCMAKE_LINKER=$LLVM_ROOT/bin/lld-link.exe" \
+            "-DCMAKE_AR=$LLVM_ROOT/bin/llvm-lib.exe" \
+            "-DCMAKE_C_FLAGS=$flags" \
+            "-DCMAKE_CXX_FLAGS=-EHsc $flags"
+
+      - name: Build
+        env:
+          CCACHE_COMPILERCHECK: string:llvm-${{ hashFiles('tools/windows/install-llvm.ps1') }}
+        run: |
+          set -euo pipefail
+          cmake --build build/tests --parallel
+          ccache --show-stats
+
+      - name: Save downloads and objects
+        if: always() && github.ref == 'refs/heads/ember' && steps.cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Run
+        run: ctest --test-dir build/tests --output-on-failure --no-tests=error --timeout 900 --parallel 4
+
+  publish:
+    name: Publish
+    needs: [build, tests]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ember' && !inputs.pgo_train && (inputs.publish == 'draft' || inputs.publish == 'release')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out the changelog
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Download the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ember-windows-x64-${{ inputs.variant }}
+          path: out
+
+      - name: Check the files again
+        run: cd out && sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Attest where the files were built
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: |
+            out/*.zip
+            out/*.exe
+
+      - name: Create the release
+        run: |
+          set -euo pipefail
+          tag="$TAG_PREFIX$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::$tag exists already: raise the version, a published file never changes"; exit 1
+          fi
+          # The changelog's section of this version, up to the next one.
+          awk -v want="## $VERSION" '
+            /^## / { if (on) exit; on = (index($0, want " ") == 1 || $0 == want); next }
+            on { print }' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "::error::CHANGELOG.md has no section \"## $VERSION\""; exit 1; fi
+          {
+            printf '\n### Checking your download\n\n```text\n'
+            cat out/SHA256SUMS.txt
+            printf '```\n\n`gh attestation verify <file> --repo %s` proves that GitHub built the file from this repository.\n' "$GITHUB_REPOSITORY"
+            printf '\nShader precompile system by Frizti (Fritchii). Ember is an unofficial build based on Fritchii 6.5.\n'
+          } >> notes.md
+          flags=()
+          if [ "$PUBLISH" = draft ]; then flags+=(--draft); fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$ASSET_PREFIX $VERSION" --notes-file notes.md "${flags[@]}" out/*
