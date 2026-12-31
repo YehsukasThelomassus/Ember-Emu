@@ -2989,7 +2989,8 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         }
     }
     scheduler.RequestRenderpass(texture_cache.GetFramebuffer());
-    if (writes_storage) {
+    if (writes_storage || key.state.xfb_enabled != 0) {
+        // Transform feedback counts as stores: a wait for idle after it needs its barrier.
         scheduler.NoteRenderPassStores();
     }
     if (!IsBuilt()) {

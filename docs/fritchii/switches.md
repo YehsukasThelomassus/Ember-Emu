@@ -8665,3 +8665,12 @@ driver only). FRITCHII_ASYNC_REDRAWN already skips a new object's colour draw wh
 compiles, but its depth pre-pass draw still held the frame. That draw is now skipped too, only into
 targets written in each of the last 8 frames. The object shows up a little later; layers drawn
 once, occlusion counting draws and first-time targets still wait. 0 = as 6.5. Not measured in a game.
+
+### EDEN_NX2_DEFER_WFI
+
+Boot, default 1, 0 = as Fritchii 6.5. A guest wait for idle inside a render pass whose draws wrote
+nothing but its attachments, with no query result waiting to be synced, keeps the pass open instead
+of ending it and recording a full barrier. The pass ends at the next draw that samples one of its
+attachments (the rule the fragment barrier already uses). Draws with storage writes or transform
+feedback, and pending query syncs, take the full wait as before. Port of zortos293/Lichii 19fb883e5b
+(Augusto Almeida). If something flickers that did not before, try 0 first.
