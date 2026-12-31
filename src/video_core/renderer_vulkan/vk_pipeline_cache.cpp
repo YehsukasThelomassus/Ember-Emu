@@ -10406,7 +10406,8 @@ int PipelineCache::AsyncRedrawnDefault() const {
 int PipelineCache::AsyncRedrawnDepthMode() const {
     // FRITCHII_ASYNC_REDRAWN_DEPTH (boot): 1 = with FRITCHII_ASYNC_REDRAWN on, depth-tested draws
     // that write no colour (a depth pre-pass) into targets redrawn every frame count as recurring
-    // too. Default 1 on Intel's Windows driver, 0 elsewhere. A skipped one is missing from the
+    // too. Default 1 on Intel's and AMD's Windows drivers (Ember: AMD too, where a pipeline the
+    // driver cache lacks takes 0.2-1.1 s), 0 elsewhere. A skipped one is missing from the
     // depth for a frame or more; a colour pass that tests against it then draws the object late
     // too (pop-in), never wrong. Shadow maps and layers drawn once are never redrawn targets.
     static const int value = [this] {
@@ -10414,7 +10415,11 @@ int PipelineCache::AsyncRedrawnDepthMode() const {
         if (env != nullptr && *env != '\0') {
             return std::atoi(env);
         }
-        return device.GetDriverID() == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ? 1 : 0;
+        const VkDriverId driver = device.GetDriverID();
+        return driver == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
+                       driver == VK_DRIVER_ID_AMD_PROPRIETARY
+                   ? 1
+                   : 0;
     }();
     return value;
 }
@@ -10480,7 +10485,7 @@ bool PipelineCache::DrawMayBeSkipped() const {
     // log t1858). The object is missing for that time instead. FRITCHII_ASYNC_REDRAWN=0 waits.
     // Also on for the session on any driver once it compiles prepared pipelines again
     // (MaybeAutoAsyncRedrawn).
-    // FRITCHII_ASYNC_REDRAWN_DEPTH (default on Intel's Windows driver): depth pre-pass draws
+    // FRITCHII_ASYNC_REDRAWN_DEPTH (default on Intel's and AMD's Windows drivers): depth pre-pass draws
     // into such targets too.
     bool redrawn = false;
     bool redrawn_depth = false;

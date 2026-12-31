@@ -8657,3 +8657,11 @@ ServerOmega; the boost is written anew, since #62's never lowered the worker aga
 #62's third part, a cap after which held draws are skipped, is not in: it can drop a draw into a
 layer the game renders once. FRITCHII_PIPELINE_WAIT_BUDGET is the existing opt-in for that trade.
 Compare "ms of draws held for unbuilt pipelines" in the "Async discard in the last 10 s" line.
+
+### FRITCHII_ASYNC_REDRAWN_DEPTH on AMD
+
+Boot. Ember turns it on by default on AMD's proprietary driver too (Fritchii 6.5: Intel's Windows
+driver only). FRITCHII_ASYNC_REDRAWN already skips a new object's colour draw while its pipeline
+compiles, but its depth pre-pass draw still held the frame. That draw is now skipped too, only into
+targets written in each of the last 8 frames. The object shows up a little later; layers drawn
+once, occlusion counting draws and first-time targets still wait. 0 = as 6.5. Not measured in a game.
