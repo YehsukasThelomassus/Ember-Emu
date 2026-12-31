@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Ember">
+  <!-- SPDX-FileCopyrightText: Copyright 2026 Ember contributors -->
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb02e"/><stop offset=".5" stop-color="#ff5a1f"/><stop offset="1" stop-color="#c4122f"/>
+    </linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#ffb02e"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#f)" d="M139 10c8 40 77 66 77 138a88 88 0 0 1-176 0c0-38 22-60 38-82 4 18 12 28 24 34 2-36 12-66 37-90z"/>
+  <path fill="url(#c)" d="M134 122c5 24 34 36 34 68a40 40 0 0 1-80 0c0-20 12-31 21-42 3 9 7 14 13 17 0-17 3-31 12-43z"/>
+</svg>
