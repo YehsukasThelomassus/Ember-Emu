@@ -657,9 +657,11 @@ MainWindow::MainWindow(bool has_broken_vulkan)
 
     // v6 turns OoT's Max Resolution add-on off once for everyone, before a game from the command
     // line boots with it; the question whether to turn it back on comes on a plain launch.
-    // With Ember Auto Setup only the first time: a later version must not undo its answer.
-    if ((!EmberSetup::Enabled() || UISettings::values.fritchii_maxres_off.GetValue().empty()) &&
-        FritchiiMaxResolution::SwitchOffOnce()) {
+    // With Ember Auto Setup only for a new player: who played before keeps theirs until they
+    // answer it, and a later version must not undo that answer.
+    const bool new_player = !Settings::values.oot_fps_asked.GetValue() &&
+                            UISettings::values.fritchii_maxres_off.GetValue().empty();
+    if ((!EmberSetup::Enabled() || new_player) && FritchiiMaxResolution::SwitchOffOnce()) {
         OnSaveConfig();
     }
 
