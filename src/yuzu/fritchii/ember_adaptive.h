@@ -5,6 +5,8 @@
 
 #include <vector>
 
+#include <QString>
+
 class QWidget;
 
 namespace VkDeviceInfo {
@@ -23,6 +25,10 @@ namespace EmberAdaptive {
 
 /// From the status bar's timer while OoT runs. `shaders_building` as shown there.
 void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building);
+
+/// FRITCHII_EMBER_PLAYTEST=<minutes>: "Playtest: 3:20 of 6:00 played" for the status bar, counting
+/// only time with a player at the controls. A sound tells when it is reached. Else empty.
+[[nodiscard]] QString PlaytestText();
 
 /// The game has stopped: sums the session up and decides. True when a step was taken (automatic
 /// only; the caller saves the settings).

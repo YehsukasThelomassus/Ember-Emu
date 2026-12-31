@@ -62,6 +62,26 @@ struct Tick {
     double gpu_busy{-1};     ///< GPU busy share, -1 = not measured in this tick
     double vram_left_gb{-1}; ///< -1 = not measured in this tick
     double vram_total_gb{};  ///< the budget, with vram_left_gb
+    double idle_seconds{};   ///< since the player last used a button or a stick (InputWatch)
+};
+
+/// Tells play from a game left alone: when a button or stick was last used, never which one.
+class InputWatch {
+public:
+    /// The same input held this long is a stuck button or a drifting stick, not a player.
+    static constexpr double StuckSeconds = 60;
+
+    void Start(double now);
+    /// `state` stands for everything held right now, 0 = nothing. Only compared, never kept long.
+    void Note(double now, u64 state);
+    [[nodiscard]] double IdleSeconds(double now) const {
+        return now - last_used;
+    }
+
+private:
+    u64 held{};
+    double held_since{};
+    double last_used{};
 };
 
 struct Session {
@@ -73,6 +93,8 @@ struct Session {
     double clean_seconds{};
     double played_seconds{}; ///< without pauses
     double shader_seconds{};
+    double still_seconds{};  ///< left out: no input for a while (not stored)
+    double menu_seconds{};   ///< left out: the card's load says menu (not stored)
     double mean_ms{};
     double p50_ms{};
     double p99_ms{};         ///< 1% low: the slowest 1% of real frames took at least this long
@@ -98,12 +120,19 @@ public:
     /// Ticks that share GPU readings; blocks far below the usual load count as menus.
     static constexpr u32 BlockTicks = 8;
     static constexpr double MenuShare = 0.4;
+    /// Play goes on this long after the last input: a look around, a short line of dialogue.
+    static constexpr double StillSeconds = 10;
     /// About five hours at 60 fps; later play is ignored.
     static constexpr size_t MostFrames = 1'100'000;
 
     void Add(const Tick& tick, std::span<const u32> gaps_us);
     /// The clean play so far. Fills everything but rung, key, target_ms and wanted_ms.
     [[nodiscard]] Session Finish() const;
+    /// Seconds with a player at the controls so far: no pause, no loading screen, not left alone.
+    /// Menus are only told apart at the end (Finish).
+    [[nodiscard]] double ActiveSeconds() const {
+        return active;
+    }
     void Reset();
 
 private:
@@ -128,6 +157,8 @@ private:
     u32 settle{};
     u32 ticks{};
     double played{};
+    double active{};
+    double still{};
     double shader_seconds{};
 };
 

@@ -10,7 +10,8 @@ with AVX2.
 ### Changed since Fritchii 6.5
 
 - **Auto Setup:** on the first start, one window looks at your PC and offers Recommended, Best picture or Highest frame rate.
-- **Adaptive Tuning:** after some play, Ember can suggest a better picture size. It never changes anything by itself.
+- **Adaptive Tuning:** after some play, Ember can suggest a better picture size. It changes nothing by itself unless you allow it.
+  Menus, pauses and a game left alone don't count as play.
 - Shorter waits for new shaders when many are built at once. On AMD, a new object may appear a moment later instead of
   holding up the frame.
 - Fewer interruptions of the graphics card's work when the game waits for it. If something flickers, please report it.

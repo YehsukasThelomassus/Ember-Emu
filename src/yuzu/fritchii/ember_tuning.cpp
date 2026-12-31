@@ -287,6 +287,20 @@ double Percentile(std::span<const u32> sorted, double share) {
     return sorted[std::clamp<size_t>(rank, 1, sorted.size()) - 1];
 }
 
+void InputWatch::Start(double now) {
+    *this = InputWatch{};
+    held_since = last_used = now;
+}
+
+void InputWatch::Note(double now, u64 state) {
+    if (state != held) {
+        held = state;
+        held_since = last_used = now; // letting go counts too
+    } else if (state != 0 && now - held_since < StuckSeconds) {
+        last_used = now;
+    }
+}
+
 void Collector::Reset() {
     *this = Collector{};
 }
@@ -300,6 +314,10 @@ void Collector::Add(const Tick& tick, std::span<const u32> tick_gaps) {
     const bool stalled =
         tick_gaps.empty() ||
         std::ranges::any_of(tick_gaps, [](u32 gap) { return gap >= LoadingGapUs; });
+    const bool left_alone = tick.idle_seconds > StillSeconds;
+    if (!tick.paused) {
+        (left_alone ? still : active) += left_alone || !stalled ? tick.seconds : 0;
+    }
     if (tick.paused || tick.shaders || tick.odd_speed || tick.lost || stalled) {
         holding = false;
         settle = SettleTicks;
@@ -309,7 +327,7 @@ void Collector::Add(const Tick& tick, std::span<const u32> tick_gaps) {
         --settle;
         return;
     }
-    if (played <= LeadInSeconds) {
+    if (played <= LeadInSeconds || left_alone) {
         return;
     }
     if (holding && gaps.size() + held.size() <= MostFrames) {
@@ -332,6 +350,7 @@ Session Collector::Finish() const {
     Session session;
     session.played_seconds = played;
     session.shader_seconds = shader_seconds;
+    session.still_seconds = still;
 
     // The busy share of each block, and the usual load.
     std::vector<std::pair<u32, double>> blocks;
@@ -363,6 +382,7 @@ Session Collector::Finish() const {
     clean.reserve(gaps.size());
     for (const Part& part : parts) {
         if (is_menu(part.block)) {
+            session.menu_seconds += part.seconds;
             continue;
         }
         clean.insert(clean.end(), gaps.begin() + static_cast<std::ptrdiff_t>(part.begin),

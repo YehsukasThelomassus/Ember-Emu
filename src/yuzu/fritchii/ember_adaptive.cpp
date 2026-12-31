@@ -21,6 +21,7 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -32,6 +33,8 @@
 #include "common/logging.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "hid_core/frontend/emulated_controller.h"
+#include "hid_core/hid_core.h"
 #include "qt_common/config/uisettings.h"
 #include "qt_common/qt_common.h"
 #include "qt_common/util/vk.h"
@@ -67,6 +70,8 @@ struct Running {
     u64 gpu_ns{};
     Clock::time_point gpu_since;
     std::vector<u32> gaps;
+    Ember::InputWatch input;
+    bool playtest_done{};
 };
 Running g_run;
 
@@ -176,7 +181,59 @@ double WantedMs(u32 refresh_hz) {
     }
 }
 
+double Now() {
+    return Seconds(Clock::now().time_since_epoch());
+}
+
+/// Everything the player holds right now as one number, 0 = nothing. It is only compared with the
+/// last one: which buttons they were is not kept, logged or stored.
+u64 HeldInput() {
+    constexpr s32 StickUsed = 0x7fff / 4;
+    u64 state = 0;
+    const auto mix = [&state](u64 value) { state = (state ^ value) * 0x100000001b3ULL + 1; };
+    for (const auto id : {Core::HID::NpadIdType::Player1, Core::HID::NpadIdType::Handheld}) {
+        const auto* const controller = QtCommon::system->HIDCore().GetEmulatedController(id);
+        if (controller == nullptr) {
+            continue;
+        }
+        const u64 buttons = static_cast<u64>(controller->GetNpadButtons().raw);
+        if (buttons != 0) {
+            mix(buttons);
+        }
+        const auto sticks = controller->GetSticks();
+        for (const auto& stick : {sticks.left, sticks.right}) {
+            if (std::abs(stick.x) > StickUsed || std::abs(stick.y) > StickUsed) {
+                mix(static_cast<u64>(static_cast<u32>(stick.x)) << 32 | static_cast<u32>(stick.y));
+            }
+        }
+    }
+    return state;
+}
+
+/// Looks at the controller 20 times a second while the game is measured: the status bar's half
+/// second would miss short presses.
+QTimer& InputTimer() {
+    static QTimer* const timer = [] {
+        auto* made = new QTimer(qApp);
+        made->setInterval(50);
+        QObject::connect(made, &QTimer::timeout, made, [] {
+            if (g_run.on && QtCommon::system != nullptr && QtCommon::system->IsPoweredOn()) {
+                g_run.input.Note(Now(), HeldInput());
+            }
+        });
+        return made;
+    }();
+    return *timer;
+}
+
+int PlaytestSeconds() {
+    static const int seconds =
+        std::clamp(qEnvironmentVariableIntValue("FRITCHII_EMBER_PLAYTEST"), 0, 120) * 60;
+    return seconds;
+}
+
 void StopMeasuring() {
+    InputTimer().stop();
     Common::FrameSamples::g_presents.SetWanted(false);
     Common::FrameBudget::SetSampled(false);
 }
@@ -340,6 +397,8 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
         g_run.rung = SavedRung(g_run.picture, dlss);
         g_run.key = Key(g_run.picture, dlss);
         g_run.last = now;
+        g_run.input.Start(Now());
+        InputTimer().start();
         presents.SetWanted(true);
         static_cast<void>(presents.Drain(g_run.gaps));
         return;
@@ -367,6 +426,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
     tick.shaders = shaders_building > 0 || notify.PrecompilePending() ||
                    (notify.WarmActive() &&
                     (notify.WarmMayBuild() || notify.GetWarmProgress().kind == 3));
+    tick.idle_seconds = g_run.input.IdleSeconds(Now());
     tick.odd_speed = !Settings::SpeedLimitEnabled() || Settings::SpeedLimit() != 100;
 
     // The card is timed for a part of each block only: on in its first tick, read from the second
@@ -401,6 +461,29 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
         break;
     }
     g_run.collector.Add(tick, g_run.gaps);
+
+    if (PlaytestSeconds() != 0 && !g_run.playtest_done &&
+        g_run.collector.ActiveSeconds() >= PlaytestSeconds()) {
+        g_run.playtest_done = true;
+        LOG_INFO(Frontend, "Ember playtest: {} s of active play reached", PlaytestSeconds());
+        for (const int at : {0, 700, 1400}) {
+            QTimer::singleShot(at, qApp, [] { QApplication::beep(); });
+        }
+    }
+}
+
+QString PlaytestText() {
+    if (PlaytestSeconds() == 0 || !g_run.on) {
+        return {};
+    }
+    if (g_run.playtest_done) {
+        return QObject::tr("Playtest: done, you can exit the game");
+    }
+    const auto clock = [](int seconds) {
+        return QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
+    };
+    return QObject::tr("Playtest: %1 of %2 played")
+        .arg(clock(static_cast<int>(g_run.collector.ActiveSeconds())), clock(PlaytestSeconds()));
 }
 
 bool GameStopped(const QWidget* window, const std::vector<VkDeviceInfo::Record>& records) {
@@ -416,10 +499,12 @@ bool GameStopped(const QWidget* window, const std::vector<VkDeviceInfo::Record>&
     session.target_ms = run.key.find("fps30=true") != std::string::npos ? 1000.0 / 30 : 1000.0 / 60;
     session.wanted_ms = WantedMs(facts.refresh_hz);
     LOG_INFO(Frontend,
-             "Ember Adaptive Tuning: {} ({}), {:.0f} of {:.0f} s counted, {:.0f} s built shaders, "
+             "Ember Adaptive Tuning: {} ({}), {:.0f} of {:.0f} s counted, {:.0f} s left alone, {:.0f} s "
+             "in menus, {:.0f} s built shaders, "
              "{} frames, median {:.2f} ms, 99% {:.2f} ms, GPU busy {:.2f}: {}",
              Ember::RungName(session.rung), session.key, session.clean_seconds,
-             session.played_seconds, session.shader_seconds, session.frames, session.p50_ms,
+             session.played_seconds, session.still_seconds, session.menu_seconds,
+             session.shader_seconds, session.frames, session.p50_ms,
              session.p99_ms, session.gpu_busy, Ember::VerdictName(Ember::Judge(session)));
 
     History history = Load();

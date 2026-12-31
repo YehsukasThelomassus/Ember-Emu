@@ -110,6 +110,54 @@ TEST_CASE("Menus are told by the card's light load", "[ember_tuning]") {
     CHECK(session.clean_seconds < 410);
 }
 
+TEST_CASE("A game left alone is not play", "[ember_tuning]") {
+    // Standing in the world: the card works as hard as in play, only the input tells.
+    Collector collector;
+    Play(collector, 60, 16'667);
+    Play(collector, 400, 20'000, {.gpu_busy = 0.95});
+    Play(collector, 900, 13'900, {.gpu_busy = 0.95, .idle_seconds = 11});
+    Play(collector, 100, 20'000, {.gpu_busy = 0.95, .idle_seconds = 9});
+    const Session session = collector.Finish();
+    CHECK(session.still_seconds == Approx(900));
+    CHECK(session.menu_seconds == 0);
+    CHECK(session.clean_seconds == Approx(500).margin(1));
+    CHECK(session.p50_ms == Approx(20.0));
+    CHECK(collector.ActiveSeconds() == Approx(560));
+}
+
+TEST_CASE("Active play leaves out pauses, loading and menus are named", "[ember_tuning]") {
+    Collector collector;
+    Play(collector, 100, 16'667);
+    Play(collector, 50, 16'667, {.paused = true});
+    Play(collector, 30, 250'000);
+    CHECK(collector.ActiveSeconds() == Approx(100));
+    Play(collector, 400, 20'000, {.gpu_busy = 0.9});
+    Play(collector, 100, 11'111, {.gpu_busy = 0.1});
+    CHECK(collector.Finish().menu_seconds == Approx(100).margin(5));
+    collector.Reset();
+    CHECK(collector.ActiveSeconds() == 0);
+}
+
+TEST_CASE("Input is noticed, a stuck button is not", "[ember_tuning]") {
+    InputWatch watch;
+    watch.Start(100);
+    CHECK(watch.IdleSeconds(105) == Approx(5));
+    watch.Note(105, 0); // nothing held: still idle
+    CHECK(watch.IdleSeconds(105) == Approx(5));
+    watch.Note(106, 7);
+    CHECK(watch.IdleSeconds(106) == Approx(0));
+    watch.Note(150, 7); // walking on
+    CHECK(watch.IdleSeconds(150) == Approx(0));
+    for (double at = 151; at <= 400; ++at) {
+        watch.Note(at, 7); // the same for minutes
+    }
+    CHECK(watch.IdleSeconds(400) > 230);
+    watch.Note(401, 8); // another input
+    CHECK(watch.IdleSeconds(401) == Approx(0));
+    watch.Note(402, 0); // let go
+    CHECK(watch.IdleSeconds(412) == Approx(10));
+}
+
 TEST_CASE("A session with little clean play decides nothing", "[ember_tuning]") {
     Collector collector;
     CHECK(Judge(collector.Finish()) == Verdict::TooShort);

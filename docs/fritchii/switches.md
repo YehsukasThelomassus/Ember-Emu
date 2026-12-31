@@ -8702,3 +8702,10 @@ there is one. A 10-second report line in the log tells what it did. From Fritchi
 
 FRITCHII_CADENCE_RENDER_WAIT=1 (boot, default 0): with the cadence on, always wait until the GPU has
 rendered the frame, also when it is already due.
+
+### FRITCHII_EMBER_PLAYTEST
+
+Boot, minutes (0 = off, the default; at most 120). The status bar counts how long somebody really played OoT:
+a button or stick used in the last 10 s, no pause, no loading screen. A sound tells when the minutes are reached.
+Adaptive Tuning leaves out time without input in the same way. Ember looks only at whether anything is held, not at
+which button, and stores nothing about it. Needs Adaptive Tuning on (Tools > Ember Adaptive Tuning).

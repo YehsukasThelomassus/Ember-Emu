@@ -5924,6 +5924,9 @@ void MainWindow::UpdateStatusBar() {
     const int shaders_building = shader_notify.ShadersBuilding();
     if (IsOotRunning()) {
         EmberAdaptive::Tick(vk_device_records, shaders_building);
+        if (const QString playtest = EmberAdaptive::PlaytestText(); !playtest.isEmpty()) {
+            tas_label->setText(playtest);
+        }
     }
 
     const auto dlss = QtCommon::system->GPU().Renderer().GetDlssStatus();
