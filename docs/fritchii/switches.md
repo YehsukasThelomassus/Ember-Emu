@@ -8681,3 +8681,15 @@ Boot, default 1, 0 = as Fritchii 6.5. A draw marks the vertex buffers it keeps b
 draw as used, not only the ones it binds. Without the mark, an upload to such a buffer could be
 moved ahead of the draw once the GPU was done with the earlier draw, and the draw read the newer
 bytes. The vertex part of zortos293/Lichii #4152 (st0vE).
+
+### FRITCHII_VRR_CADENCE
+
+Boot, default 0. 1 spaces the frames evenly at the game's own rate where the driver has no present
+wait (AMD on Windows), for a variable refresh display. A frame is held for a few milliseconds so
+that it is presented on time, which costs that much input delay. When the game runs uncapped or
+below its rate, only early frames are held, by at most 6 ms. Replaces the present-wait pacer where
+there is one. A 10-second report line in the log tells what it did. From Fritchii PR #79
+(kakavasha729), where it was on by default for AMD.
+
+FRITCHII_CADENCE_RENDER_WAIT=1 (boot, default 0): with the cadence on, always wait until the GPU has
+rendered the frame, also when it is already due.
