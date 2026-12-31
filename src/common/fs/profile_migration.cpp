@@ -154,13 +154,20 @@ std::vector<Root> Validate(const Plan& plan) {
     return roots;
 }
 
-void Verify(const fs::path& source, const fs::path& destination) {
+bool Skipped(const SkipFunction& skip, const fs::directory_entry& item) {
+    return skip && item.symlink_status().type() == fs::file_type::regular && skip(item.path());
+}
+
+void Verify(const fs::path& source, const fs::path& destination, const SkipFunction& skip) {
     CheckTree(source);
     CheckTree(destination);
     std::size_t source_count{};
     const auto destination_count = static_cast<std::size_t>(std::distance(
         fs::recursive_directory_iterator(destination), fs::recursive_directory_iterator{}));
     for (const auto& item : fs::recursive_directory_iterator(source)) {
+        if (Skipped(skip, item)) {
+            continue;
+        }
         ++source_count;
         const auto target = destination / item.path().lexically_relative(source);
         if (item.symlink_status().type() != fs::symlink_status(target).type()) {
@@ -193,9 +200,12 @@ void Verify(const fs::path& source, const fs::path& destination) {
     }
 }
 
-void Copy(const fs::path& source, const fs::path& stage) {
+void Copy(const fs::path& source, const fs::path& stage, const SkipFunction& skip) {
     fs::create_directory(stage);
     for (const auto& item : fs::recursive_directory_iterator(source)) {
+        if (Skipped(skip, item)) {
+            continue;
+        }
         const auto target = stage / item.path().lexically_relative(source);
         if (item.symlink_status().type() == fs::file_type::directory) {
             fs::create_directory(target);
@@ -205,7 +215,7 @@ void Copy(const fs::path& source, const fs::path& stage) {
             throw std::runtime_error("Migration source changed to a link or special file");
         }
     }
-    Verify(source, stage);
+    Verify(source, stage, skip);
 }
 
 std::vector<Entry> ReadJournal(const fs::path& state) {
@@ -414,7 +424,7 @@ void RunImport(const Plan& plan, const Prepare& prepare) {
                                              entry.root.source.string());
                 }
             } else {
-                Copy(entry.root.source, entry.stage);
+                Copy(entry.root.source, entry.stage, plan.skip);
             }
             staged.push_back({entry.root.source, entry.stage});
         }

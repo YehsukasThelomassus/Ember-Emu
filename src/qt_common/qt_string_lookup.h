@@ -45,14 +45,6 @@ enum StringKey {
     FwCheckErrorFirmwareMissing,
     FwCheckErrorFirmwareCorrupted,
 
-    // user data migrator
-    MigrationPromptPrefix,
-    MigrationPrompt,
-    MigrationTooltipClearShader,
-    MigrationTooltipKeepOld,
-    MigrationTooltipClearOld,
-    MigrationTooltipLinkOld,
-
     // ryujinx
     KvdbNonexistent,
     KvdbNoHeader,
@@ -64,7 +56,7 @@ enum StringKey {
 
 // NB: the constexpr check always succeeds (in clangd at least) if size arg < size
 // always triple-check the size arg
-static const constexpr frozen::map<StringKey, frozen::string, 29> strings = {
+static const constexpr frozen::map<StringKey, frozen::string, 23> strings = {
     // 0-4
     {DataManagerSavesTooltip,
      QT_TR_NOOP("Contains game save data. DO NOT REMOVE UNLESS YOU KNOW WHAT YOU'RE DOING!")},
@@ -105,30 +97,8 @@ static const constexpr frozen::map<StringKey, frozen::string, 29> strings = {
          "Firmware reported as present, but was unable to be read. Check for decryption keys and "
          "redump firmware if necessary.")},
 
-    // migrator
-    // 17-22
-    {MigrationPromptPrefix,
-     QT_TR_NOOP("Ember has detected user data for the following emulators:")},
-    {MigrationPrompt,
-     QT_TR_NOOP("Would you like to migrate your data for use in Ember?\n"
-                "Select the corresponding button to migrate data from that emulator.\n"
-                "This may take a while.")},
-    {MigrationTooltipClearShader, QT_TR_NOOP("Clearing shader cache is recommended when migrating "
-                                             "from another emulator.\nEarlier builds kept "
-                                             "their own cache in an older data folder.")},
-    {MigrationTooltipKeepOld,
-     QT_TR_NOOP("Keeps the old data directory. This is recommended if you aren't\n"
-                "space-constrained and want to keep separate data for the old emulator.")},
-    {MigrationTooltipClearOld, QT_TR_NOOP("Copies and verifies the full profile before moving the "
-                                          "source aside as a recovery backup.\nRequires enough "
-                                          "free space for a full copy. Keep the backup until "
-                                          "you have checked your saves.")},
-    {MigrationTooltipLinkOld,
-     QT_TR_NOOP("Creates a filesystem link between the old directory and the Ember directory.\n"
-                "This is recommended if you want to share data between emulators.")},
-
     // why am I writing these comments again
-    // 23-28
+    // 17-22
     {KvdbNonexistent, QT_TR_NOOP("Ryujinx title database does not exist.")},
     {KvdbNoHeader, QT_TR_NOOP("Invalid header on Ryujinx title database.")},
     {KvdbInvalidMagic, QT_TR_NOOP("Invalid magic header on Ryujinx title database.")},

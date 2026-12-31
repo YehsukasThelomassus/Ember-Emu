@@ -281,9 +281,7 @@ void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& 
     QObject::connect(donate, &QAction::triggered, &window, [] { OpenDonate(); });
     ui.menu_Help->insertAction(first_help, report);
     ui.menu_Help->insertAction(first_help, donate);
-    // v5.8.1: copy a profile again after the first launch's automatic import (a player whose
-    // newest saves were in Lichii 150+'s folder got the older eden copy).
-    auto* copy_data = new QAction(tr("&Copy Data from Eden or Lichii..."), &window);
+    auto* copy_data = new QAction(tr("&Import from Another Emulator Folder..."), &window);
     QObject::connect(copy_data, &QAction::triggered, &window, [&window] { CopyDataFromOldFolder(window); });
     ui.menu_Help->insertAction(first_help, copy_data);
     // v5.8.3: export, import and copy saves between Fritchii, Eden and Lichii.
@@ -556,38 +554,24 @@ void OpenIssues() {
 }
 
 void CopyDataFromOldFolder(QMainWindow& window) {
-    namespace fs = std::filesystem;
-    using namespace Common::FS;
-    if (IsPortableMode()) {
-        QMessageBox::information(&window, QStringLiteral("Ember"),
-                                 QObject::tr("This Ember keeps its data in the user folder next to "
-                                    "ember.exe."));
-        return;
-    }
-    const bool any = std::ranges::any_of(
-        std::array{LegacyEdenDir, LichiiDir, YuzuDir, SuyuDir, SudachiDir, CitronDir},
-        [](EmuPath path) { return fs::is_directory(GetLegacyPath(path)); });
-    if (!any) {
-        QMessageBox::information(&window, QStringLiteral("Ember"),
-                                 QObject::tr("No eden or lichii folder was found in %APPDATA%."));
-        return;
-    }
-    // The same dialog as the first launch (v5.8.2): which folder, and saves / settings / mods.
     const auto choice = UserDataMigrator::AskImport(&window, true);
     if (!choice) {
         return;
     }
     try {
-        FrontendCommon::RequestProfileImport(choice->Serialize());
+        FrontendCommon::RequestProfileImport(*choice);
     } catch (const std::exception& error) {
         QMessageBox::warning(&window, QStringLiteral("Ember"), QString::fromUtf8(error.what()));
         return;
     }
-    // The copy runs when Fritchii starts, before anything reads the settings.
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
+    // The copy runs when Ember starts, before anything reads the settings.
+    const auto restart = QObject::connect(qApp, &QCoreApplication::aboutToQuit, qApp, [] {
         QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
     });
-    window.close();
+    if (!window.close()) { // the player keeps the running game
+        QObject::disconnect(restart);
+        FrontendCommon::CancelProfileImportRequest();
+    }
 }
 
 void OpenDonate() {

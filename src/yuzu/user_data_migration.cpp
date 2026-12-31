@@ -5,260 +5,59 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
-#include <QMessageBox>
-#include <QPushButton>
-#include <QString>
-#include <QTranslator>
-#include "common/fs/path_util.h"
-#include "common/fs/profile_migration.h"
-#include "frontend_common/profile_import.h"
-#include "qt_common/qt_string_lookup.h"
-#include "user_data_migration.h"
-#include "yuzu/migration_dialog.h"
-
-// Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
 #include <algorithm>
-#include <filesystem>
-#include <stdexcept>
-#include <QButtonGroup>
-#include <QCheckBox>
-#include <QComboBox>
-#include <QEventLoop>
-#include <QGuiApplication>
-#include <QProgressDialog>
-#include <QRadioButton>
-#include <QThread>
-#include <QDateTime>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QLabel>
-#include <QLocale>
-#include <QStringList>
-#include <QVBoxLayout>
-#include <sstream>
-#include <QDesktopServices>
-#include <QUrl>
 #include <array>
 #include <chrono>
-#include <optional>
-#include <QTimer>
+#include <exception>
+#include <filesystem>
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QEventLoop>
+#include <QFileDialog>
+#include <QFont>
+#include <QLabel>
+#include <QLocale>
+#include <QMessageBox>
+#include <QProgressDialog>
+#include <QPushButton>
+#include <QString>
+#include <QStringList>
+#include <QThread>
+#include <QUrl>
+#include <QVBoxLayout>
 #include <fmt/format.h>
 #include "common/fs/fs_paths.h"
+#include "common/fs/path_util.h"
+#include "common/fs/profile_migration.h"
 #include "common/logging.h"
-
-UserDataMigrator::UserDataMigrator(QMainWindow* main_window) {
-    // NOTE: Logging is not initialized yet, do not produce logs here.
-
-    // Help > Copy Data from Eden or Lichii (v5.8.1) left a request and restarted Fritchii.
-    if (const auto request = FrontendCommon::TakeProfileImportRequest(); !request.empty()) {
-        if (const auto choice = ProfileImportChoice::Parse(request)) {
-            AutoImport(main_window, choice);
-        }
-        return;
-    }
-    if (!FrontendCommon::NeedsLegacyProfileImport()) {
-        return;
-    }
-    // Fritchii imports on its own; the original choice dialog stays behind a switch for support.
-    if (qEnvironmentVariableIntValue("EDEN_NX2_IMPORT_PROMPT") == 0) {
-        AutoImport(main_window);
-        return;
-    }
-    {
-        namespace Migration = Common::FS::ProfileMigration;
-        const auto state_dir = FrontendCommon::ProfileImportStateDirectory();
-        if (Migration::GetState(state_dir) == Migration::State::Pending) {
-            const auto answer = QMessageBox::question(
-                main_window, QObject::tr("Recover unfinished import"),
-                QObject::tr("An earlier import did not finish. Recover the previous profile "
-                            "and retry? No source or backup data will be deleted."),
-                QMessageBox::Retry | QMessageBox::Close, QMessageBox::Retry);
-            if (answer != QMessageBox::Retry) {
-                throw std::runtime_error(
-                    "Import recovery was postponed. Relaunch Ember to retry.");
-            }
-            Migration::Recover(state_dir);
-        }
-        ShowMigrationPrompt(main_window);
-    }
-}
-
-void UserDataMigrator::ShowMigrationPrompt(QMainWindow* main_window) {
-    namespace fs = std::filesystem;
-    using namespace QtCommon::StringLookup;
-
-    MigrationDialog migration_prompt;
-    migration_prompt.setWindowTitle(QObject::tr("Migration"));
-
-    // mutually exclusive
-    QButtonGroup* group = new QButtonGroup(&migration_prompt);
-
-    // MACRO MADNESS, indeed
-
-#define BUTTON(clazz, name, text, tooltip, checkState)                                             \
-    clazz* name = new clazz(&migration_prompt);                                                    \
-    name->setText(text);                                                                           \
-    name->setToolTip(Lookup(tooltip));                                                             \
-    name->setChecked(checkState);                                                                  \
-    migration_prompt.addBox(name);
-
-    BUTTON(QCheckBox, clear_shaders, QObject::tr("Clear Shader Cache"), MigrationTooltipClearShader,
-           true)
-
-#define RADIO(name, text, tooltip, checkState, strategy)                                           \
-    BUTTON(QRadioButton, name, text, tooltip, checkState)                                          \
-    group->addButton(name, static_cast<int>(MigrationWorker::MigrationStrategy::strategy));
-
-    RADIO(keep_old, QObject::tr("Keep Old Data"), MigrationTooltipKeepOld, true, Copy)
-    RADIO(clear_old, QObject::tr("Move Old Data (retain backup)"), MigrationTooltipClearOld, false,
-          Move)
-    RADIO(link_old, QObject::tr("Link Old Directory"), MigrationTooltipLinkOld, false, Link)
-
-#undef RADIO
-#undef BUTTON
-
-    std::vector<Emulator> found{};
-
-    for (const Emulator& emu : legacy_emus)
-        if (fs::is_directory(Common::FS::GetLegacyPath(emu.e_user_dir)))
-            found.emplace_back(emu);
-
-    if (found.empty()) {
-        return;
-    }
-
-    auto* source = new QComboBox(&migration_prompt);
-    for (const Emulator& emu : found) {
-        source->addItem(emu.name());
-    }
-    migration_prompt.addBox(source);
-    const auto update_cache_default = [&] {
-        clear_shaders->setChecked(found.at(source->currentIndex()).e_user_dir !=
-                                  Common::FS::LegacyEdenDir);
-        clear_shaders->setEnabled(!link_old->isChecked());
-    };
-    QObject::connect(source, &QComboBox::currentIndexChanged, &migration_prompt,
-                     update_cache_default);
-    QObject::connect(link_old, &QRadioButton::toggled, &migration_prompt,
-                     [=](bool linked) { clear_shaders->setEnabled(!linked); });
-    update_cache_default();
-    migration_prompt.setText(
-        QObject::tr("Import an existing emulator profile into Ember?\n"
-                    "Copy keeps the original profile unchanged and is recommended.\n"
-                    "Move retains a recovery backup and requires space for a full copy.\n"
-                    "Link shares settings and saves with the source emulator.\n"
-                    "Existing Ember data is kept in backup directories, not merged or deleted.\n\n"
-                    "Close the source emulator, then choose its profile below.\n"
-                    "Close this window to decide on the next launch."));
-    migration_prompt.addButton(QObject::tr("Import"));
-    auto* fresh = migration_prompt.addButton(QObject::tr("Start fresh"), true);
-
-    migration_prompt.exec();
-
-    QAbstractButton* button = migration_prompt.clickedButton();
-
-    if (button == nullptr) {
-        throw std::runtime_error("Import was postponed. Relaunch Ember to choose a profile.");
-    }
-    if (button == fresh) {
-        Common::FS::ProfileMigration::MarkFresh(FrontendCommon::ProfileImportStateDirectory());
-        return ShowMigrationCancelledMessage(main_window);
-    }
-
-    MigrationWorker::MigrationStrategy strategy =
-        static_cast<MigrationWorker::MigrationStrategy>(group->checkedId());
-
-    selected_emu = found.at(source->currentIndex());
-
-    MigrateUserData(main_window, clear_shaders->isEnabled() && clear_shaders->isChecked(),
-                    strategy);
-    if (!migrated) {
-        throw std::runtime_error("Import failed. Relaunch Ember to retry or recover.");
-    }
-}
-
-void UserDataMigrator::ShowMigrationCancelledMessage(QMainWindow* main_window) {
-    QMessageBox::information(main_window, QObject::tr("Migration"),
-                             QObject::tr("Ember will use its own profile. Your old emulator "
-                                         "data has not been changed."),
-                             QMessageBox::Ok);
-}
-
-void UserDataMigrator::MigrateUserData(QMainWindow* main_window, const bool clear_shader_cache,
-                                       const MigrationWorker::MigrationStrategy strategy) {
-    // Create a dialog to let the user know it's migrating
-    QProgressDialog* progress = new QProgressDialog(main_window);
-    progress->setWindowTitle(QObject::tr("Migrating"));
-    progress->setLabelText(QObject::tr("Migrating, this may take a while..."));
-    progress->setRange(0, 0);
-    progress->setCancelButton(nullptr);
-    progress->setWindowFlag(Qt::WindowCloseButtonHint, false);
-    progress->setWindowModality(Qt::WindowModality::ApplicationModal);
-
-    QThread* thread = new QThread(main_window);
-    MigrationWorker* worker = new MigrationWorker(selected_emu, clear_shader_cache, strategy);
-    worker->moveToThread(thread);
-
-    thread->connect(thread, &QThread::started, worker, &MigrationWorker::process);
-
-    // The worker can't be stopped, so wait for it rather than for the dialog, and show the dialog
-    // again if Esc closes it before the worker is done.
-    QEventLoop loop;
-    bool worker_done = false;
-    QString failure;
-    QObject::connect(progress, &QDialog::rejected, progress, [progress, &worker_done] {
-        if (!worker_done) {
-            progress->show();
-        }
-    });
-
-    thread->connect(
-        worker, &MigrationWorker::finished, progress,
-        [=, this, &loop, &worker_done](const QString& success_text, const std::string& path) {
-            worker_done = true;
-            progress->close();
-            QMessageBox::information(main_window, QObject::tr("Migration"), success_text,
-                                     QMessageBox::Ok);
-
-            migrated = true;
-            thread->quit();
-            loop.quit();
-        });
-
-    thread->connect(worker, &MigrationWorker::finished, worker, &QObject::deleteLater);
-    thread->connect(worker, &MigrationWorker::error, progress,
-                    [=, &loop, &worker_done, &failure](const QString& message) {
-                        worker_done = true;
-                        failure = message;
-                        progress->close();
-                        thread->quit();
-                        loop.quit();
-                    });
-    thread->connect(worker, &MigrationWorker::error, worker, &QObject::deleteLater);
-    thread->connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-
-    thread->start();
-    progress->show();
-    loop.exec();
-    thread->wait();
-    progress->deleteLater();
-    if (!failure.isEmpty()) {
-        throw std::runtime_error(failure.toStdString());
-    }
-}
+#include "frontend_common/profile_import.h"
+#include "yuzu/user_data_migration.h"
 
 namespace {
 namespace fs = std::filesystem;
 namespace Migration = Common::FS::ProfileMigration;
+using FrontendCommon::ImportPart;
+using FrontendCommon::ProfileFolders;
+using FrontendCommon::ProfileImportChoice;
+using FrontendCommon::ProfileImportPlan;
+
+QString PathText(const fs::path& path) {
+    return QString::fromStdString(Common::FS::PathToUTF8String(path));
+}
 
 struct OldProfile {
     QString name;
-    fs::path user;   ///< The old data folder (saves, keys, mods).
-    fs::path config; ///< Its config folder (inside `user` on Windows, XDG_CONFIG_HOME elsewhere).
-    bool fritchii{}; ///< A previous Fritchii's (it has frizti.ini).
+    fs::path user;
     fs::file_time_type used{fs::file_time_type::min()};
-    fs::path cache; ///< Its cache folder (shader caches under "shader").
-    bool family{};  ///< Eden or Lichii: their shader caches are ones this build reads.
 };
 
 fs::file_time_type LastUsed(const fs::path& config) {
@@ -268,64 +67,51 @@ fs::file_time_type LastUsed(const fs::path& config) {
 }
 
 /// When the profile last saved a game: its newest save file (falling back to qt-config.ini).
-/// v5.8.1: a player who moved from an earlier Fritchii (eden, with frizti.ini) to Lichii 150+
-/// (lichii) got the older eden data, because frizti.ini won outright; the newest saves win now.
 fs::file_time_type LastSaved(const fs::path& user, const fs::path& config) {
     auto newest = fs::file_time_type::min();
     std::error_code ec;
     for (auto it = fs::recursive_directory_iterator(user / NAND_DIR / "user" / "save", ec);
          !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (it->is_regular_file(ec)) {
-            newest = std::max(newest, it->last_write_time(ec));
+        std::error_code entry_ec;
+        if (it->is_regular_file(entry_ec)) {
+            const auto time = it->last_write_time(entry_ec);
+            if (!entry_ec) {
+                newest = (std::max)(newest, time);
+            }
         }
     }
     return newest != fs::file_time_type::min() ? newest : LastUsed(config);
 }
 
-/// Every old profile folder there is, the one to suggest first: the newer of Eden and Lichii
-/// by their newest saves, then the newest of the older emulators.
-std::vector<OldProfile> ListOldProfiles();
-
-/// The suggested old profile, or the one in `only` ("eden", "lichii"...).
-std::optional<OldProfile> PickOldProfile(const std::string& only = {}) {
-    const auto all = ListOldProfiles();
-    for (const auto& profile : all) {
-        if (only.empty() ||
-            Common::FS::PathToUTF8String(profile.user.filename()) == only) {
-            return profile;
-        }
-    }
-    return std::nullopt;
-}
-
+/// Every known emulator's data folder there is, the one to suggest first: the last played of
+/// Fritchii, Lichii and Eden, then of the older emulators.
 std::vector<OldProfile> ListOldProfiles() {
     using namespace Common::FS;
     struct Candidate {
         const char* name;
         EmuPath user;
         EmuPath config;
-        EmuPath cache;
-        int rank; ///< 0: Eden and Lichii, 1: the older emulators
+        int rank; ///< 0: Fritchii, Lichii and Eden, 1: the older emulators
     };
     constexpr std::array candidates{
-        Candidate{QT_TR_NOOP("Eden"), LegacyEdenDir, LegacyEdenConfigDir, LegacyEdenCacheDir, 0},
-        Candidate{QT_TR_NOOP("Lichii"), LichiiDir, LichiiConfigDir, LichiiCacheDir, 0},
-        Candidate{QT_TR_NOOP("Citron"), CitronDir, CitronConfigDir, CitronCacheDir, 1},
-        Candidate{QT_TR_NOOP("Sudachi"), SudachiDir, SudachiConfigDir, SudachiCacheDir, 1},
-        Candidate{QT_TR_NOOP("Suyu"), SuyuDir, SuyuConfigDir, SuyuCacheDir, 1},
-        Candidate{QT_TR_NOOP("Yuzu"), YuzuDir, YuzuConfigDir, YuzuCacheDir, 1},
+        Candidate{"Fritchii", FritchiiDir, FritchiiConfigDir, 0},
+        Candidate{"Lichii", LichiiDir, LichiiConfigDir, 0},
+        Candidate{"Eden", LegacyEdenDir, LegacyEdenConfigDir, 0},
+        Candidate{"Citron", CitronDir, CitronConfigDir, 1},
+        Candidate{"Sudachi", SudachiDir, SudachiConfigDir, 1},
+        Candidate{"Suyu", SuyuDir, SuyuConfigDir, 1},
+        Candidate{"Yuzu", YuzuDir, YuzuConfigDir, 1},
     };
     std::vector<std::pair<int, OldProfile>> found;
     for (const auto& candidate : candidates) {
         const auto& user = GetLegacyPath(candidate.user);
-        if (!fs::is_directory(user)) {
+        std::error_code ec;
+        if (!fs::is_directory(user, ec)) {
             continue;
         }
-        const auto& config = GetLegacyPath(candidate.config);
         found.emplace_back(candidate.rank,
-                           OldProfile{QObject::tr(candidate.name), user, config,
-                                      fs::exists(config / "frizti.ini"), LastSaved(user, config),
-                                      GetLegacyPath(candidate.cache), candidate.rank == 0});
+                           OldProfile{QString::fromLatin1(candidate.name), user,
+                                      LastSaved(user, GetLegacyPath(candidate.config))});
     }
     std::ranges::stable_sort(found, [](const auto& a, const auto& b) {
         return a.first != b.first ? a.first < b.first : a.second.used > b.second.used;
@@ -347,163 +133,312 @@ QString LastPlayedText(fs::file_time_type time) {
     return QLocale().toString(QDateTime::fromSecsSinceEpoch(seconds).date(), QLocale::ShortFormat);
 }
 
-std::uintmax_t FolderSize(const fs::path& path) {
-    std::uintmax_t total = 0;
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(path, ec);
-         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (it->is_regular_file(ec)) {
-            total += it->file_size(ec);
-        }
-    }
-    return total;
-}
-
-QString Gigabytes(std::uintmax_t bytes) {
-    return QString::number(static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0), 'f', 1);
-}
-
 /// "850 MB" or "2.4 GB".
 QString SizeText(std::uintmax_t bytes) {
     if (bytes < (std::uintmax_t{1} << 30)) {
         return QObject::tr("%1 MB").arg((std::max)(std::uintmax_t{1}, (bytes + (1 << 19)) >> 20));
     }
-    return QObject::tr("%1 GB").arg(Gigabytes(bytes));
+    return QObject::tr("%1 GB").arg(
+        QString::number(static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0), 'f', 1));
 }
 
-/// The import runs before logging starts: its log lines wait here for CatchUpShaderCache.
+QString PartText(ImportPart part) {
+    switch (part) {
+    case ImportPart::Settings:
+        return QObject::tr("Settings and controls");
+    case ImportPart::Saves:
+        return QObject::tr("Saves");
+    case ImportPart::System:
+        return QObject::tr("System files");
+    case ImportPart::Updates:
+        return QObject::tr("Installed updates and DLC");
+    case ImportPart::Mods:
+        return QObject::tr("Mods");
+    case ImportPart::Shaders:
+        return QObject::tr("Shader cache");
+    }
+    return {};
+}
+
+void Untick(ProfileImportChoice& choice, ImportPart part) {
+    switch (part) {
+    case ImportPart::Settings:
+        choice.settings = false;
+        break;
+    case ImportPart::Saves:
+        choice.saves = false;
+        break;
+    case ImportPart::System:
+        choice.system = false;
+        break;
+    case ImportPart::Updates:
+        choice.updates = false;
+        break;
+    case ImportPart::Mods:
+        choice.mods = false;
+        break;
+    case ImportPart::Shaders:
+        choice.shaders = false;
+        break;
+    }
+}
+
+/// Lines for LogImport.
 std::vector<std::string>& PendingLogLines() {
     static std::vector<std::string> lines;
     return lines;
 }
 
-struct ImportPlan {
-    Migration::Plan plan;
-    std::vector<QString> linked; ///< Folders linked instead of copied (not enough free space)
-    std::uintmax_t copy_bytes{};
-    FrontendCommon::ShaderCacheCopy shaders; ///< v5.9: the old shader cache (Eden, Lichii)
-    fs::path shader_source;
-    bool shaders_no_room{}; ///< There was a shader cache, but not the disk space for it
-};
+/// Runs `work` on another thread behind a box that says `text`. Returns what went wrong, or an
+/// empty text.
+QString RunBehindProgress(QWidget* parent, const QString& text, const std::function<void()>& work) {
+    QProgressDialog progress(parent);
+    progress.setWindowTitle(QStringLiteral("Ember"));
+    progress.setLabelText(text);
+    progress.setRange(0, 0);
+    progress.setCancelButton(nullptr);
+    progress.setWindowFlag(Qt::WindowCloseButtonHint, false);
+    progress.setWindowModality(Qt::ApplicationModal);
+    QEventLoop loop;
+    bool done = false;
+    // Esc closes the box, but the work can't be stopped: show it again.
+    QObject::connect(&progress, &QDialog::rejected, &progress, [&progress, &done] {
+        if (!done) {
+            progress.show();
+        }
+    });
+    QString failure;
+    QThread* thread = QThread::create([&] {
+        try {
+            work();
+        } catch (const std::exception& exception) {
+            failure = QString::fromUtf8(exception.what());
+            if (failure.isEmpty()) {
+                failure = QStringLiteral("?");
+            }
+        }
+    });
+    QObject::connect(thread, &QThread::finished, &loop, [&] {
+        done = true;
+        loop.quit();
+    });
+    thread->start();
+    progress.show();
+    loop.exec();
+    thread->wait();
+    delete thread;
+    progress.close();
+    return failure;
+}
 
-/// Settings, keys, mods, saves and the small user folders are copied, and (v5.9) Eden's or
-/// Lichii's shader cache; other caches, logs, dumps and screenshots are not. nand and sdmc are
-/// linked instead when copying them would not fit; the shader cache is left out then.
-ImportPlan PlanImport(const OldProfile& old, const ProfileImportChoice& choice) {
-    using namespace Common::FS;
-    ImportPlan result;
-    result.plan.strategy = Migration::Strategy::Copy;
-    result.plan.state_dir = FrontendCommon::ProfileImportStateDirectory();
-    const auto& destination = GetEdenPath(EdenPath::EdenDir);
-    const auto add = [&](const fs::path& source, const fs::path& target,
-                         std::optional<Migration::Strategy> strategy = {}) {
-        if (!fs::is_directory(source)) {
-            return;
-        }
-        std::error_code ec;
-        fs::remove(target, ec); // an empty folder made before the import, not a backup
-        result.plan.roots.push_back({source, target, strategy});
+enum class NewerAnswer { Replace, Keep, Cancel };
+
+NewerAnswer AskAboutNewer(QWidget* parent, const QStringList& parts) {
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Ember"),
+                    QObject::tr("Ember has newer data than the other folder for:\n\n%1\n\n"
+                                "Replace it? What Ember has now is kept as a backup.")
+                        .arg(parts.join(QLatin1Char('\n'))),
+                    QMessageBox::NoButton, parent);
+    auto* replace = box.addButton(QObject::tr("Replace"), QMessageBox::AcceptRole);
+    auto* keep = box.addButton(QObject::tr("Keep Ember's"), QMessageBox::ActionRole);
+    auto* cancel = box.addButton(QObject::tr("Cancel Import"), QMessageBox::RejectRole);
+    box.setDefaultButton(keep);
+    box.setEscapeButton(cancel);
+    box.exec();
+    if (box.clickedButton() == replace) {
+        return NewerAnswer::Replace;
+    }
+    return box.clickedButton() == keep ? NewerAnswer::Keep : NewerAnswer::Cancel;
+}
+
+/// Copies what the player picked and says what it did in one box. Returns whether it copied.
+bool RunImport(QWidget* parent, ProfileImportChoice choice, bool has_data) {
+    const auto state_dir = FrontendCommon::ProfileImportStateDirectory();
+    const auto own = FrontendCommon::OwnProfileFolders();
+    const auto from =
+        FrontendCommon::FindProfileFolder(fs::path{Common::FS::ToU8String(choice.folder)});
+    const QString folder = QString::fromStdString(choice.folder);
+    const auto inform = [&](const QString& text) {
+        QMessageBox::information(parent, QStringLiteral("Ember"), text);
     };
-    // v5.8.2: only the parts the player ticked (mods are off unless ticked).
-    std::vector<const char*> folders;
-    if (choice.settings) {
-        add(old.config, GetEdenPath(EdenPath::ConfigDir));
-        folders.insert(folders.end(), {TAS_DIR, ICONS_DIR, POST_SHADER_DIR, POST_PRESET_DIR,
-                                       STREAMLINE_DIR, FIDELITYFX_DIR});
+    if (!from || FrontendCommon::OverlapsOwnProfile(*from, own)) {
+        inform(QObject::tr("There is no emulator data to import in\n%1").arg(folder));
+        return false;
     }
-    if (choice.saves) {
-        folders.insert(folders.end(), {KEYS_DIR, AMIIBO_DIR, PLAY_TIME_DIR});
-    }
-    if (choice.mods) {
-        folders.push_back(LOAD_DIR);
-    }
-    for (const char* name : folders) {
-        if (old.user / name != old.config) {
-            add(old.user / name, destination / name);
+
+    ProfileImportPlan plan;
+    const auto make_plan = [&] {
+        return RunBehindProgress(parent, QObject::tr("Looking at what there is to copy..."), [&] {
+            plan = FrontendCommon::PlanProfileImport(*from, own, state_dir, choice);
+        });
+    };
+    QString failure = make_plan();
+
+    if (failure.isEmpty()) {
+        QStringList newer;
+        for (const auto& part : plan.parts) {
+            if (part.own_newer) {
+                newer << PartText(part.part);
+            }
+        }
+        if (!newer.isEmpty()) {
+            const auto answer = AskAboutNewer(parent, newer);
+            if (answer == NewerAnswer::Cancel) {
+                return false;
+            }
+            if (answer == NewerAnswer::Keep) {
+                for (const auto& part : plan.parts) {
+                    if (part.own_newer) {
+                        Untick(choice, part.part);
+                    }
+                }
+                failure = make_plan();
+            }
         }
     }
-    for (const auto& root : result.plan.roots) {
-        result.copy_bytes += FolderSize(root.source);
+    if (failure.isEmpty() && plan.parts.empty()) {
+        inform(QObject::tr("There was nothing to copy. Nothing was changed."));
+        return false;
     }
-    std::error_code ec;
-    const auto space = fs::space(destination.parent_path(), ec);
-    std::uintmax_t free_bytes = ec ? 0 : space.available;
-    free_bytes = free_bytes > result.copy_bytes ? free_bytes - result.copy_bytes : 0;
-    for (const char* name : {NAND_DIR, SDMC_DIR}) {
-        const auto source = old.user / name;
-        if (!choice.saves || !fs::is_directory(source)) {
-            continue;
-        }
-        const auto size = FolderSize(source);
-        if (size + size / 5 <= free_bytes) {
-            free_bytes -= size;
-            result.copy_bytes += size;
-            add(source, destination / name);
-        } else {
-            result.linked.push_back(QString::fromLatin1(name));
-            add(source, destination / name, Migration::Strategy::Link);
+    if (failure.isEmpty()) {
+        if (const auto shortage = FrontendCommon::FindSpaceShortage(plan)) {
+            inform(QObject::tr("There is not enough free disk space to import your data.\n\n"
+                               "Needed: %1\nFree: %2\nFolder: %3\n\nNothing was copied. Free some "
+                               "space or pick fewer parts, then choose Help > Import from Another "
+                               "Emulator Folder.")
+                       .arg(SizeText(shortage->needed), SizeText(shortage->available),
+                            PathText(shortage->folder)));
+            return false;
         }
     }
-    // v5.9: the shader cache too, so games don't build every shader again (players who
-    // imported with v5.8 stuttered "every few steps" until it refilled). Copied file by file
-    // beside what Fritchii has, not through the plan: nothing of Fritchii's cache is replaced.
-    if (old.family && !result.plan.roots.empty()) {
-        result.shader_source = old.cache / SHADER_DIR;
-        auto shaders = FrontendCommon::PlanShaderCacheCopy({result.shader_source},
-                                                           GetEdenPath(EdenPath::ShaderDir));
-        constexpr std::uintmax_t Spare = std::uintmax_t{1} << 30;
-        if (shaders.files.empty()) {
-            // nothing there, or Fritchii has it all
-        } else if (shaders.bytes + Spare <= free_bytes) {
-            result.copy_bytes += shaders.bytes;
-            result.shaders = std::move(shaders);
-        } else {
-            result.shaders_no_room = true;
-            PendingLogLines().push_back(fmt::format(
-                "Import: shader cache {} not copied ({} MiB): not enough free disk space",
-                PathToUTF8String(result.shader_source), shaders.bytes >> 20));
+
+    FrontendCommon::ShaderCacheCopyResult shaders;
+    const auto run = [&] {
+        // The other emulator still running would change files while they are copied.
+        const auto used = LastUsed(from->config);
+        if (used != fs::file_time_type::min() &&
+            fs::file_time_type::clock::now() - used < std::chrono::seconds{3}) {
+            return QObject::tr("Another emulator seems to be using that folder.");
+        }
+        return RunBehindProgress(
+            parent, QObject::tr("Copying your data to Ember (%1)...").arg(SizeText(plan.bytes)),
+            [&] { shaders = FrontendCommon::RunProfileImport(plan); });
+    };
+    if (failure.isEmpty()) {
+        failure = run();
+        if (!failure.isEmpty()) {
+            // Everything was put back; one more try (a file another program held, say).
+            QThread::sleep(3);
+            if (Migration::GetState(state_dir) == Migration::State::Pending) {
+                Migration::Recover(state_dir);
+            }
+            failure = run();
         }
     }
-    return result;
+
+    if (failure.isEmpty()) {
+        QStringList lines;
+        for (const auto& part : plan.parts) {
+            auto files = part.files;
+            auto bytes = part.bytes;
+            if (part.part == ImportPart::Shaders) {
+                files = shaders.files;
+                bytes = shaders.bytes;
+            }
+            lines << QObject::tr("%1: %2 files, %3")
+                         .arg(PartText(part.part))
+                         .arg(files)
+                         .arg(SizeText(bytes));
+            PendingLogLines().push_back(fmt::format("Import: {} files ({} MiB) copied for part {}",
+                                                    files, bytes >> 20,
+                                                    static_cast<int>(part.part)));
+        }
+        if (shaders.failed != 0) {
+            PendingLogLines().push_back(fmt::format("Import: {} shader cache files failed: {}",
+                                                    shaders.failed, shaders.first_error));
+        }
+        QString text = QObject::tr("Your data was copied to Ember's own folder:\n%1\n\n%2\n\n"
+                                   "The other folder was not changed:\n%3")
+                           .arg(PathText(own.user), lines.join(QLatin1Char('\n')),
+                                PathText(from->user));
+        if (has_data) {
+            text += QObject::tr("\n\nWhat Ember had before is kept next to the new data, in "
+                                "folders ending in \".backup\".");
+        }
+        QMessageBox box(QMessageBox::Information, QStringLiteral("Ember"), text, QMessageBox::Ok,
+                        parent);
+        auto* open = box.addButton(QObject::tr("Open Folder"), QMessageBox::ActionRole);
+        box.exec();
+        if (box.clickedButton() == open) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(PathText(own.user)));
+        }
+        return true;
+    }
+
+    if (Migration::GetState(state_dir) == Migration::State::Pending) {
+        Migration::Recover(state_dir);
+    }
+    QMessageBox box(QMessageBox::Warning, QStringLiteral("Ember"),
+                    QObject::tr("The data in\n%1\ncould not be copied. Nothing was changed.\n\n%2"
+                                "\n\nClose any emulator or program using it, then try again.")
+                        .arg(folder, failure),
+                    QMessageBox::NoButton, parent);
+    auto* later = box.addButton(QObject::tr("Close and Try Again Later"), QMessageBox::AcceptRole);
+    box.addButton(QObject::tr("Start Without It"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() == later) {
+        FrontendCommon::RequestProfileImport(choice);
+        throw std::runtime_error("The import will be tried again on the next launch.");
+    }
+    return false;
 }
 
 } // namespace
 
-std::string ProfileImportChoice::Serialize() const {
-    return folder + "\nsaves=" + (saves ? "1" : "0") + "\nsettings=" + (settings ? "1" : "0") +
-           "\nmods=" + (mods ? "1" : "0") + "\n";
-}
+UserDataMigrator::UserDataMigrator(QMainWindow* main_window) {
+    // NOTE: Logging is not initialized yet, do not produce logs here.
+    const auto state_dir = FrontendCommon::ProfileImportStateDirectory();
+    const bool has_data =
+        fs::exists(Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "qt-config.ini");
 
-std::optional<ProfileImportChoice> ProfileImportChoice::Parse(const std::string& text) {
-    ProfileImportChoice choice;
-    std::istringstream in{text};
-    std::string line;
-    if (!std::getline(in, choice.folder) || choice.folder.empty() ||
-        choice.folder.find_first_of("/\\.") != std::string::npos) {
-        return std::nullopt;
+    // Help > Import from Another Emulator Folder left a request and restarted Ember.
+    if (const auto request = FrontendCommon::TakeProfileImportRequest()) {
+        if (!RunImport(main_window, *request, has_data)) {
+            Migration::MarkFresh(state_dir);
+        }
+        return;
     }
-    // A v5.8.1 request names the folder only: everything as then, mods included.
-    choice.mods = true;
-    while (std::getline(in, line)) {
-        const auto value = line.size() > 2 && line.back() == '1';
-        if (line.starts_with("saves=")) {
-            choice.saves = value;
-        } else if (line.starts_with("settings=")) {
-            choice.settings = value;
-        } else if (line.starts_with("mods=")) {
-            choice.mods = value;
+    if (!FrontendCommon::NeedsLegacyProfileImport()) {
+        return;
+    }
+    if (Migration::GetState(state_dir) == Migration::State::Pending) {
+        Migration::Recover(state_dir); // an import that a crash or power cut interrupted
+        if (has_data) {
+            QMessageBox::information(
+                main_window, QStringLiteral("Ember"),
+                QObject::tr("The last import did not finish. Ember's own data was put back.\n"
+                            "To try again, choose Help > Import from Another Emulator Folder."));
         }
     }
-    return choice;
+    // Data that is already there is never replaced without a request from the Help menu.
+    if (fs::exists(Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "qt-config.ini")) {
+        Migration::MarkFresh(state_dir);
+        return;
+    }
+    const auto choice = AskImport(main_window, false);
+    if (!choice || !RunImport(main_window, *choice, false)) {
+        Migration::MarkFresh(state_dir); // the Help menu can still import later
+    }
 }
 
 std::optional<ProfileImportChoice> UserDataMigrator::AskImport(QWidget* parent, bool from_menu) {
     const auto profiles = ListOldProfiles();
-    if (profiles.empty()) {
+    if (profiles.empty() && !from_menu) {
         return std::nullopt;
     }
     QDialog dialog(parent);
-    dialog.setWindowTitle(QStringLiteral("Ember"));
+    dialog.setWindowTitle(from_menu ? QObject::tr("Import from Another Emulator Folder")
+                                    : QStringLiteral("Ember"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setSpacing(12);
@@ -515,382 +450,125 @@ std::optional<ProfileImportChoice> UserDataMigrator::AskImport(QWidget* parent, 
         big.setPixelSize(static_cast<int>(big.pixelSize() * 1.15 + 0.5));
     }
     auto* text = new QLabel(
-        from_menu ? QObject::tr("Copy your data from another folder?\nEmber restarts and "
-                                "copies it over its own. What it has now is kept as a backup.")
-                  : QObject::tr("Ember keeps its data in its own folder now.\nCopy your data "
-                                "from another emulator folder?"),
+        from_menu ? QObject::tr("Copy your data from another emulator?\nEmber restarts to do it. "
+                                "The other folder is not changed,\nand what Ember has now is kept "
+                                "as a backup.")
+                  : QObject::tr("Welcome to Ember.\nCopy your data from an emulator you already "
+                                "use?\nIts folder is not changed."),
         &dialog);
     text->setFont(big);
     layout->addWidget(text);
     auto* source = new QComboBox(&dialog);
     source->setFont(big);
     for (const auto& profile : profiles) {
-        const QString name =
-            QString::fromStdString(Common::FS::PathToUTF8String(profile.user.filename()));
         const QString played = LastPlayedText(profile.used);
-        source->addItem(played.isEmpty() ? name
-                                         : QObject::tr("%1 (last played %2)").arg(name, played),
-                        name);
+        source->addItem(played.isEmpty()
+                            ? profile.name
+                            : QObject::tr("%1 (last played %2)").arg(profile.name, played),
+                        PathText(profile.user));
     }
     layout->addWidget(source);
-    const auto check = [&](const QString& label, bool on) {
+    auto* where = new QLabel(&dialog);
+    where->setTextFormat(Qt::PlainText);
+    where->setWordWrap(true);
+    layout->addWidget(where);
+    auto* choose = new QPushButton(QObject::tr("Choose Another Folder..."), &dialog);
+    choose->setAutoDefault(false);
+    layout->addWidget(choose);
+
+    const ProfileImportChoice defaults;
+    const auto check = [&](const QString& label, const QString& hint, bool on) {
         auto* box = new QCheckBox(label, &dialog);
         box->setFont(big);
+        box->setToolTip(hint);
         box->setChecked(on);
         layout->addWidget(box);
         return box;
     };
-    auto* saves = check(QObject::tr("Saves and keys"), true);
-    auto* settings = check(QObject::tr("Settings"), true);
-    auto* mods = check(QObject::tr("Mods"), false);
+    auto* settings = check(PartText(ImportPart::Settings),
+                           QObject::tr("Settings, controller profiles and per-game settings"),
+                           defaults.settings);
+    auto* saves = check(PartText(ImportPart::Saves),
+                        QObject::tr("Saved games with their users, and play time"), defaults.saves);
+    auto* system = check(QObject::tr("System files (keys and firmware)"),
+                         QObject::tr("The keys and firmware you installed in the other emulator"),
+                         defaults.system);
+    auto* updates = check(PartText(ImportPart::Updates),
+                          QObject::tr("Also the emulated SD card. This can be large."),
+                          defaults.updates);
+    auto* mods = check(PartText(ImportPart::Mods),
+                       QObject::tr("Mods made for another emulator can cause problems."),
+                       defaults.mods);
+    auto* shaders = check(PartText(ImportPart::Shaders),
+                          QObject::tr("The shaders your games already built. Ember ignores what it "
+                                      "can't use."),
+                          defaults.shaders);
+    const std::array boxes{settings, saves, system, updates, mods, shaders};
+
     auto* buttons = new QDialogButtonBox(&dialog);
-    auto* copy = buttons->addButton(QObject::tr("Copy"), QDialogButtonBox::AcceptRole);
-    buttons->addButton(from_menu ? QObject::tr("Cancel") : QObject::tr("Start fresh"),
+    auto* copy = buttons->addButton(QObject::tr("Import"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(from_menu ? QObject::tr("Cancel") : QObject::tr("Start Fresh"),
                        QDialogButtonBox::RejectRole);
     copy->setDefault(true);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     const auto update = [=] {
-        copy->setEnabled(saves->isChecked() || settings->isChecked() || mods->isChecked());
+        where->setText(source->currentData().toString());
+        copy->setEnabled(source->currentIndex() >= 0 &&
+                         std::ranges::any_of(boxes, [](auto* box) { return box->isChecked(); }));
     };
-    for (auto* box : {saves, settings, mods}) {
+    for (auto* box : boxes) {
         QObject::connect(box, &QCheckBox::toggled, &dialog, update);
     }
+    QObject::connect(source, &QComboBox::currentIndexChanged, &dialog, update);
+    QObject::connect(choose, &QPushButton::clicked, &dialog, [&dialog, source] {
+        const QString picked = QFileDialog::getExistingDirectory(
+            &dialog, QObject::tr("Choose the other emulator's folder"));
+        if (picked.isEmpty()) {
+            return;
+        }
+        const auto found = FrontendCommon::FindProfileFolder(
+            fs::path{Common::FS::ToU8String(picked.toStdString())});
+        if (!found) {
+            QMessageBox::information(
+                &dialog, QStringLiteral("Ember"),
+                QObject::tr("No emulator data was found in that folder.\n\nChoose the emulator's "
+                            "data folder. For a portable emulator that is the \"user\" folder "
+                            "beside its program."));
+            return;
+        }
+        if (FrontendCommon::OverlapsOwnProfile(*found, FrontendCommon::OwnProfileFolders())) {
+            QMessageBox::information(&dialog, QStringLiteral("Ember"),
+                                     QObject::tr("That is the folder Ember uses itself."));
+            return;
+        }
+        const QString path = PathText(found->user);
+        int index = source->findData(path);
+        if (index < 0) {
+            source->addItem(path, path);
+            index = source->count() - 1;
+        }
+        source->setCurrentIndex(index);
+    });
+    update();
     layout->addWidget(buttons);
     if (dialog.exec() != QDialog::Accepted) {
         return std::nullopt;
     }
-    return ProfileImportChoice{
-        .folder = source->currentData().toString().toStdString(),
-        .saves = saves->isChecked(),
-        .settings = settings->isChecked(),
-        .mods = mods->isChecked(),
-    };
+    ProfileImportChoice choice;
+    choice.folder = source->currentData().toString().toStdString();
+    choice.settings = settings->isChecked();
+    choice.saves = saves->isChecked();
+    choice.system = system->isChecked();
+    choice.updates = updates->isChecked();
+    choice.mods = mods->isChecked();
+    choice.shaders = shaders->isChecked();
+    return choice;
 }
 
-void UserDataMigrator::CatchUpShaderCache(QWidget* parent) {
-    using namespace Common::FS;
+void UserDataMigrator::LogImport() {
     for (const auto& line : PendingLogLines()) {
         LOG_INFO(Frontend, "{}", line);
     }
     PendingLogLines().clear();
-#ifndef __ANDROID__
-    if (IsPortableMode() || FrontendCommon::ShaderCacheCatchUpDone()) {
-        return;
-    }
-    // For players whose data an import brought over (v5.8 left the shader cache behind).
-    // "Start fresh" stays fresh; an unfinished import is finished first, on the next launch.
-    const auto state = Migration::GetState(FrontendCommon::ProfileImportStateDirectory());
-    if (state == Migration::State::Pending) {
-        return;
-    }
-    if (state != Migration::State::Complete) {
-        FrontendCommon::MarkShaderCacheCatchUpDone();
-        return;
-    }
-    struct Source {
-        QString folder;
-        fs::path shaders;
-    };
-    const std::array<Source, 2> sources{
-        Source{QString::fromStdString(PathToUTF8String(GetLegacyPath(LegacyEdenDir).filename())),
-               GetLegacyPath(LegacyEdenCacheDir) / SHADER_DIR},
-        Source{QString::fromStdString(PathToUTF8String(GetLegacyPath(LichiiDir).filename())),
-               GetLegacyPath(LichiiCacheDir) / SHADER_DIR},
-    };
-    std::vector<fs::path> roots;
-    for (const auto& source : sources) {
-        std::error_code ec;
-        if (fs::is_directory(source.shaders, ec)) {
-            roots.push_back(source.shaders);
-        }
-    }
-    const auto& destination = GetEdenPath(EdenPath::ShaderDir);
-    // Both Eden and Lichii: newest wins per file.
-    const auto plan = FrontendCommon::PlanShaderCacheCopy(roots, destination);
-    if (plan.files.empty()) {
-        FrontendCommon::MarkShaderCacheCatchUpDone();
-        return;
-    }
-    QStringList folders;
-    std::string from_text;
-    for (const auto& source : sources) {
-        const bool used = std::ranges::any_of(plan.files, [&](const auto& file) {
-            const auto relative = file.source.lexically_relative(source.shaders);
-            return !relative.empty() && *relative.begin() != "..";
-        });
-        if (used) {
-            folders << source.folder;
-            from_text += (from_text.empty() ? "" : " and ") + PathToUTF8String(source.shaders);
-        }
-    }
-    if (!FrontendCommon::HasRoomForShaderCache(destination, plan.bytes)) {
-        // Tried again on the next launch.
-        LOG_INFO(Frontend, "Shader cache from {} not copied ({} MiB): not enough free disk space",
-                 from_text, plan.bytes >> 20);
-        return;
-    }
-    const QString where = folders.size() == 1
-                              ? QObject::tr("the %1 folder").arg(folders.value(0))
-                              : QObject::tr("the %1 and %2 folders").arg(folders.value(0),
-                                                                         folders.value(1));
-
-    // A few GB take a while: a worker copies, the dialog shows how far it got.
-    std::atomic<std::uintmax_t> copied{0};
-    FrontendCommon::ShaderCacheCopyResult result;
-    QProgressDialog progress(parent);
-    progress.setWindowTitle(QStringLiteral("Ember"));
-    progress.setLabelText(QObject::tr("Copying your shader cache from %1 (%2)...")
-                              .arg(where, SizeText(plan.bytes)));
-    progress.setRange(0, 1000);
-    progress.setAutoClose(false);
-    progress.setAutoReset(false);
-    progress.setMinimumDuration(0);
-    progress.setCancelButton(nullptr);
-    progress.setWindowFlag(Qt::WindowCloseButtonHint, false);
-    progress.setWindowModality(Qt::ApplicationModal);
-    QEventLoop loop;
-    bool done = false;
-    QObject::connect(&progress, &QDialog::rejected, &progress, [&] {
-        if (!done) {
-            progress.show();
-        }
-    });
-    QTimer timer;
-    timer.setInterval(100);
-    QObject::connect(&timer, &QTimer::timeout, &progress, [&] {
-        const auto total = (std::max)(plan.bytes, std::uintmax_t{1});
-        progress.setValue(static_cast<int>(copied.load(std::memory_order_relaxed) * 1000 / total));
-    });
-    QThread* thread =
-        QThread::create([&] { result = FrontendCommon::CopyShaderCache(plan, &copied); });
-    QObject::connect(thread, &QThread::finished, &loop, [&] {
-        done = true;
-        loop.quit();
-    });
-    thread->start();
-    timer.start();
-    progress.show();
-    loop.exec();
-    thread->wait();
-    delete thread;
-    timer.stop();
-    progress.close();
-
-    LOG_INFO(Frontend, "Copied {} shader cache files ({} MiB) from {} to {}{}", result.files,
-             result.bytes >> 20, from_text, PathToUTF8String(destination),
-             result.failed == 0 ? std::string{}
-                                : fmt::format("; {} failed, first: {}", result.failed,
-                                              result.first_error));
-    // Once, whatever came of it.
-    FrontendCommon::MarkShaderCacheCatchUpDone();
-    if (result.files == 0) {
-        return;
-    }
-    QMessageBox::information(
-        parent, QStringLiteral("Ember"),
-        QObject::tr("Copied your shader cache from %1 (%2), so games don't have to build "
-                    "their shaders again.")
-            .arg(where, SizeText(result.bytes)));
-#endif
-}
-
-void UserDataMigrator::AutoImport(QMainWindow* main_window,
-                                  std::optional<ProfileImportChoice> request) {
-    using namespace Common::FS;
-    const auto state_dir = FrontendCommon::ProfileImportStateDirectory();
-    const auto& destination = GetEdenPath(EdenPath::EdenDir);
-    const QString destination_text = QString::fromStdString(PathToUTF8String(destination));
-    if (Migration::GetState(state_dir) == Migration::State::Pending) {
-        Migration::Recover(state_dir); // an import a crash or power cut interrupted
-    }
-    // Fritchii data that is already there (copied by hand, or an earlier import) is kept as is,
-    // unless the player asked for a copy (Help > Copy Data from Eden or Lichii): then RunImport
-    // keeps it in backup folders beside the new copy.
-    const bool requested = request.has_value();
-    if (!requested && fs::exists(GetEdenPath(EdenPath::ConfigDir) / "qt-config.ini")) {
-        Migration::MarkFresh(state_dir);
-        return;
-    }
-    // v5.8.2: the first launch asks before copying anything.
-    const auto choice = requested ? request : AskImport(main_window, false);
-    if (!choice) {
-        Migration::MarkFresh(state_dir); // Help > Copy Data can still copy later
-        return;
-    }
-    const auto old = PickOldProfile(choice->folder);
-    if (!old) {
-        Migration::MarkFresh(state_dir);
-        return;
-    }
-    const QString old_text = QString::fromStdString(PathToUTF8String(old->user));
-    // Messages name the folder (eden, lichii, yuzu...): an eden folder can be an earlier
-    // Fritchii's, Eden's or an old Lichii's.
-    const QString folder = QString::fromStdString(PathToUTF8String(old->user.filename()));
-
-    QString failure;
-    bool busy = false;
-    FrontendCommon::ShaderCacheCopyResult shader_result;
-    const auto run = [&](const ImportPlan& import) {
-        failure.clear();
-        // The other emulator still running on that profile would change files mid-copy.
-        if (const auto used = LastUsed(old->config);
-            used != fs::file_time_type::min() &&
-            fs::file_time_type::clock::now() - used < std::chrono::seconds{3}) {
-            busy = true;
-            failure = QObject::tr("Another emulator seems to be using the %1 folder.").arg(folder);
-            return;
-        }
-        auto* progress = new QProgressDialog(main_window);
-        progress->setWindowTitle(QStringLiteral("Ember"));
-        progress->setLabelText(
-            QObject::tr("Copying your data from the %1 folder to Ember's own folder (%2 GB)...")
-                .arg(folder, Gigabytes(import.copy_bytes)));
-        progress->setRange(0, 0);
-        progress->setCancelButton(nullptr);
-        progress->setWindowFlag(Qt::WindowCloseButtonHint, false);
-        progress->setWindowModality(Qt::ApplicationModal);
-        QEventLoop loop;
-        bool done = false;
-        QObject::connect(progress, &QDialog::rejected, progress, [progress, &done] {
-            if (!done) {
-                progress->show();
-            }
-        });
-        QThread* thread = QThread::create([&] {
-            try {
-                Migration::RunImport(import.plan, [&](const std::vector<Migration::Root>& staged) {
-                    for (std::size_t i = 0; i < import.plan.roots.size(); ++i) {
-                        if (import.plan.roots[i].destination == GetEdenPath(EdenPath::ConfigDir)) {
-                            FrontendCommon::RemapImportedConfig(staged[i].destination, old->user,
-                                                                destination);
-                        }
-                    }
-                });
-#ifdef _WIN32
-                // The player's switch file sits beside the old profile's folders.
-                const auto switches = old->user / "nx2_switches.txt";
-                if (fs::exists(switches) && !fs::exists(destination / "nx2_switches.txt")) {
-                    fs::copy_file(switches, destination / "nx2_switches.txt");
-                }
-#endif
-                // Last, once the data is in place: a file that fails is only a cache miss.
-                if (!import.shaders.files.empty()) {
-                    shader_result = FrontendCommon::CopyShaderCache(import.shaders);
-                }
-            } catch (const std::exception& exception) {
-                failure = QString::fromUtf8(exception.what());
-                if (failure.isEmpty()) {
-                    failure = QStringLiteral("?");
-                }
-            }
-        });
-        QObject::connect(thread, &QThread::finished, &loop, [&] {
-            done = true;
-            loop.quit();
-        });
-        thread->start();
-        progress->show();
-        loop.exec();
-        thread->wait();
-        delete thread;
-        progress->close();
-        progress->deleteLater();
-    };
-
-    const ImportPlan import = PlanImport(*old, *choice);
-    if (import.plan.roots.empty()) {
-        Migration::MarkFresh(state_dir);
-        return;
-    }
-    run(import);
-    if (!failure.isEmpty() && !busy) {
-        // RunImport put everything back; one more try (a file another program held, say).
-        if (Migration::GetState(state_dir) == Migration::State::Pending) {
-            Migration::Recover(state_dir);
-        }
-        run(import);
-    }
-
-    if (failure.isEmpty()) {
-        migrated = true;
-        QStringList parts;
-        if (choice->saves) {
-            parts << QObject::tr("saves and keys");
-        }
-        if (choice->settings) {
-            parts << QObject::tr("settings");
-        }
-        if (choice->mods) {
-            parts << QObject::tr("mods");
-        }
-        QString what = parts.join(QStringLiteral(", "));
-        what[0] = what[0].toUpper();
-        QString text = QObject::tr("Ember now keeps its data in its own folder:\n%1\n\n"
-                                   "%2 copied from the %3 folder.")
-                           .arg(destination_text, what, folder);
-        if (!import.linked.empty()) {
-            text += QObject::tr("\n\n%1 was too big to copy, so it is shared with the old folder. "
-                                "Keep that folder.")
-                        .arg(import.linked.size() == 1 ? import.linked[0]
-                                                       : QStringLiteral("nand and sdmc"));
-        }
-        if (requested) {
-            text += QObject::tr("\n\nEmber's previous data is kept next to it, in the folders "
-                                "ending in \".backup\".");
-        }
-        // v5.9: the shader cache came along (Eden and Lichii folders).
-        if (!import.shaders.files.empty()) {
-            PendingLogLines().push_back(fmt::format(
-                "Import: copied {} shader cache files ({} MiB) from {} to {}{}",
-                shader_result.files, shader_result.bytes >> 20,
-                PathToUTF8String(import.shader_source),
-                PathToUTF8String(GetEdenPath(EdenPath::ShaderDir)),
-                shader_result.failed == 0
-                    ? std::string{}
-                    : fmt::format("; {} failed, first: {}", shader_result.failed,
-                                  shader_result.first_error)));
-        }
-        if (shader_result.files > 0) {
-            text += QObject::tr("\n\nShader cache: copied (%1 files, %2).")
-                        .arg(shader_result.files)
-                        .arg(SizeText(shader_result.bytes));
-        } else if (import.shaders_no_room) {
-            text += QObject::tr("\n\nShader cache: not copied, not enough disk space.\n"
-                                "Shaders get prepared again the first time you start a game.");
-        } else {
-            text += QObject::tr("\n\nShaders get prepared again the first time you start a game.");
-        }
-        // The import settled the shader cache: the startup catch-up has nothing to do, unless
-        // the disk was too full (it tries again then).
-        if (!import.shaders_no_room) {
-            FrontendCommon::MarkShaderCacheCatchUpDone();
-        }
-        text += QObject::tr("\nYour old folder was not changed: %1").arg(old_text);
-        QMessageBox box(QMessageBox::Information, QStringLiteral("Ember"), text,
-                        QMessageBox::Ok, main_window);
-        auto* open = box.addButton(QObject::tr("Open folder"), QMessageBox::ActionRole);
-        box.exec();
-        if (box.clickedButton() == open) {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(destination_text));
-        }
-        return;
-    }
-
-    if (Migration::GetState(state_dir) == Migration::State::Pending) {
-        Migration::Recover(state_dir);
-    }
-    QMessageBox box(QMessageBox::Warning, QStringLiteral("Ember"),
-                    QObject::tr("Your data in the %1 folder could not be copied to Ember's "
-                                "folder. Nothing was changed.\n\n%2\n\nClose any emulator or "
-                                "program using it, then start Ember again.")
-                        .arg(folder, failure),
-                    QMessageBox::NoButton, main_window);
-    auto* later = box.addButton(QObject::tr("Close and try again"), QMessageBox::AcceptRole);
-    box.addButton(QObject::tr("Start without it"), QMessageBox::RejectRole);
-    box.exec();
-    if (box.clickedButton() == later) {
-        throw std::runtime_error("The import will be tried again on the next launch.");
-    }
-    Migration::MarkFresh(state_dir);
 }

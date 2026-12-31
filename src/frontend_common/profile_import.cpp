@@ -2,19 +2,24 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cwctype>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #ifndef SI_NO_CONVERSION
 #define SI_NO_CONVERSION 1
 #endif
 #include <SimpleIni.h>
+#include "common/fs/fs_paths.h"
 #include "common/fs/path_util.h"
 #include "common/fs/profile_migration.h"
 #include "frontend_common/profile_import.h"
@@ -28,68 +33,205 @@ fs::path ProfileImportStateDirectory() {
     return root.parent_path() / (root.filename().string() + ".migration");
 }
 
+namespace {
+
+struct KnownProfile {
+    Common::FS::EmuPath user;
+    Common::FS::EmuPath config;
+    Common::FS::EmuPath cache;
+};
+
+constexpr std::array KnownProfiles{
+    KnownProfile{Common::FS::FritchiiDir, Common::FS::FritchiiConfigDir,
+                 Common::FS::FritchiiCacheDir},
+    KnownProfile{Common::FS::LichiiDir, Common::FS::LichiiConfigDir, Common::FS::LichiiCacheDir},
+    KnownProfile{Common::FS::LegacyEdenDir, Common::FS::LegacyEdenConfigDir,
+                 Common::FS::LegacyEdenCacheDir},
+    KnownProfile{Common::FS::CitronDir, Common::FS::CitronConfigDir, Common::FS::CitronCacheDir},
+    KnownProfile{Common::FS::SudachiDir, Common::FS::SudachiConfigDir,
+                 Common::FS::SudachiCacheDir},
+    KnownProfile{Common::FS::SuyuDir, Common::FS::SuyuConfigDir, Common::FS::SuyuCacheDir},
+    KnownProfile{Common::FS::YuzuDir, Common::FS::YuzuConfigDir, Common::FS::YuzuCacheDir},
+};
+
+/// `path` with links resolved as far as it exists, without a trailing separator.
+fs::path Resolved(const fs::path& path) {
+    std::error_code ec;
+    auto result = fs::weakly_canonical(fs::absolute(path, ec), ec);
+    if (ec) {
+        result = path.lexically_normal();
+    }
+    return result.filename().empty() && result != result.root_path() ? result.parent_path()
+                                                                     : result;
+}
+
+bool LooksLikeProfile(const ProfileFolders& folders) {
+    std::error_code ec;
+    return fs::is_regular_file(folders.config / "qt-config.ini", ec) ||
+           fs::is_directory(folders.user / NAND_DIR / "user", ec) ||
+           fs::is_directory(folders.user / NAND_DIR / "system", ec) ||
+           fs::is_regular_file(folders.user / KEYS_DIR / "prod.keys", ec);
+}
+
+} // namespace
+
+bool ProfileImportChoice::Any() const {
+    return settings || saves || system || updates || mods || shaders;
+}
+
+std::string ProfileImportChoice::Serialize() const {
+    std::string text = folder + '\n';
+    const auto add = [&](const char* name, bool on) {
+        text += name;
+        text += on ? "=1\n" : "=0\n";
+    };
+    add("settings", settings);
+    add("saves", saves);
+    add("system", system);
+    add("updates", updates);
+    add("mods", mods);
+    add("shaders", shaders);
+    return text;
+}
+
+std::optional<ProfileImportChoice> ProfileImportChoice::Parse(const std::string& text) {
+    std::istringstream in{text};
+    ProfileImportChoice choice{.settings = false,
+                               .saves = false,
+                               .system = false,
+                               .updates = false,
+                               .mods = false,
+                               .shaders = false};
+    if (!std::getline(in, choice.folder) ||
+        !fs::path{Common::FS::ToU8String(choice.folder)}.is_absolute()) {
+        return std::nullopt;
+    }
+    const std::array<std::pair<std::string_view, bool*>, 6> parts{{{"settings=1", &choice.settings},
+                                                                   {"saves=1", &choice.saves},
+                                                                   {"system=1", &choice.system},
+                                                                   {"updates=1", &choice.updates},
+                                                                   {"mods=1", &choice.mods},
+                                                                   {"shaders=1", &choice.shaders}}};
+    for (std::string line; std::getline(in, line);) {
+        for (const auto& [name, part] : parts) {
+            if (line == name) {
+                *part = true;
+            }
+        }
+    }
+    return choice.Any() ? std::make_optional(choice) : std::nullopt;
+}
+
+ProfileFolders OwnProfileFolders() {
+    using namespace Common::FS;
+    return {GetEdenPath(EdenPath::EdenDir), GetEdenPath(EdenPath::ConfigDir),
+            GetEdenPath(EdenPath::CacheDir)};
+}
+
+std::optional<ProfileFolders> FindProfileFolder(const fs::path& picked) {
+    std::error_code ec;
+    if (picked.empty() || !picked.is_absolute() || !fs::is_directory(picked, ec)) {
+        return std::nullopt;
+    }
+    auto folder = picked.lexically_normal();
+    if (folder.filename().empty()) {
+        folder = folder.parent_path();
+    }
+    // The known folders keep config and cache elsewhere on Linux.
+    for (const auto& known : KnownProfiles) {
+        const auto& user = Common::FS::GetLegacyPath(known.user);
+        if (fs::equivalent(folder, user, ec) && !ec) {
+            return ProfileFolders{user, Common::FS::GetLegacyPath(known.config),
+                                  Common::FS::GetLegacyPath(known.cache)};
+        }
+    }
+    std::vector<fs::path> places{folder, folder / PORTABLE_DIR};
+    const auto name = folder.filename();
+    if (name == CONFIG_DIR || name == NAND_DIR || name == KEYS_DIR) {
+        places.push_back(folder.parent_path());
+    }
+    for (const auto& place : places) {
+        ProfileFolders found{place, place / CONFIG_DIR, place / CACHE_DIR};
+        if (LooksLikeProfile(found)) {
+            return found;
+        }
+    }
+    return std::nullopt;
+}
+
+bool OverlapsOwnProfile(const ProfileFolders& folders, const ProfileFolders& own) {
+    for (const auto& mine : {own.user, own.config, own.cache}) {
+        for (const auto& other : {folders.user, folders.config, folders.cache}) {
+            const auto a = Resolved(mine);
+            const auto b = Resolved(other);
+            // RemapImportedPath only changes a path inside its root.
+            const fs::path marker = fs::absolute("ember-overlap-check");
+            if (a == b || RemapImportedPath(a, b, marker) != a ||
+                RemapImportedPath(b, a, marker) != b) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool NeedsLegacyProfileImport() {
 #ifdef __ANDROID__
     return false;
 #else
-    using namespace Common::FS;
-    if (IsPortableMode()) {
-        return false;
-    }
     const auto state = Migration::GetState(ProfileImportStateDirectory());
     if (state == Migration::State::Pending) {
         return true;
     }
-    if (state != Migration::State::Unresolved) {
-        return false;
-    }
-    constexpr std::array sources{LegacyEdenDir, LichiiDir, CitronDir, SudachiDir, SuyuDir, YuzuDir};
-    for (const auto source : sources) {
-        if (fs::is_directory(GetLegacyPath(source))) {
-            return true;
-        }
-    }
-    return false;
+    return state == Migration::State::Unresolved &&
+           std::ranges::any_of(KnownProfiles, [](const KnownProfile& known) {
+               std::error_code ec;
+               return fs::is_directory(Common::FS::GetLegacyPath(known.user), ec);
+           });
 #endif
 }
 
-void RequestProfileImport(const std::string& folder) {
+void RequestProfileImport(const ProfileImportChoice& choice) {
     const auto state = ProfileImportStateDirectory();
     fs::create_directories(state);
-    std::ofstream file{state / "import-request", std::ios::trunc};
-    file << folder;
+    std::ofstream file{state / "import-request", std::ios::binary | std::ios::trunc};
+    file << choice.Serialize();
     file.close();
     if (!file) {
         throw std::runtime_error("Could not write the import request");
     }
 }
 
-std::string TakeProfileImportRequest() {
+void CancelProfileImportRequest() {
+    std::error_code ec;
+    fs::remove(ProfileImportStateDirectory() / "import-request", ec);
+}
+
+std::optional<ProfileImportChoice> TakeProfileImportRequest() {
 #ifdef __ANDROID__
-    return {};
+    return std::nullopt;
 #else
-    if (Common::FS::IsPortableMode()) {
-        return {};
-    }
     const auto state = ProfileImportStateDirectory();
     const auto request = state / "import-request";
     std::error_code ec;
     if (!fs::exists(request, ec)) {
-        return {};
+        return std::nullopt;
     }
     std::string text;
     {
-        std::ifstream file{request};
+        std::ifstream file{request, std::ios::binary};
         text.assign(std::istreambuf_iterator<char>{file}, {});
     }
     fs::remove(request, ec);
-    // The first line names the folder; v5.8.2 adds what to copy on the next lines.
-    const std::string folder = text.substr(0, text.find('\n'));
-    constexpr std::array known{"eden", "lichii", "yuzu", "suyu", "sudachi", "citron"};
-    if (std::ranges::find(known, folder) == known.end()) {
-        return {};
+    const auto choice = ProfileImportChoice::Parse(text);
+    if (!choice) {
+        return std::nullopt;
     }
-    // The Fritchii that asked is closing: let it finish writing its config first.
+    const auto folders = FindProfileFolder(fs::path{Common::FS::ToU8String(choice->folder)});
+    if (!folders || OverlapsOwnProfile(*folders, OwnProfileFolders())) {
+        return std::nullopt;
+    }
+    // The Ember that asked is closing: let it finish writing its config first.
     std::this_thread::sleep_for(std::chrono::seconds{2});
     if (Migration::GetState(state) == Migration::State::Pending) {
         Migration::Recover(state);
@@ -100,16 +242,17 @@ std::string TakeProfileImportRequest() {
             fs::remove_all(entry.path(), ec);
         }
     }
-    return text;
+    return choice;
 #endif
 }
 
 void CheckLegacyProfileBeforeConfig() {
-    if (NeedsLegacyProfileImport()) {
-        throw std::runtime_error("Legacy emulator data or an unfinished import was found. "
-                                 "Open the Fritchii window to import it or explicitly start "
-                                 "fresh. No configuration was created.");
+#ifndef __ANDROID__
+    if (Migration::GetState(ProfileImportStateDirectory()) == Migration::State::Pending) {
+        throw std::runtime_error("An unfinished import was found. Open the Ember window to put "
+                                 "it back. No configuration was created.");
     }
+#endif
 }
 
 namespace {
@@ -136,8 +279,113 @@ bool IsOwnMergeLog(const std::string& name) {
     return name.starts_with("vulkan-frizti.") && name.ends_with(".bin.merged");
 }
 
-fs::path ShaderCacheCatchUpMarker() {
-    return ProfileImportStateDirectory() / "shader-cache-copied";
+/// Frizti's recipes are all rights reserved: never copied, wherever they are.
+bool IsRecipe(const fs::path& path) {
+    auto extension = Common::FS::PathToUTF8String(path.extension());
+    std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return extension == ".nx2recipe";
+}
+
+/// The pipelines assembled from a recipe and what was prepared for them.
+bool IsMadeFromRecipe(const std::string& name) {
+    return name.starts_with("precompiled");
+}
+
+struct FolderContents {
+    std::size_t files{};
+    std::uintmax_t bytes{};
+    fs::file_time_type newest{fs::file_time_type::min()};
+};
+
+FolderContents Contents(const fs::path& folder) {
+    FolderContents result;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(
+             folder, fs::directory_options::skip_permission_denied, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        std::error_code entry_ec;
+        if (!it->is_regular_file(entry_ec) || IsRecipe(it->path())) {
+            continue;
+        }
+        ++result.files;
+        const auto size = it->file_size(entry_ec);
+        result.bytes += entry_ec ? 0 : size;
+        const auto time = it->last_write_time(entry_ec);
+        if (!entry_ec) {
+            result.newest = (std::max)(result.newest, time);
+        }
+    }
+    return result;
+}
+
+constexpr const char* StorageSection = "Data%20Storage";
+constexpr std::array StorageKeys{"nand_directory", "save_directory", "sdmc_directory",
+                                 "load_directory", "tas_directory",  "dump_directory"};
+
+std::string ReadTextFile(const fs::path& path) {
+    std::ifstream input{path, std::ios::binary};
+    std::string data{std::istreambuf_iterator<char>{input}, {}};
+    if (!input || input.bad()) {
+        throw std::runtime_error("Could not read imported configuration");
+    }
+    return data;
+}
+
+void LoadIni(CSimpleIniA& ini, const fs::path& path) {
+    ini.SetUnicode();
+    if (ini.LoadData(ReadTextFile(path)) < 0) {
+        throw std::runtime_error("Could not parse imported configuration");
+    }
+}
+
+void SaveIni(const CSimpleIniA& ini, const fs::path& path) {
+    std::string output;
+    if (ini.Save(output) < 0) {
+        throw std::runtime_error("Could not serialize imported configuration");
+    }
+    std::ofstream file{path, std::ios::binary | std::ios::trunc};
+    file << output;
+    file.close();
+    if (!file) {
+        throw std::runtime_error("Could not write imported configuration");
+    }
+}
+
+/// The folders a profile's settings name, else the usual ones in its user folder.
+struct StorageFolders {
+    fs::path nand;
+    fs::path save;
+    fs::path sdmc;
+    fs::path load;
+};
+
+StorageFolders ReadStorageFolders(const ProfileFolders& folders) {
+    StorageFolders result{folders.user / NAND_DIR, {}, folders.user / SDMC_DIR,
+                          folders.user / LOAD_DIR};
+    std::error_code ec;
+    const auto file = folders.config / "qt-config.ini";
+    if (fs::is_regular_file(file, ec)) {
+        CSimpleIniA ini;
+        LoadIni(ini, file);
+        const auto read = [&](const char* key, fs::path& path) {
+            std::string text{ini.GetValue(StorageSection, key, "")};
+            std::erase(text, '"');
+            const fs::path value{Common::FS::ToU8String(text)};
+            if (value.is_absolute()) {
+                path = value;
+            }
+        };
+        read("nand_directory", result.nand);
+        read("save_directory", result.save);
+        read("sdmc_directory", result.sdmc);
+        read("load_directory", result.load);
+    }
+    if (result.save.empty()) {
+        result.save = result.nand;
+    }
+    return result;
 }
 
 } // namespace
@@ -171,6 +419,9 @@ ShaderCacheCopy PlanShaderCacheCopy(const std::vector<fs::path>& sources,
             const auto name = Common::FS::PathToUTF8String(it->path().filename());
             if (name.ends_with(".fritchii-copy") || name.ends_with(".migrating")) {
                 continue; // a copy another program left half done
+            }
+            if (IsRecipe(it->path()) || IsMadeFromRecipe(name)) {
+                continue;
             }
             const auto time = it->last_write_time(entry_ec);
             const auto size = entry_ec ? 0 : it->file_size(entry_ec);
@@ -283,31 +534,145 @@ ShaderCacheCopyResult CopyShaderCache(const ShaderCacheCopy& plan,
     return result;
 }
 
-bool HasRoomForShaderCache(const fs::path& destination, std::uintmax_t bytes) {
-    constexpr std::uintmax_t Spare = std::uintmax_t{1} << 30;
-    std::error_code ec;
-    auto path = destination;
-    while (!fs::exists(path, ec)) {
-        const auto parent = path.parent_path();
-        if (parent.empty() || parent == path) {
-            return false;
+ProfileImportPlan PlanProfileImport(const ProfileFolders& from, const ProfileFolders& own,
+                                    const fs::path& state_dir, const ProfileImportChoice& choice) {
+    ProfileImportPlan result{.from = from, .own = own};
+    result.plan.strategy = Migration::Strategy::Copy;
+    result.plan.state_dir = state_dir;
+    result.plan.skip = IsRecipe;
+    const auto source = ReadStorageFolders(from);
+    const auto target = ReadStorageFolders(own);
+
+    using Folders = std::vector<std::pair<fs::path, fs::path>>;
+    const auto add = [&](ImportPart part, bool ticked, const Folders& folders) {
+        if (!ticked) {
+            return;
         }
-        path = parent;
+        ImportPartInfo info{.part = part};
+        auto newest = fs::file_time_type::min();
+        auto own_newest = fs::file_time_type::min();
+        for (const auto& [old_folder, own_folder] : folders) {
+            std::error_code ec;
+            if (!fs::is_directory(old_folder, ec)) {
+                continue;
+            }
+            const auto contents = Contents(old_folder);
+            if (contents.files == 0) {
+                continue;
+            }
+            // A folder may be a link to another emulator's (earlier imports made them): the files
+            // it leads to are copied.
+            const auto real = fs::canonical(old_folder, ec);
+            result.plan.roots.push_back({ec ? old_folder : real, own_folder});
+            info.files += contents.files;
+            info.bytes += contents.bytes;
+            newest = (std::max)(newest, contents.newest);
+            own_newest = (std::max)(own_newest, Contents(own_folder).newest);
+        }
+        if (info.files != 0) {
+            info.own_newer = own_newest > newest;
+            result.bytes += info.bytes;
+            result.parts.push_back(info);
+        }
+    };
+    const auto in_user = [&](std::initializer_list<const char*> names) {
+        Folders folders;
+        for (const char* name : names) {
+            folders.emplace_back(from.user / name, own.user / name);
+        }
+        return folders;
+    };
+
+    auto settings = in_user({TAS_DIR, ICONS_DIR, POST_SHADER_DIR, POST_PRESET_DIR, STREAMLINE_DIR,
+                             FIDELITYFX_DIR});
+    settings.insert(settings.begin(), {from.config, own.config});
+    add(ImportPart::Settings, choice.settings, settings);
+
+    // The user profiles the saves belong to are system saves, always in the nand.
+    auto saves = in_user({AMIIBO_DIR, PLAY_TIME_DIR});
+    saves.emplace_back(source.save / "user" / "save", target.save / "user" / "save");
+    saves.emplace_back(source.save / "user" / "saveMeta", target.save / "user" / "saveMeta");
+    saves.emplace_back(source.nand / "system" / "save", target.nand / "system" / "save");
+    add(ImportPart::Saves, choice.saves, saves);
+
+    auto system = in_user({KEYS_DIR});
+    system.emplace_back(source.nand / "system" / "Contents", target.nand / "system" / "Contents");
+    add(ImportPart::System, choice.system, system);
+
+    add(ImportPart::Updates, choice.updates,
+        {{source.nand / "user" / "Contents", target.nand / "user" / "Contents"},
+         {source.sdmc, target.sdmc}});
+    add(ImportPart::Mods, choice.mods, {{source.load, target.load}});
+
+    if (choice.shaders) {
+        result.shaders = PlanShaderCacheCopy({from.cache / SHADER_DIR}, own.cache / SHADER_DIR);
+        if (!result.shaders.files.empty()) {
+            result.bytes += result.shaders.bytes;
+            result.parts.push_back({.part = ImportPart::Shaders,
+                                    .files = result.shaders.files.size(),
+                                    .bytes = result.shaders.bytes});
+        }
     }
-    const auto space = fs::space(path, ec);
-    return !ec && space.available >= bytes + Spare;
+    return result;
 }
 
-bool ShaderCacheCatchUpDone() {
-    std::error_code ec;
-    return fs::exists(ShaderCacheCatchUpMarker(), ec);
+std::optional<SpaceShortage> FindSpaceShortage(const ProfileImportPlan& plan) {
+    constexpr std::uintmax_t Spare = std::uintmax_t{1} << 30;
+    std::map<fs::path, SpaceShortage> disks;
+    const auto need = [&](const fs::path& destination, std::uintmax_t bytes) {
+        auto& disk = disks[destination.root_name()]; // one entry for everything on Linux
+        disk.folder = destination;
+        disk.needed += bytes;
+    };
+    for (const auto& root : plan.plan.roots) {
+        need(root.destination, Contents(root.source).bytes);
+    }
+    if (!plan.shaders.files.empty()) {
+        need(plan.own.cache / SHADER_DIR, plan.shaders.bytes);
+    }
+    for (auto& [name, disk] : disks) {
+        std::error_code ec;
+        while (!fs::exists(disk.folder, ec) && disk.folder.has_relative_path()) {
+            disk.folder = disk.folder.parent_path();
+        }
+        const auto space = fs::space(disk.folder, ec);
+        disk.needed += Spare;
+        disk.available = ec ? 0 : space.available;
+        if (disk.available < disk.needed) {
+            return disk;
+        }
+    }
+    return std::nullopt;
 }
 
-void MarkShaderCacheCatchUpDone() {
-    std::error_code ec;
-    fs::create_directories(ProfileImportStateDirectory(), ec);
-    std::ofstream file{ShaderCacheCatchUpMarker(), std::ios::trunc};
-    file << "1\n";
+ShaderCacheCopyResult RunProfileImport(const ProfileImportPlan& plan) {
+    if (!plan.plan.roots.empty()) {
+        for (const auto& root : plan.plan.roots) {
+            std::error_code ec;
+            if (fs::is_directory(root.destination, ec) && fs::is_empty(root.destination, ec)) {
+                fs::remove(root.destination, ec); // made before the import, not worth a backup
+            }
+        }
+        Migration::RunImport(plan.plan, [&](const std::vector<Migration::Root>& staged) {
+            for (std::size_t i = 0; i < staged.size(); ++i) {
+                if (plan.plan.roots[i].destination == plan.own.config) {
+                    RemapImportedConfig(staged[i].destination, plan.from.user, plan.own.user);
+                    KeepOwnStorageFolders(staged[i].destination, plan.own.config);
+                }
+            }
+        });
+#ifdef _WIN32
+        // The player's switch file sits beside the other folders. Ember's own one stays.
+        if (std::ranges::find(plan.parts, ImportPart::Settings, &ImportPartInfo::part) !=
+            plan.parts.end()) {
+            std::error_code ec;
+            fs::copy_file(plan.from.user / "nx2_switches.txt", plan.own.user / "nx2_switches.txt",
+                          fs::copy_options::skip_existing, ec);
+        }
+#endif
+    }
+    // Last, once the data is in place: a file that fails is only a cache miss.
+    return CopyShaderCache(plan.shaders);
 }
 
 fs::path RemapImportedPath(const fs::path& value, const fs::path& source,
@@ -352,22 +717,12 @@ void RemapImportedConfig(const fs::path& config_directory, const fs::path& sourc
     if (!fs::is_directory(config_directory)) {
         return;
     }
-    constexpr std::array storage_keys{"nand_directory", "save_directory", "sdmc_directory",
-                                      "load_directory", "tas_directory",  "dump_directory"};
     for (const auto& entry : fs::recursive_directory_iterator(config_directory)) {
         if (entry.path().extension() != ".ini" || !entry.is_regular_file()) {
             continue;
         }
-        std::ifstream input{entry.path(), std::ios::binary};
-        const std::string data{std::istreambuf_iterator<char>{input}, {}};
-        if (!input || input.bad()) {
-            throw std::runtime_error("Could not read imported configuration");
-        }
         CSimpleIniA ini;
-        ini.SetUnicode();
-        if (ini.LoadData(data) < 0) {
-            throw std::runtime_error("Could not parse imported configuration");
-        }
+        LoadIni(ini, entry.path());
         bool changed = false;
         const auto remap = [&](const char* section, const char* key) {
             const auto* value = ini.GetValue(section, key);
@@ -386,21 +741,49 @@ void RemapImportedConfig(const fs::path& config_directory, const fs::path& sourc
                 changed = true;
             }
         };
-        for (const auto* key : storage_keys) {
-            remap("Data%20Storage", key);
+        for (const auto* key : StorageKeys) {
+            remap(StorageSection, key);
         }
         remap("Screenshots", "screenshot_path");
         if (changed) {
-            std::string output;
-            if (ini.Save(output) < 0) {
-                throw std::runtime_error("Could not serialize imported configuration");
+            SaveIni(ini, entry.path());
+        }
+    }
+}
+
+void KeepOwnStorageFolders(const fs::path& config_directory, const fs::path& own_config) {
+    if (!fs::is_directory(config_directory)) {
+        return;
+    }
+    CSimpleIniA own;
+    std::error_code ec;
+    if (fs::is_regular_file(own_config / "qt-config.ini", ec)) {
+        LoadIni(own, own_config / "qt-config.ini");
+    }
+    for (const auto& entry : fs::recursive_directory_iterator(config_directory)) {
+        if (entry.path().extension() != ".ini" || !entry.is_regular_file()) {
+            continue;
+        }
+        CSimpleIniA ini;
+        LoadIni(ini, entry.path());
+        const bool main_config = entry.path() == config_directory / "qt-config.ini";
+        bool changed = false;
+        for (const std::string key : StorageKeys) {
+            for (const auto& name : {key, key + "\\default"}) {
+                const char* const value =
+                    main_config ? own.GetValue(StorageSection, name.c_str()) : nullptr;
+                if (value != nullptr) {
+                    if (ini.SetValue(StorageSection, name.c_str(), value) < 0) {
+                        throw std::runtime_error("Could not keep Ember's storage folders");
+                    }
+                    changed = true;
+                } else {
+                    changed |= ini.Delete(StorageSection, name.c_str());
+                }
             }
-            std::ofstream file{entry.path(), std::ios::binary | std::ios::trunc};
-            file << output;
-            file.close();
-            if (!file) {
-                throw std::runtime_error("Could not write imported configuration");
-            }
+        }
+        if (changed) {
+            SaveIni(ini, entry.path());
         }
     }
 }
