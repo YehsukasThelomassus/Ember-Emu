@@ -566,6 +566,20 @@ u32 SpecStages(const std::array<bool, NUM_STAGES>& stages,
 std::atomic<std::chrono::nanoseconds::rep> hold_time_ns{};
 std::atomic<std::chrono::nanoseconds::rep> hold_time_total_ns{};
 
+/// EDEN_NX2_CLAIM_HELD_BUILDS (boot, default 1; from Fritchii #62 by ServerOmega): a draw held for
+/// a worker-emitted (native) pipeline whose build no worker has started yet runs that build on the
+/// scheduler thread, which would wait for it anyway, instead of waiting for the first in, first
+/// out worker queue to reach it (compute pipelines do the same, ComputePipeline::RunBuild). A
+/// build that is running is still waited for. The same pipelines are built and the same draws
+/// drawn either way. 0: never claim.
+bool HeldDrawsClaimBuilds() {
+    static const bool enabled = [] {
+        const char* const value = std::getenv("EDEN_NX2_CLAIM_HELD_BUILDS");
+        return value == nullptr || value[0] != '0';
+    }();
+    return enabled;
+}
+
 // Worker builds of kept SPIR-V (the precompiled fast path): how many the driver compiled again
 // instead of finding in its own cache. On an RX 7900 XT those took 0.2-1.1 s each and the draws
 // waiting for them froze the game (tester log t1858), while a cache hit takes a few ms.
@@ -2798,7 +2812,9 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         // triangles the draw then reads; both use the descriptor set committed here.
         scheduler.RequestOutsideRenderPassOperationContext();
         if (!IsBuilt()) {
-            scheduler.Record([this](vk::CommandBuffer) { build->Wait(!worker_only_build); });
+            scheduler.Record([this](vk::CommandBuffer) {
+                build->Wait(!worker_only_build || HeldDrawsClaimBuilds());
+            });
         }
         // EDEN_NX2_MESH_FIRST: the task (or mesh) compute shader adds the draw's first
         // workgroup index, as the native mesh path does.
@@ -2969,7 +2985,7 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         // Wait for the pipeline to be built
         scheduler.Record([this](vk::CommandBuffer) {
             const auto begin = std::chrono::steady_clock::now();
-            build->Wait(!worker_only_build);
+            build->Wait(!worker_only_build || HeldDrawsClaimBuilds());
             const auto held = std::chrono::steady_clock::now() - begin;
             const auto held_ns =
                 std::chrono::duration_cast<std::chrono::nanoseconds>(held).count();
