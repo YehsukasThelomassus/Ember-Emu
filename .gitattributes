@@ -3,3 +3,6 @@
 dist/qt_themes/* linguist-vendored
 externals/* linguist-vendored
 *.h linguist-language=cpp
+
+# LLVM profile data for the release build
+*.profdata binary
