@@ -7,6 +7,16 @@
 include_directories(.)
 
 # Dynarmic
+# Extra compiler options for our own targets only (dynarmic included), so that the release workflow can
+# apply ThinLTO and the PGO profile without turning bundled libraries into bitcode. Appended to the
+# directory's flags instead of add_compile_options, which would merge repeated "-mllvm <arg>" pairs.
+# From zortos293/Lichii.
+set(LICHII_SRC_COMPILE_OPTIONS "" CACHE STRING "Extra C/C++ compile options applied only to src/ targets")
+if (LICHII_SRC_COMPILE_OPTIONS)
+    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${LICHII_SRC_COMPILE_OPTIONS}")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${LICHII_SRC_COMPILE_OPTIONS}")
+endif()
+
 if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHITECTURE_loongarch64))
     add_subdirectory(dynarmic)
     add_library(dynarmic::dynarmic ALIAS dynarmic)
