@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: Copyright 2026 Ember contributors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The deploy workflow fills in __REPO__, __DOWNLOAD__ and __VERSION__. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#140d0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fff8f1" media="(prefers-color-scheme: light)">
+<title>Ember: a console emulator build for AMD Radeon PCs</title>
+<meta name="description" content="An unofficial build based on Fritchii 6.5 for Windows 11 PCs with AMD Radeon graphics. Free and open source.">
+<link rel="icon" href="ember.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./"><img src="ember.svg" alt="" width="28" height="28">Ember</a>
+  <nav aria-label="Main">
+    <a href="#install">Install</a>
+    <a href="#changes">Changes</a>
+    <a href="#faq">Questions</a>
+    <a href="https://github.com/__REPO__">Source</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <img class="flame" src="ember.svg" alt="" width="150" height="150">
+  <h1>Built for one kind of PC. Yours, if it's red.</h1>
+  <p class="lead">Ember is a Switch and Switch 2 emulator for Windows 11 with AMD Radeon graphics: an unofficial build based on Fritchii 6.5, with a short list of reviewed fixes.</p>
+  <p class="actions">
+    <a class="button" href="__DOWNLOAD__">Download for Windows</a>
+    <a class="quiet" href="https://github.com/__REPO__/releases">All files and checksums</a>
+  </p>
+  <p class="fine">__VERSION__ Free, open source, no ads, no tracking.</p>
+</section>
+
+<section aria-labelledby="fit">
+  <h2 id="fit">Does it fit your PC?</h2>
+  <dl class="specs">
+    <div><dt>Graphics</dt><dd>Radeon RX 6000 or newer</dd></div>
+    <div><dt>Processor</dt><dd>Ryzen 5000 or newer. AVX2 is required</dd></div>
+    <div><dt>System</dt><dd>Windows 11, 64-bit</dd></div>
+  </dl>
+  <p>On NVIDIA or Intel graphics, use the official Fritchii or Lichii. They are made for those cards, too.</p>
+</section>
+
+<section aria-labelledby="install">
+  <h2 id="install">Three steps</h2>
+  <ol class="steps">
+    <li><h3>Run the installer</h3><p>Or unpack the zip into a new folder. The zip is under "All files and checksums".</p></li>
+    <li><h3>Get past the blue box</h3><p>Windows doesn't know us, so it warns you. Choose <b>More info</b>, then <b>Run anyway</b>. <a href="#signed">Why it does that</a></p></li>
+    <li><h3>Follow the first start</h3><p>Coming from Fritchii, Lichii or Eden? Ember copies your settings and saves if you ask it to. The old folder is never changed.</p></li>
+  </ol>
+  <p>You need games and keys from your own console. We don't have them and can't help you find them.</p>
+</section>
+
+<section aria-labelledby="changes">
+  <h2 id="changes">What changed, and what we know</h2>
+  <ul class="cards">
+    <li><h3>Less work in the processor emulation</h3><p>Two common estimate instructions take a short path: 8.6 to 2.7&nbsp;ns and 7.2 to 3.5&nbsp;ns per call.</p><p class="proof">Measured in a synthetic test on a Ryzen 7 5700X3D, with identical results for 18.4 billion inputs. Not measured in games.</p></li>
+    <li><h3>Fewer graphics card barriers</h3><p>Games that copy command lists on the graphics card now wait once per batch, not once per copy.</p><p class="proof">Reviewed. In use in Lichii since December 2026. Not measured on AMD.</p></li>
+    <li><h3>A clean exit</h3><p>A game that gets stuck while closing no longer freezes the window for good.</p><p class="proof">Tested by its author on an older Fritchii version.</p></li>
+    <li><h3>Built for these processors</h3><p>AVX2, tuned for Zen 3, optimized across files and with a recorded profile.</p><p class="proof">Not compared with the official 6.5 package, which was built with a profile of its own.</p></li>
+  </ul>
+  <p class="note"><b>No frame rate promises.</b> Nobody has compared Ember with Fritchii 6.5 in a game yet. When somebody does, the numbers go here, good or bad.</p>
+  <p><a href="https://github.com/__REPO__/blob/ember/docs/ember/PATCHES.md">Every change, its author and its evidence</a></p>
+</section>
+
+<section aria-labelledby="faq">
+  <h2 id="faq">Questions</h2>
+  <details id="signed" open><summary>Why does Windows warn me?</summary><p>The files are not code-signed, because a certificate costs money every year. The warning means "unknown publisher", not "virus found". You can check the file yourself: compare its SHA-256 with the one on the release page, or prove with GitHub's own tool that it was built from the public code. <a href="https://github.com/__REPO__#checking-your-download">How to check</a></p></details>
+  <details><summary>Why does it stutter in new places?</summary><p>Shaders are built the first time a game needs them, and kept on disk after that. The official Fritchii 6.5 prepares many ahead with recipes that may not be used in other builds. So expect more stutter than there on a first visit.</p></details>
+  <details><summary>It's too slow. What do I change first?</summary><p>If the graphics card is at 95&nbsp;% or more, lower the render height: FSR scales the picture back up. If it isn't, the processor is the limit, and a lower resolution won't help.</p></details>
+  <details><summary>Will it touch my other emulator?</summary><p>No. Ember has its own folder. It reads another one only when you ask it to import, and then it copies.</p></details>
+  <details><summary>Where do I report a problem?</summary><p><a href="https://github.com/__REPO__/issues/new/choose">Here</a>, and please not to Fritchii or Lichii: they didn't make this build.</p></details>
+</section>
+
+<section aria-labelledby="credits">
+  <h2 id="credits">Standing on their work</h2>
+  <p><a href="https://github.com/Frizti/Fritchii">Fritchii</a> by Frizti, <a href="https://github.com/zortos293/Lichii">Lichii</a> by zortos293 and contributors, and the Eden and yuzu projects. Shader precompile system by Frizti (Fritchii).</p>
+</section>
+</main>
+
+<footer>
+  <p>Free software under the <a href="https://github.com/__REPO__/blob/ember/LICENSE.txt">GNU GPL 3.0 or later</a>. Not affiliated with or endorsed by Nintendo, AMD, Fritchii, Lichii or Eden. Names belong to their owners. This page sets no cookies and loads nothing from anywhere else.</p>
+</footer>
+</body>
+</html>

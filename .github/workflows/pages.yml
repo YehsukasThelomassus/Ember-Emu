@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Publishes site/ on GitHub Pages (Settings > Pages > Source: GitHub Actions). It runs again after each
+# successful ember-windows run, so that the button gets a new release's installer. After publishing a
+# draft release by hand, start this workflow by hand.
+name: pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ember]
+    paths: ["site/**", "dist/ember.svg", "tools/ember/build_site.sh", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: [ember-windows]
+    types: [completed]
+    branches: [ember]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only the ember branch of this repository: a pull request's run never reaches the site.
+    if: github.ref == 'refs/heads/ember' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            site
+            dist
+            tools/ember
+      - name: Build the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag= setup=
+          if release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" 2> /dev/null); then
+            tag=$(jq -r .tag_name <<< "$release")
+            setup=$(jq -r '[.assets[].name | select(endswith("-Setup.exe"))][0] // ""' <<< "$release")
+          fi
+          bash tools/ember/build_site.sh "$GITHUB_REPOSITORY" _site "$tag" "$setup"
+      - name: Prepare Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: _site
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
