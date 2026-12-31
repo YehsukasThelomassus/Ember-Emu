@@ -46,7 +46,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// fritchii.exe since v6 (lichii.exe is the small forwarder that starts it: src/lichii_forwarder).
 constexpr wchar_t ExeName[] = L"ember.exe";
 // Set for a restarted process to a note it shows once it is up, such as "v5 is installed".
 constexpr char RestartNoteVariable[] = "LICHII_UPDATE_NOTE";
@@ -151,10 +150,10 @@ UpdateDialog::UpdateDialog(const Common::Net::Release& release,
                            QString::fromStdString(RunningVersionText())));
         auto* install = ui->buttonBox->button(QDialogButtonBox::Yes);
         if (m_asset.sha256.empty()) {
-            // Without a published checksum there is nothing to verify the download against.
+            // Without a checksum to trust there is nothing to verify the download against.
             install->setText(tr("Open Release Page"));
-            ui->label_2->setText(tr("This release has no published checksum, so it can't be "
-                                    "installed automatically."));
+            ui->label_2->setText(tr("Ember could not check this release against its published "
+                                    "SHA-256, so it won't install it by itself."));
             connect(this, &QDialog::accepted, this, [this] {
                 QDesktopServices::openUrl(QUrl{QString::fromStdString(m_release.html_url)});
             });
@@ -485,7 +484,7 @@ bool UpdateDialog::DownloadTo(const QString& filename) {
         return false;
     }
 
-    // Fritchii packages are only kept when they match the digest the release list published.
+    // Ember packages are only kept when they match the release's SHA256SUMS.txt.
     const bool wrong_size = m_asset.size != 0 && received != m_asset.size;
     const bool wrong_hash = (m_fritchii || !m_asset.sha256.empty()) &&
                             hash.result().toHex() != QByteArray::fromStdString(m_asset.sha256);
@@ -494,8 +493,8 @@ bool UpdateDialog::DownloadTo(const QString& filename) {
                   m_asset.filename);
         file.cancelWriting();
         Notify(parentWidget(), QMessageBox::Critical, tr("Download failed verification"),
-               tr("The downloaded file does not match the checksum GitHub published for it, so it "
-                  "was discarded. Try again later."));
+               tr("The downloaded file does not match the SHA-256 published with the release, so "
+                  "it was discarded. Try again later."));
         return false;
     }
 

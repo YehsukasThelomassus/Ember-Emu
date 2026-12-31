@@ -29,7 +29,8 @@ enum class Failure {
 
 struct CheckResult {
     std::optional<Common::Net::Release> update;
-    // The package to download for `update` on Fritchii builds.
+    // The package to download for `update` on Ember builds. Its sha256 is empty when the release's
+    // SHA256SUMS.txt and GitHub's own digest don't both vouch for it: it is never installed then.
     std::optional<Common::Net::Asset> asset;
     Failure failure{Failure::None};
     int status{};
@@ -44,33 +45,36 @@ std::optional<Common::Net::Release> SelectUpdate(
     std::span<const Common::Net::Release> releases, std::string_view build_tag,
     std::string_view platform, Common::Net::LinuxPackage package = Common::Net::LinuxPackage::Any);
 
-// Fritchii (formerly Frizti) releases are numbered N or N.M with one decimal: 4 < 4.1 < 4.9 < 5.
+// Ember releases are numbered N.M or N.M.P: 1.0 < 1.0.1 < 1.1 < 1.10 < 2.0.
 struct FritchiiVersion {
     u32 major{};
     u32 minor{};
-    u32 patch{}; ///< 5.6.1 (from v5.6 on: older builds read one decimal digit only)
+    u32 patch{};
 
     auto operator<=>(const FritchiiVersion&) const = default;
     std::string ToString() const;
 };
 
-// "4", "3.5", "5.10" or "5.6.1", as in dist/frizti_version.txt.
+// "1.0", "1.10" or "1.0.1", as in dist/frizti_version.txt. A bare "1" or "1.0.0" is refused, so each
+// version has one tag and one package name.
 std::optional<FritchiiVersion> ParseFritchiiVersion(std::string_view text);
 
-// The build version "Fritchii v4" (or the older "Frizti v3.5"); nullopt for other builds.
+// The build version "Ember v1.0"; nullopt for other builds.
 std::optional<FritchiiVersion> ParseBuildVersion(std::string_view build_version);
 
 // The version of the running build, from Common::g_build_version.
 std::optional<FritchiiVersion> RunningVersion();
 
-// "fritchii-v4", "fritchii-v4.1", or the older "frizti-v3".
+// "ember-v1.0" or "ember-v1.0.1". Fritchii's own tags are never taken.
 std::optional<FritchiiVersion> ParseFritchiiTag(std::string_view tag);
 
-// "Fritchii-v4-Windows-x64.zip". Releases from before the rename named it differently and are
-// never installed.
+// "Ember-v1.0-Windows-x64.zip".
 std::string FritchiiAssetName(const FritchiiVersion& version);
 
-// Where Fritchii releases are listed and downloaded from.
+// Every release lists the SHA-256 of its files in this one.
+inline constexpr std::string_view SumsName = "SHA256SUMS.txt";
+
+// Where Ember releases are listed and downloaded from.
 struct Source {
     // Scheme and authority of the release list, such as "https://api.github.com".
     std::string origin;
@@ -82,16 +86,30 @@ struct Source {
 Source DefaultSource();
 
 // Test-only release list from EDEN_UPDATE_URL, such as "http://127.0.0.1:8000/releases.json".
-// Plain HTTP is accepted only for a loopback host.
+// Only a loopback host is accepted: real
+// updates come from Ember's own repository and nowhere else.
 std::optional<Source> ParseSourceOverride(std::string_view url);
 
-// The Windows package of a Fritchii release, when its URL belongs to `source`.
+// The Windows package of an Ember release, when its URL belongs to `source`.
 std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release& release,
                                                       const Source& source);
 
+// The release's SHA256SUMS.txt, when its URL belongs to `source`.
+std::optional<Common::Net::Asset> SelectSumsAsset(const Common::Net::Release& release,
+                                                  const Source& source);
+
+// The lowercase SHA-256 that `sums` (sha256sum's output: "<64 hex digits>  <name>" or
+// "<64 hex digits> *<name>" per line) gives for `filename`; nullopt when it isn't listed, or is
+// listed twice with different sums.
+std::optional<std::string> FindSha256Sum(std::string_view sums, std::string_view filename);
+
+// The SHA-256 a download of `asset` has to match: the one in `sums`, and GitHub's digest must not
+// say otherwise. Empty when there is none to trust.
+std::string TrustedSha256(const Common::Net::Asset& asset, std::optional<std::string_view> sums);
+
 // Put in a release's notes to keep the updater from ever offering it (a joke release, a test
 // build): an HTML comment, so GitHub shows nothing of it on the release page.
-inline constexpr std::string_view HiddenReleaseMarker = "<!-- fritchii:no-update -->";
+inline constexpr std::string_view HiddenReleaseMarker = "<!-- ember:no-update -->";
 
 // Whether the release's notes carry HiddenReleaseMarker.
 [[nodiscard]] bool HiddenFromUpdater(const Common::Net::Release& release);
