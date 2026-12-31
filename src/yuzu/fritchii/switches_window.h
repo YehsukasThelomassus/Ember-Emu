@@ -17,10 +17,8 @@ class QWidget;
 std::vector<std::pair<std::string, std::string>> Nx2SwitchGroups();
 /// FRITCHII_, EDEN_NX2_ or LICHII_.
 bool Nx2IsTestSwitch(std::string_view name);
-/// The player's nx2_switches.txt in Fritchii's data folder (written by the Switches window).
+/// The player's nx2_switches.txt in Ember's data folder (written by the Switches window).
 std::filesystem::path Nx2UserSwitchFile();
-/// The same file in the old eden folder, read while the Fritchii one doesn't exist yet.
-std::filesystem::path Nx2LegacyUserSwitchFile();
 
 namespace FritchiiUi {
 

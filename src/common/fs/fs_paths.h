@@ -7,9 +7,11 @@
 
 // yuzu data directories
 
-// Fritchii keeps its own profile (v5.8, the owner's call): imported from eden (Eden, Lichii
-// before build 150, earlier Fritchii) or lichii (Lichii 150+) on the first launch.
-#define EDEN_DIR "fritchii"
+// Ember keeps its own profile and never writes into another emulator's: fritchii (Fritchii 5.8+),
+// eden (Eden, Lichii before build 150, earlier Fritchii) and lichii (Lichii 150+) are only ever
+// read, and only when the player asks to import from them.
+#define EDEN_DIR "ember-emu"
+#define FRITCHII_DIR "fritchii"
 #define EDEN_LEGACY_DIR "eden"
 #define LICHII_DIR "lichii"
 #define PORTABLE_DIR "user"

@@ -54,8 +54,8 @@ std::vector<Place> Places() {
     using namespace Common::FS;
     std::vector<Place> places{
         {QStringLiteral("Ember"), SaveRoot(GetEdenPath(EdenPath::NANDDir))}};
-    constexpr std::array<std::pair<EmuPath, const char*>, 2> others{
-        {{LegacyEdenDir, "Eden"}, {LichiiDir, "Lichii"}}};
+    constexpr std::array<std::pair<EmuPath, const char*>, 3> others{
+        {{FritchiiDir, "Fritchii"}, {LegacyEdenDir, "Eden"}, {LichiiDir, "Lichii"}}};
     for (const auto& [path, name] : others) {
         if (fs::is_directory(GetLegacyPath(path) / NAND_DIR)) {
             places.push_back({QString::fromLatin1(name), SaveRoot(GetLegacyPath(path) / NAND_DIR)});
@@ -309,8 +309,9 @@ void ShowSavesWindow(QWidget* parent, const std::function<bool()>& emulation_run
     auto* to = new QComboBox(&dialog);
     for (const auto& place : places) {
         from->addItem(place.name);
-        to->addItem(place.name);
     }
+    // Only into Ember: it never writes into another emulator's folder.
+    to->addItem(places.front().name);
     from->setCurrentIndex(places.size() > 1 ? 1 : 0);
     to->setCurrentIndex(0);
     auto* copy_button = new QPushButton(QObject::tr("Copy"), &dialog);
@@ -342,9 +343,7 @@ void ShowSavesWindow(QWidget* parent, const std::function<bool()>& emulation_run
         QString question = QObject::tr("Copy the saves from %1 to %2? The games' saves in %2 "
                                        "are replaced.")
                                .arg(source.name, target.name);
-        if (target.name != QStringLiteral("Ember")) {
-            question += QObject::tr(" Close %1 first.").arg(target.name);
-        }
+        question += QObject::tr(" Close %1 first.").arg(source.name);
         const auto backup_path = BackupPath(target.root);
         if (!confirm(question, backup_path)) {
             return;
