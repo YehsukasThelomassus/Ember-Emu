@@ -50,6 +50,15 @@ const QColor Muted{0x9a, 0x9a, 0xa8};
 const QColor Accent{0xa7, 0x8b, 0xfa};
 const QColor Guide{255, 255, 255, 34};
 
+QFont InterFont(int pixel_size, QFont::Weight weight) {
+    QFont font(QStringLiteral("Inter"));
+    font.setPixelSize(pixel_size);
+    font.setWeight(weight);
+    return font;
+}
+
+} // namespace
+
 #ifdef _WIN32
 /// Fritchii's video memory: DXGI's per-process usage and budget on the adapter where Fritchii's
 /// usage shows up (the GPU it renders on). dxgi.dll is loaded at run time. False when unknown.
@@ -100,15 +109,6 @@ bool QueryVideoMemory(double& used_gb, double& left_gb) {
     return true;
 }
 #endif
-
-QFont InterFont(int pixel_size, QFont::Weight weight) {
-    QFont font(QStringLiteral("Inter"));
-    font.setPixelSize(pixel_size);
-    font.setWeight(weight);
-    return font;
-}
-
-} // namespace
 
 PerfOverlay::PerfOverlay(MainWindow* main_window_, std::function<void()> on_hidden_)
     : QWidget(main_window_, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |

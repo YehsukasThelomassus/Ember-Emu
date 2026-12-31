@@ -243,6 +243,9 @@ void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& 
     auto* auto_setup = new QAction(tr("Ember A&uto Setup..."), &window);
     QObject::connect(auto_setup, &QAction::triggered, &window, hooks.auto_setup);
     tools->addAction(auto_setup);
+    auto* tuning = new QAction(tr("Ember Adaptive &Tuning..."), &window);
+    QObject::connect(tuning, &QAction::triggered, &window, hooks.adaptive_tuning);
+    tools->addAction(tuning);
     tools->addSeparator();
     tools->addAction(ui.action_Install_Keys);
     tools->addMenu(ui.menuInstall_Firmware);

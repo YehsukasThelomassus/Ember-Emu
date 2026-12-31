@@ -70,6 +70,7 @@
 #include "util/export_log.h"
 #include "util/profiling_mode.h"
 #include "fritchii/cache_cleanup.h"
+#include "fritchii/ember_adaptive.h"
 #include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
@@ -729,6 +730,13 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         OnSaveConfig();
     }
 
+    // Then what Ember Adaptive Tuning found, when the app was closed with the game.
+    if (!launched_with_game && !ember_setup && !emulation_running && !boot_in_progress &&
+        EmberAdaptive::OfferOnce(this, vk_device_records)) {
+        OnSaveConfig();
+        UpdateOotFpsButton();
+    }
+
     // The first launch asks for Ocarina of Time's frame rate (not when started with a game,
     // e.g. from a shortcut or script: that keeps the 60 FPS default until the next plain launch).
     if (!launched_with_game && !Settings::values.oot_fps_asked.GetValue()) {
@@ -1105,6 +1113,7 @@ void MainWindow::ShowEmberSetup(bool first) {
         MigrateFriztiSettings(FriztiStart::Chosen);
         ApplyHardwareDefaults();
         EmberSetup::Apply(*answer.plan);
+        EmberAdaptive::StartOver();
         FritchiiOcclusionOffer::NoteCards(vk_device_records); // the setting it reads moved
         UpdateStatusButtons();
         UpdateOotFpsButton();
@@ -3090,11 +3099,20 @@ void MainWindow::OnEmulationStopped() {
     if (FritchiiOcclusionOffer::NoteSession()) {
         OnSaveConfig();
     }
+    // Ember Adaptive Tuning: one step of the picture size, suggested in the same calm moment.
+    if (EmberAdaptive::GameStopped(this, vk_device_records)) {
+        OnSaveConfig();
+    }
     if (!close_pending) {
         QTimer::singleShot(800, this, [this] {
-            if (!emulation_running && !boot_in_progress && !close_pending &&
-                FritchiiOcclusionOffer::OfferOnce(this, true)) {
+            if (emulation_running || boot_in_progress || close_pending) {
+                return;
+            }
+            if (FritchiiOcclusionOffer::OfferOnce(this, true)) {
                 OnSaveConfig();
+            } else if (EmberAdaptive::OfferOnce(this, vk_device_records)) {
+                OnSaveConfig();
+                UpdateOotFpsButton();
             }
         });
     }
@@ -5904,6 +5922,9 @@ void MainWindow::UpdateStatusBar() {
     auto results = QtCommon::system->GetAndResetPerfStats();
     auto& shader_notify = QtCommon::system->GPU().ShaderNotify();
     const int shaders_building = shader_notify.ShadersBuilding();
+    if (IsOotRunning()) {
+        EmberAdaptive::Tick(vk_device_records, shaders_building);
+    }
 
     const auto dlss = QtCommon::system->GPU().Renderer().GetDlssStatus();
     dlss_status_text.clear();

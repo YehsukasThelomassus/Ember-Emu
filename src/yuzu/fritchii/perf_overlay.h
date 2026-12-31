@@ -20,6 +20,12 @@ class ShaderNotify;
 
 namespace FritchiiUi {
 
+#ifdef _WIN32
+/// The program's video memory in GB: used, and left of Windows' budget for it, on the adapter it
+/// renders on. False when unknown.
+bool QueryVideoMemory(double& used_gb, double& left_gb);
+#endif
+
 /// Fritchii's performance overlay (View > Performance Overlay): a Graphite panel with the frame
 /// rate in big type, the frame time and the lowest recent frame rate, and a violet line of the
 /// last minute and a half against the target (60, or 30 with OoT at 30 FPS), plus Fritchii's RAM
