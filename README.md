@@ -17,6 +17,21 @@ An unofficial build based on Fritchii 6.5.</p>
 Ember takes [Fritchii](https://github.com/Frizti/Fritchii) 6.5, which is tuned for *The Legend of Zelda: Ocarina of
 Time*, adds a small set of reviewed fixes, and builds the result for one kind of PC instead of for all of them.
 
+## What Ember focuses on
+
+- **Settings that take care of themselves.** On the first start, *Auto Setup* looks at your PC and offers Recommended, Best
+  picture or Highest frame rate. Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran,
+  with one-click undo. It changes nothing by itself unless you allow it.
+- **Performance numbers you can trust.** Only real play counts: menus, pauses, loading screens and a game left alone are
+  left out. The 1% low comes from single frames, not from averages. Everything stays on your PC.
+- **Settings that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't leave
+  half a file, and copies from another emulator only when you ask.
+- **Mouse and keyboard.** Until it is built in, our separate
+  [mouse camera for Ocarina of Time](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) adds mouse aiming,
+  adjustable speed and keyboard button icons.
+
+The performance overlay comes from Fritchii.
+
 | | Made for | Also expected to start |
 | --- | --- | --- |
 | System | Windows 11, 64-bit | Windows 10, 64-bit |
