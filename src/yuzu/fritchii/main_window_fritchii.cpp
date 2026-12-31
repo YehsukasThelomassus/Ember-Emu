@@ -57,7 +57,8 @@ void MainWindow::SetUpFritchiiUi() {
         *ui, *this,
         {.export_log = [this] { OnExportLog(); },
          .whats_new = [this] { FritchiiUi::ShowWhatsNew(this); },
-         .delete_shader_cache = [delete_shader_cache] { delete_shader_cache(OcarinaOfTime); }});
+         .delete_shader_cache = [delete_shader_cache] { delete_shader_cache(OcarinaOfTime); },
+         .auto_setup = [this] { ShowEmberSetup(false); }});
 
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.

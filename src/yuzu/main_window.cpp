@@ -70,6 +70,7 @@
 #include "util/export_log.h"
 #include "util/profiling_mode.h"
 #include "fritchii/cache_cleanup.h"
+#include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
 #include "fritchii/occlusion_offer.h"
@@ -656,7 +657,9 @@ MainWindow::MainWindow(bool has_broken_vulkan)
 
     // v6 turns OoT's Max Resolution add-on off once for everyone, before a game from the command
     // line boots with it; the question whether to turn it back on comes on a plain launch.
-    if (FritchiiMaxResolution::SwitchOffOnce()) {
+    // With Ember Auto Setup only the first time: a later version must not undo its answer.
+    if ((!EmberSetup::Enabled() || UISettings::values.fritchii_maxres_off.GetValue().empty()) &&
+        FritchiiMaxResolution::SwitchOffOnce()) {
         OnSaveConfig();
     }
 
@@ -692,6 +695,14 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         }
     }
 
+    // The first plain launch: one window for the settings questions below, which it answers. What
+    // is only good to know waits for the next launch.
+    const bool ember_setup =
+        !launched_with_game && !emulation_running && !boot_in_progress && EmberSetup::Due();
+    if (ember_setup) {
+        ShowEmberSetup(true);
+    }
+
     // Once per major version, before a game boots: clear the old shader caches? (Not when started
     // with a game: the next plain launch asks.)
     if (!launched_with_game && FritchiiCacheCleanup::OfferOnce(this)) {
@@ -699,12 +710,14 @@ MainWindow::MainWindow(bool has_broken_vulkan)
     }
 
     // Then, once per major version: Max Resolution on or off, with this PC's card in the question.
-    if (!launched_with_game && FritchiiMaxResolution::OfferOnce(this, vk_device_records)) {
+    if (!launched_with_game && !EmberSetup::Enabled() &&
+        FritchiiMaxResolution::OfferOnce(this, vk_device_records)) {
         OnSaveConfig();
     }
 
     // Then, once per major version: the common things players will still run into.
-    if (!launched_with_game && FritchiiKnownIssues::ShowOnce(this, vk_device_records)) {
+    if (!launched_with_game && !ember_setup &&
+        FritchiiKnownIssues::ShowOnce(this, vk_device_records)) {
         OnSaveConfig();
     }
 
@@ -892,6 +905,8 @@ void MainWindow::MigrateFriztiSettings(FriztiStart start) {
     bool full_asked = false; // the player clicked "Use recommended" (ApplyHardwareDefaults)
     if (start == FriztiStart::Keep) {
         full = false;
+    } else if (start == FriztiStart::Chosen) {
+        full = true;
     } else if (start == FriztiStart::AskFirst) {
         // A player coming from an earlier Fritchii is asked before their settings are replaced
         // (FRITCHII_SETTINGS_PROMPT: "ask" asks in any case, "0" keeps them without asking).
@@ -909,6 +924,15 @@ void MainWindow::MigrateFriztiSettings(FriztiStart start) {
         case Frizti::StartupApply::Full:
             break;
         case Frizti::StartupApply::Ask:
+            if (EmberSetup::Enabled()) {
+                // Ember Auto Setup asks on the next plain launch, once the cards are known. The
+                // player's settings stay until they choose there.
+                full = false;
+                EmberSetup::AskAgain();
+                LOG_INFO(Frontend, "Settings: revision {} -> {}, Ember Auto Setup will ask",
+                         applied, Frizti::Revision);
+                break;
+            }
             full = AskUseRecommendedSettings();
             full_asked = full;
             if (full) {
@@ -928,7 +952,8 @@ void MainWindow::MigrateFriztiSettings(FriztiStart start) {
     }
 
     frizti_full_applied = full; // ApplyHardwareDefaults, once the cards are known
-    frizti_full_chosen = full && (start == FriztiStart::Silent || full_asked);
+    frizti_full_chosen =
+        full && (start == FriztiStart::Silent || start == FriztiStart::Chosen || full_asked);
     auto changes = Frizti::ReconcileGlobal(tuned, record, full);
     for (auto& change : Frizti::FixDockedController(Settings::values)) {
         changes.push_back(std::move(change));
@@ -1062,6 +1087,33 @@ bool MainWindow::ApplyHardwareDefaults() {
              card_name);
     return true;
 #endif
+}
+
+void MainWindow::ShowEmberSetup(bool first) {
+    if (emulation_running || boot_in_progress) {
+        QMessageBox::information(this, tr("Ember Auto Setup"), tr("Stop the game first."));
+        return;
+    }
+    const EmberSetup::Answer answer = EmberSetup::Ask(this, vk_device_records);
+    if (answer.plan) {
+        if (FritchiiUi::BackupSettings().isEmpty()) {
+            LOG_WARNING(Frontend, "Ember Auto Setup: the old settings could not be backed up");
+        }
+        // The tuned set and AMD's defaults first, then the choice on top of them.
+        MigrateFriztiSettings(FriztiStart::Chosen);
+        ApplyHardwareDefaults();
+        EmberSetup::Apply(*answer.plan);
+        FritchiiOcclusionOffer::NoteCards(vk_device_records); // the setting it reads moved
+        UpdateStatusButtons();
+        UpdateOotFpsButton();
+    }
+    if (first || answer.plan) {
+        EmberSetup::MarkAnswered(answer);
+        config->SaveAllValues();
+    }
+    if (answer.choose_myself) {
+        QTimer::singleShot(0, this, &MainWindow::OnConfigure);
+    }
 }
 
 void MainWindow::AskOotFrameRate() {
@@ -4385,6 +4437,10 @@ void MainWindow::OnConfigure() {
         } else if (fritchii) {
             // A restored set stays as it is, and the next start does not ask about it again.
             MigrateFriztiSettings(FriztiStart::Keep);
+            if (UISettings::values.ember_setup.GetValue().empty()) {
+                EmberSetup::MarkAnswered({});
+                config->SaveAllValues();
+            }
         }
 
         InitializeRecentFileMenuActions();

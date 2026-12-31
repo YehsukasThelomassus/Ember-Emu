@@ -210,6 +210,10 @@ add_executable(yuzu
     util/controller_navigation.h
     fritchii/cache_cleanup.cpp
     fritchii/cache_cleanup.h
+    fritchii/ember_plan.cpp
+    fritchii/ember_plan.h
+    fritchii/ember_setup.cpp
+    fritchii/ember_setup.h
     fritchii/known_issues.cpp
     fritchii/known_issues.h
     fritchii/max_resolution.cpp

@@ -219,7 +219,9 @@ add_test(NAME profile_migration_tests COMMAND profile_migration_tests)
 
 # Ember Auto Setup and Adaptive Tuning: their decisions, and what they rest on.
 add_executable(ember_tests
-    common/atomic_file.cpp)
+    common/atomic_file.cpp
+    yuzu/ember_plan.cpp
+    ../yuzu/fritchii/ember_plan.cpp)
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME ember_tests COMMAND ember_tests)
 
