@@ -4368,6 +4368,14 @@ void BufferCache<P>::BindHostVertexBuffers() {
         // out: binding one again runs its conversion again.
         const bool full_binds = VideoCommon::MemoryStageLink::FullVertexBinds();
         const bool geom_memo = geom_keep != 0; // FRITCHII_FILL_GEOM_KEEP
+        // Ember, EDEN_NX2_MARK_KEPT_VERTEX (after zortos293/Lichii #4152): the enabled streams
+        // this draw keeps bound. It reads them too, so they need this draw's usage mark: without
+        // it an upload could go ahead of the draw once the GPU was done with the earlier one.
+        static const bool mark_kept = [] {
+            const char* value = std::getenv("EDEN_NX2_MARK_KEPT_VERTEX");
+            return value == nullptr || value[0] != '0';
+        }();
+        u32 kept_mask = 0;
         bool run_dirty = true;
         const auto flush_bindings = [&]() {
             if (bindings.buffers.empty()) {
@@ -4392,6 +4400,9 @@ void BufferCache<P>::BindHostVertexBuffers() {
                 SynchronizeBuffer(buffer, binding.device_addr, binding.size);
             }
             const bool dirty = flags[Dirty::VertexBuffer0 + index];
+            if (!dirty) {
+                kept_mask |= 1u << index;
+            }
             if (!dirty && (!full_binds || IsRepackedVertexBuffer(index))) {
                 flush_bindings();
                 continue;
@@ -4416,6 +4427,12 @@ void BufferCache<P>::BindHostVertexBuffers() {
             last_index = index;
         }
         flush_bindings();
+        // After every stream's upload: those need not stay in order behind this draw's own reads.
+        for (u32 mask = mark_kept ? kept_mask : 0; mask != 0; mask &= mask - 1) {
+            const Binding& binding = VertexBufferSlot(static_cast<u32>(std::countr_zero(mask)));
+            Buffer& buffer = slot_buffers[binding.buffer_id];
+            buffer.MarkUsage(buffer.Offset(binding.device_addr), binding.size);
+        }
     } else {
         HostBindings<typename P::Buffer> host_bindings;
         bool any_valid{false};

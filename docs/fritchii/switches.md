@@ -8674,3 +8674,10 @@ of ending it and recording a full barrier. The pass ends at the next draw that s
 attachments (the rule the fragment barrier already uses). Draws with storage writes or transform
 feedback, and pending query syncs, take the full wait as before. Port of zortos293/Lichii 19fb883e5b
 (Augusto Almeida). If something flickers that did not before, try 0 first.
+
+### EDEN_NX2_MARK_KEPT_VERTEX
+
+Boot, default 1, 0 = as Fritchii 6.5. A draw marks the vertex buffers it keeps bound from an earlier
+draw as used, not only the ones it binds. Without the mark, an upload to such a buffer could be
+moved ahead of the draw once the GPU was done with the earlier draw, and the draw read the newer
+bytes. The vertex part of zortos293/Lichii #4152 (st0vE).
