@@ -1,0 +1,56 @@
+# What Ember changes
+
+Base: Fritchii 6.5, commit [`61fa4fdda8`](https://github.com/Frizti/Fritchii/commit/61fa4fdda878f80337f538ead46ec6289e751a9c).
+Each change is a commit of its own, so `git revert <commit>` takes out exactly that one. To list them:
+`git log --oneline 61fa4fdda878f80337f538ead46ec6289e751a9c..HEAD`.
+
+*Verified* means a test or measurement exists, and only for what it says. None of these changes has a controlled
+frame-rate measurement in a game yet.
+
+## Taken from others
+
+| Change | Origin and author | Why | Evidence | Remove it when |
+| --- | --- | --- | --- | --- |
+| End the process instead of a stuck emulation thread | [Fritchii #57](https://github.com/Frizti/Fritchii/pull/57), Arizona-dev; 6.5 port by mattbrocklehurst | After 10 s without progress, 6.5 kills the thread and can freeze the window for good | The author's stall tests on 5.8.4. Not reproduced on 6.5. It contains the hang; its cause is unknown | The teardown can't hang, or the pull request is merged |
+| Only the window's layers decide the Auto filter | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | A hidden capture layer could flip the filter every frame | Code review | #79 is merged |
+| One barrier pair per batch of command list copies | [Lichii #2797](https://github.com/zortos293/Lichii/pull/2797), zortos293 | Fewer GPU barriers | Code review of the merged result: the copies in a batch don't overlap | The base is a Lichii that has it |
+| Identity chains don't grow with the block | [Lichii #4088](https://github.com/zortos293/Lichii/pull/4088), danieljesus | Less work in the recompiler on long blocks | Verified: 145 recompiler tests, with 6.5's shipped switches and without | as above |
+| Reciprocal estimate, short path | [Lichii #3695](https://github.com/zortos293/Lichii/pull/3695), NNHeadPOV | Less host work per instruction | Verified, see below | as above |
+| Reciprocal square root estimate, short path | [Lichii #3698](https://github.com/zortos293/Lichii/pull/3698), NNHeadPOV | as above | Verified, see below | as above |
+| FDIV 2S raises no false exceptions | [Lichii #3693](https://github.com/zortos293/Lichii/pull/3693), NNHeadPOV | Correctness | Verified: unit test over 3 register layouts and 4 modes | as above |
+| Check only new instructions of a conditional block | [Lichii #4089](https://github.com/zortos293/Lichii/pull/4089), danieljesus | Translation time of such a block no longer grows with the square of its length | Unit tests; the author compared old and new on 200,000 random blocks | as above |
+| Skip trace address lookups when diagnostics are off | [Lichii #3655](https://github.com/zortos293/Lichii/pull/3655), NNHeadPOV | Less work per compute launch | Code review | as above |
+| A held draw builds its own pipeline when no worker has started it | Part of [Fritchii #62](https://github.com/Frizti/Fritchii/pull/62), ServerOmega | Shorter waits when many pipelines are new at once | Code review. Off switch: `EDEN_NX2_CLAIM_HELD_BUILDS=0` | #62 is merged |
+| Compile options for `src/` only; LLVM 21–23 catch block workaround | Lichii's CMake files and [#3864](https://github.com/zortos293/Lichii/pull/3864), zortos293 | ThinLTO and PGO, and a compiler bug that crashes exception handling | Lichii's release builds use both | The compiler is LLVM 24 or newer (workaround) |
+| Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
+
+**The two estimates:** old and new functions were compared in one program on result *and* status flags: every 16-bit input
+in 7 floating-point modes, every 32-bit input in 4 modes and 67 million in each of 3 more, and 138 million 64-bit inputs
+per mode. That is 18,350,538,752 inputs for each function, with 0 differences. Synthetic time per call on a Ryzen 7 5700X3D,
+three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarely or often, so this says nothing about frame rate.
+
+## Ember's own
+
+- Name, icon, data folder (`%APPDATA%\ember-emu`), import and updates from this repository. Fritchii's licence terms don't
+  allow its name on other builds.
+- The build: `x86-64-v3` (AVX2) tuned for Zen 3, clang-cl 22.1.8, ThinLTO. A `generic` build for older processors can be
+  started by hand.
+
+## Credit that must stay
+
+*Shader precompile system by Frizti (Fritchii).* Its files (`nx2_precompile.cpp`, `nx2_precompile.h`,
+`precompile_gate.h`) are under [additional terms](../../LICENSES/Fritchii-Additional-Terms.txt): keep the credit, and mark
+changed versions as changed. Frizti's `*.nx2recipe` files are all rights reserved. They must never be added to this
+repository, a package or an import. The build stops if it finds one.
+
+## Looked at and left out
+
+| Change | Reason |
+| --- | --- |
+| Lichii [#3677](https://github.com/zortos293/Lichii/pull/3677), [#3683](https://github.com/zortos293/Lichii/pull/3683) (recompiler) | Build on Lichii options that 6.5 doesn't have |
+| Lichii [#4407](https://github.com/zortos293/Lichii/pull/4407) (faster render thread) | Open, measured on NVIDIA, and most of it needs Lichii's own render thread |
+| Lichii [#3405](https://github.com/zortos293/Lichii/pull/3405) (render thread on AMD's Windows driver) | Open, and 6.5 has a third GPU thread of its own there |
+| Fritchii [#75](https://github.com/Frizti/Fritchii/pull/75) (Direct NVN) | A second renderer of 39,000 lines, with open issues |
+| Fritchii [#62](https://github.com/Frizti/Fritchii/pull/62) (fewer shader hitches), the rest of it | Written for an older version, doesn't apply to 6.5 as a whole |
+
+A new entry needs its origin, author, reason, evidence and the condition for removing it.

@@ -1,62 +1,125 @@
 <!--
-# SPDX-FileCopyrightText: Copyright 2025 Eden Emulator Project
-# SPDX-License-Identifier: GPL-3.0-or-later
-
-# SPDX-License-Identifier: GPL-2.0-or-later
+SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
+<p align="center"><img src="dist/ember.svg" alt="" width="140"></p>
+<h1 align="center">Ember</h1>
+<p align="center">A Nintendo Switch and Switch 2 emulator for Windows PCs with AMD Radeon graphics.<br>
+An unofficial build based on Fritchii 6.5.</p>
 <p align="center">
-  <img src="dist/fritchii.png" alt="Fritchii" width="256">
+<a href="../../releases/latest"><b>Download</b></a> ·
+<a href="https://yehsukasthelomassus.github.io/Ember-Emu/">Website</a> ·
+<a href="#troubleshooting">Troubleshooting</a> ·
+<a href="docs/ember/PATCHES.md">What we changed</a>
 </p>
 
-# Fritchii
+Ember takes [Fritchii](https://github.com/Frizti/Fritchii) 6.5, which is tuned for *The Legend of Zelda: Ocarina of
+Time*, adds a small set of reviewed fixes, and builds the result for one kind of PC instead of for all of them.
 
-Fritchii is an experimental, open-source Nintendo Switch and Switch 2 emulator written in C++, tuned for The Legend of Zelda: Ocarina of Time. Fritchii is not affiliated with Nintendo.
+| | Made for | Also expected to start |
+| --- | --- | --- |
+| System | Windows 11, 64-bit | Windows 10, 64-bit |
+| Graphics | AMD Radeon RX 6000 or newer, AMD's own driver | NVIDIA and Intel cards: use the official Fritchii or Lichii there |
+| Processor | AMD Ryzen 5000 or newer | Any with AVX2 (Ryzen, or Intel Core from 2013 on) |
 
-Fritchii is a modified version of GPL-licensed software: see [LICENSE.txt](LICENSE.txt) and the copyright notices in the source files.
+Games, keys and firmware are not included, and we can't help you find them. Use only what you dumped from your own console.
 
-## Downloads and setup
+## Install
 
-Builds are on the [releases page](https://github.com/Frizti/Fritchii/releases).
+1. Download **`Ember-…-Setup.exe`** from the [latest release](../../releases/latest) and run it. (Or unpack
+   the `.zip` into a new folder: that copy works too.)
+2. Windows will probably show a blue **"Windows protected your PC"** box: choose **More info**, then **Run anyway**.
+   [Why, and how to check the file first](#checking-your-download).
+3. Start Ember and follow the first-run steps. If you already use Fritchii, Lichii or Eden, choose
+   **Help > Import from Another Emulator Folder...** to copy your settings and saves. The other folder is never changed.
 
-On Windows, extract the entire build archive and run **lichii.exe** (the executable keeps that name for now). Only use games and system files you have legally obtained. Games, keys and firmware are not included.
+## What is different from Fritchii 6.5
 
-### Existing saves and settings
+| Change | What was checked | What was not |
+| --- | --- | --- |
+| Reciprocal and square root estimates take a short path in the processor emulation | Same result and flags as the original for 18.4 billion inputs, among them every 32-bit value in 4 floating-point modes. One call: 8.6 → 2.7 ns and 7.2 → 3.5 ns (Ryzen 7 5700X3D, synthetic test) | The effect on a game's frame rate |
+| One division instruction no longer reports false errors | Unit tests | A game that shows the difference |
+| Long runs of register copies no longer slow down the recompiler | The recompiler's 145 tests | The effect in games |
+| Fewer GPU barriers when games copy command lists | Code review; in use in Lichii since December 2, 2026 | Frame rate on AMD |
+| The window filter's *Auto* choice can't flip every frame | Code review | Side-by-side pictures |
+| A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4 | A real hang in 6.5 |
+| Built for AVX2 processors, tuned for Zen 3, with link-time and profile-guided optimization | Every build reports how much of the profile fits | Speed against the official 6.5 package |
 
-Fritchii keeps its own profile: `%APPDATA%\fritchii` on Windows, and the `fritchii` directories under `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` on Linux and macOS. An existing portable `user/` directory still takes priority and is not imported or changed.
+**We do not claim that Ember is faster than Fritchii 6.5 in games.** Nobody has measured that yet. The official package
+was built with a private profile that fits its code better than the public one we use, so it may even be faster in
+places. If you compare the two in the same spot, please [tell us](../../issues/new/choose).
 
-On the first launch Fritchii copies your newest existing profile (an earlier Fritchii or Eden in `%APPDATA%\eden`, Lichii 150+ in `%APPDATA%\lichii`, else yuzu, suyu, sudachi or citron) into its folder and shows what it copied. Settings, keys, mods and saves are copied; caches are not, so shaders are prepared again once. The old folder is never changed. If the emulator using it is still open, close it and start Fritchii again. An interrupted copy is put back and retried on the next launch.
+**One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead. They belong to Frizti and may not
+be used in other builds, so Ember has none. Expect more stutter the first time you see an area. Shaders are kept on
+disk, so it gets smoother as you play.
 
-## Compatibility and issue reports
+## Settings that matter on Radeon
 
-Compatibility and performance vary by game, hardware and driver. Rendering errors, stutters and crashes remain possible. Passing automated tests does not establish that a game renders correctly, and this project makes no universal frame-rate guarantee.
+The recommended settings are applied on first start, so most people need to change nothing.
 
-When [reporting an issue](https://github.com/Frizti/Fritchii/issues), include:
+- **OoT occlusion speed-up: Full** (Graphics > Advanced). Ember offers it on Radeon cards as "Faster mode for AMD": say
+  yes. On a discrete card it also turns on the third graphics thread, which AMD's driver gets only at *Full*. It takes
+  effect when the game starts.
+- **Too slow, and the graphics card is at 95 % or more?** Lower *render height* first: FSR scales the picture back up
+  to the output size, so it stays sharper than a lower output would.
+- **Too slow, and the graphics card is not busy?** The processor is the limit, and a lower resolution won't help. Close
+  other programs, or choose the 30 FPS mode for an even frame rate.
+- **Mesh shaders: leave on Automatic.** On RX 6000 cards the native path can hang the graphics driver.
+- **FreeSync:** turn it on in Windows and in AMD's software.
 
-- The exact build, game version, CPU, GPU and driver version.
-- Relevant settings and steps to reproduce the problem.
-- A screenshot and the log from the affected session (Help > Export Log), after checking it for personal information.
+## Troubleshooting
 
-Do not upload game files, keys, firmware or private account information. Questions and help: [discord.gg/fritchii](https://discord.gg/fritchii).
+| Problem | Try this |
+| --- | --- |
+| It doesn't start, or closes at once | Update AMD's driver. Check that your processor has AVX2 (every Ryzen does) |
+| Stutter in a new area | Normal the first time. If the same spot stutters on every visit, report it |
+| Window stays on "Closing software..." | Wait up to three minutes: Ember then ends by itself. Please send us the log |
+| Settings seem wrong | Settings > General > **Reset to Defaults**. Your current ones are saved first |
+| Remove Ember | Windows *Settings > Apps > Ember*. Saves and settings live in `%APPDATA%\ember-emu` |
 
-## Building and contributing
+A portable copy keeps everything in a folder named `user` beside `ember.exe`, if that folder exists. When you
+[report a problem](../../issues/new/choose), attach the log (**Help > Export Log**) after checking it for anything private.
+Please don't take Ember's problems to Fritchii's or Lichii's authors.
 
-See the [build guide](docs/Build.md) and [coding guidelines](docs/Coding.md). Some internal build target names still use older names: the GUI build target is `yuzu`, and its output is `lichii.exe` on Windows and `lichii` on other desktop platforms.
+## Checking your download
 
-Keep changes focused and distinguish code-level checks from actual gameplay testing.
+Ember is **not code-signed**: a certificate costs money every year, and this is a free project. That is why Windows warns
+about it. The warning means "unknown publisher", not "virus found", and you should not take our word for that either:
 
-## Artwork
+- **Compare the checksum.** In PowerShell, `Get-FileHash .\Ember-v1.0-Setup.exe` must show the value in the release's
+  `SHA256SUMS.txt`.
+- **Check where it was built.** `gh attestation verify .\Ember-v1.0-Setup.exe --repo YehsukasThelomassus/Ember-Emu`
+  ([GitHub CLI](https://cli.github.com/)) proves that GitHub built this exact file from this repository's public code.
+- **Or build it yourself**, as below.
 
-The Fritchii logo, the pear (`dist/fritchii.png`, `dist/fritchii.ico`), was made for Fritchii by Freshdyno.
+Ember looks for updates only in this repository's releases, and checks each download against its published checksum.
 
-## Credits and license
+## Build from source
 
-Fritchii is a modified version of GPL-licensed software. The original copyright notices and third-party licenses are kept in the source files; see [LICENSE.txt](LICENSE.txt) for the license terms.
+The release is built by [`ember-windows.yml`](.github/workflows/ember-windows.yml), which is the exact recipe. To get the
+same build from a fork, enable Actions there and run that workflow. For a quick local build without the profile you need
+Visual Studio 2022 Build Tools, CMake 3.31, Ninja, Qt 6.8.3 (`msvc2022_64`, with Charts) and `glslangValidator`. In an "x64
+Native Tools" prompt:
 
-Dynamic FPS by Dark, bundled with his permission.
+```bat
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DYUZU_USE_BUNDLED_QT=OFF -DQt6_DIR=C:/Qt/6.8.3/msvc2022_64/lib/cmake/Qt6 -DENABLE_WERROR=OFF
+cmake --build build --target yuzu
+```
 
-### Fritchii shader precompile recipe
+More: [build guide](docs/Build.md) · [contributing](CONTRIBUTING.md) · [following upstream](docs/ember/UPSTREAM.md) ·
+[the profile](docs/ember/PROFILE.md)
 
-The shader precompile recipes (the `*.nx2recipe` files in the `recipes` folder) were made by Frizti for Fritchii. They are not part of the GPL-licensed source code and are all rights reserved: **to use them in your own build, fork or package, you need Frizti's direct permission first. Ask Frizti by direct message on Discord.** See [LICENSES/Fritchii-Recipe.txt](LICENSES/Fritchii-Recipe.txt).
+## Credits and licence
 
-The precompile system itself (`src/video_core/nx2_precompile.*`, `src/yuzu/fritchii/precompile_gate.h`) is GPL code with additional terms under GPLv3 section 7: keep the credit "Shader precompile system by Frizti (Fritchii)", mark modified versions, and don't use the Fritchii name for other builds. See [LICENSES/Fritchii-Additional-Terms.txt](LICENSES/Fritchii-Additional-Terms.txt). If you want to use it, please ask Frizti on Discord first.
+Ember is almost entirely other people's work:
+
+- **Frizti**, for [Fritchii](https://github.com/Frizti/Fritchii). *Shader precompile system by Frizti (Fritchii).*
+- **zortos293** and contributors, for [Lichii](https://github.com/zortos293/Lichii), its fixes and the public profile.
+- The **Eden** and **yuzu** projects and everyone who contributed to them.
+- The authors of each change we took over, named in [PATCHES.md](docs/ember/PATCHES.md).
+- *Dynamic FPS* by Dark.
+
+Ember is free software under the [GNU GPL, version 3 or later](LICENSE.txt), with
+[Frizti's additional terms](LICENSES/Fritchii-Additional-Terms.txt) for the shader precompile system. It is not affiliated
+with or endorsed by Nintendo, AMD, Fritchii, Lichii or Eden. Product names belong to their owners.

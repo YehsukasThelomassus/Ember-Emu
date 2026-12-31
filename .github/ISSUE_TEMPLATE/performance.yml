@@ -1,0 +1,32 @@
+name: Performance report
+description: Too slow, stutter, or a comparison with another build
+title: "[Performance] "
+labels: [performance]
+body:
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you see?
+      description: For a comparison, use the same spot, settings and driver for both builds, and more than one run.
+      placeholder: "Ember 1.0: 52, 53, 52 fps. Fritchii 6.5: ..."
+    validations: {required: true}
+  - type: input
+    id: where
+    attributes: {label: "Game and exact spot"}
+    validations: {required: true}
+  - type: input
+    id: pc
+    attributes: {label: "Graphics card, driver version and processor"}
+    validations: {required: true}
+  - type: input
+    id: load
+    attributes: {label: "How busy is the graphics card there?", description: "The overlay of AMD's software shows it", placeholder: "97 %"}
+  - type: dropdown
+    id: again
+    attributes:
+      label: Does a stutter come back on a second visit?
+      options: [Not about stutter, "No, only the first time", "Yes, every time"]
+    validations: {required: true}
+  - type: textarea
+    id: settings
+    attributes: {label: "Settings you changed, and frame generation or overlays in use"}

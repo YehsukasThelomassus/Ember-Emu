@@ -1,4 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Eden Discord
-    url: https://discord.gg/HstXbPch7X
+  - name: Troubleshooting
+    url: https://github.com/YehsukasThelomassus/Ember-Emu#troubleshooting
+    about: Quick answers to the most common problems
+  - name: Security problem
+    url: https://github.com/YehsukasThelomassus/Ember-Emu/security/advisories/new
+    about: Report it privately

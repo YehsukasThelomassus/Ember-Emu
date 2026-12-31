@@ -1,0 +1,49 @@
+name: Something is wrong
+description: Crash, freeze, wrong picture, or trouble with the program or installer
+title: "[Problem] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please report Ember's problems here only, not to Fritchii or Lichii.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options: ["It crashes or won't start", It freezes, The picture is wrong, Sound or controls, Settings or saves, Installer or update, Something else]
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and how can we see it too?
+      placeholder: "1. Start ...  2. Go to ...  3. ..."
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: "Ember version", description: "Help > About", placeholder: "1.0"}
+    validations: {required: true}
+  - type: input
+    id: pc
+    attributes: {label: "Graphics card, driver version and processor", placeholder: "Radeon RX 6800 XT, 26.12.1, Ryzen 7 5700X3D"}
+    validations: {required: true}
+  - type: input
+    id: game
+    attributes: {label: "Game and its version"}
+  - type: dropdown
+    id: official
+    attributes:
+      label: Does the official Fritchii 6.5 do it too?
+      options: ["I don't know", "Yes", "No, only Ember"]
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes:
+      label: Log and pictures
+      description: "Help > Export Log. Check it for your user name and folders before you attach it. Never attach games, keys or firmware."
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - {label: "I use the latest release and looked for the same report", required: true}
+        - {label: "My games and keys come from my own console", required: true}
