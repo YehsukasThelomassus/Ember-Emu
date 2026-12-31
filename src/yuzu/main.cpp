@@ -494,6 +494,16 @@ static void LoadNx2Switches(const char* argv0) {
     }
 }
 
+#if defined(_WIN32) && defined(ARCHITECTURE_x86_64)
+// For cpu_check.cpp, which runs before anything that may use AVX2.
+extern "C" const bool ember_needs_avx2;
+#ifdef __AVX2__
+extern "C" constexpr bool ember_needs_avx2 = true;
+#else
+extern "C" constexpr bool ember_needs_avx2 = false;
+#endif
+#endif
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // The helper process of a fatal error's report: it writes the dump and ends here.
