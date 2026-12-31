@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <string_view>
+
 namespace Common {
 
 extern const char g_scm_rev[];
@@ -24,6 +26,13 @@ extern const char g_title_bar_format_idle[];
 extern const char g_title_bar_format_running[];
 extern const char g_shader_cache_version[];
 extern const char g_compiler_id[];
+
+/// Builds of this tree ("Ember") and of Fritchii, which it is based on: they share the interface and
+/// the game defaults. Local builds without a version file are named "Lichii".
+[[nodiscard]] inline bool IsFritchiiBuild() {
+    const std::string_view name{g_build_name};
+    return name == "Ember" || name == "Fritchii";
+}
 
 extern const bool g_is_dev_build;
 extern const bool g_is_nightly_build;

@@ -143,7 +143,7 @@ static Qt::HighDpiScaleFactorRoundingPolicy GetHighDpiRoundingPolicy() {
 // set. nx2_switches.txt holds "NAME=VALUE" lines, one per line, '#' comments. A variable already
 // in the real environment always wins, so a launcher script can still override one run; between
 // files the later one wins, so the copy next to the executable (shipped with the build) can be
-// overridden by %APPDATA%\fritchii\nx2_switches.txt without editing the one that gets replaced.
+// overridden by %APPDATA%\ember-emu\nx2_switches.txt without editing the one that gets replaced.
 // Fritchii 6.2, once per switch file: v6.1 tied the GPU threads to the P-cores of hybrid Intel
 // CPUs, and players worked around the fps it cost with EDEN_HYBRID_CORES=0. 6.2's default lets
 // Windows place them, and the switch would keep it (and the Intel P-cores setting) from applying.
@@ -377,20 +377,17 @@ bool Nx2IsTestSwitch(std::string_view name) {
     return IsTestSwitch(name);
 }
 
-// The player's switch file, in Fritchii's data folder: the one Tools > Switches writes.
+// The player's switch file, in Ember's data folder: the one Tools > Switches writes.
 std::filesystem::path Nx2UserSwitchFile() {
+    if (Common::FS::IsPortableMode()) {
+        return Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / "nx2_switches.txt";
+    }
 #ifdef _WIN32
     const auto app_data = Common::FS::GetAppDataRoamingDirectory();
 #else
     const auto app_data = Common::FS::GetDataDirectory("XDG_CONFIG_HOME");
 #endif
     return app_data / EDEN_DIR / "nx2_switches.txt";
-}
-
-// Before the first launch's import has copied it, the player's file is still in the old folder
-// (Fritchii v5.8 moved from eden to fritchii): read, never written.
-std::filesystem::path Nx2LegacyUserSwitchFile() {
-    return Nx2UserSwitchFile().parent_path().parent_path() / EDEN_LEGACY_DIR / "nx2_switches.txt";
 }
 
 static void LoadNx2Switches(const char* argv0) {
@@ -428,10 +425,8 @@ static void LoadNx2Switches(const char* argv0) {
         ParseSwitchFile(exe_dir / "nx2_switches.txt", file);
         take(std::move(file), 2);
     }
-    auto user_file = Nx2UserSwitchFile();
-    if (!std::filesystem::exists(user_file)) {
-        user_file = Nx2LegacyUserSwitchFile();
-    }
+    // Only Ember's own file: another emulator's is copied by an import, never used in place.
+    const auto user_file = Nx2UserSwitchFile();
     const std::string hybrid_note = RetireHybridCoresOff(user_file);
     {
         std::map<std::string, std::string> file;
@@ -499,6 +494,16 @@ static void LoadNx2Switches(const char* argv0) {
     }
 }
 
+#if defined(_WIN32) && defined(ARCHITECTURE_x86_64)
+// For cpu_check.cpp, which runs before anything that may use AVX2.
+extern "C" const bool ember_needs_avx2;
+#ifdef __AVX2__
+extern "C" constexpr bool ember_needs_avx2 = true;
+#else
+extern "C" constexpr bool ember_needs_avx2 = false;
+#endif
+#endif
+
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
     // The helper process of a fatal error's report: it writes the dump and ends here.
@@ -522,7 +527,7 @@ int main(int argc, char* argv[]) {
     // also reads these variables, for this process only (nothing system-wide changes). A value
     // already set (the player's, or nx2_switches.txt) wins. Every Fritchii build, the classic UI
     // (FRITCHII_CLASSIC_UI=1) included: the cache is about the game, not the interface.
-    if (std::string_view{Common::g_build_name} == "Fritchii") {
+    if (Common::IsFritchiiBuild()) {
         if (!qEnvironmentVariableIsSet("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP")) {
             qputenv("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1");
         }
@@ -546,8 +551,8 @@ int main(int argc, char* argv[]) {
 #endif
 
     // Init settings params
-    QCoreApplication::setOrganizationName(QStringLiteral("eden"));
-    QCoreApplication::setApplicationName(QStringLiteral("Lichii"));
+    QCoreApplication::setOrganizationName(QStringLiteral("ember-emu"));
+    QCoreApplication::setApplicationName(QStringLiteral("Ember"));
 
     // Increases the maximum open file limit.
     // TODO: This should be common to all frontends.
@@ -664,7 +669,7 @@ int main(int argc, char* argv[]) {
                     &MainWindow::OnAppFocusStateChanged);
         return app.exec();
     } catch (const std::exception& exception) {
-        QMessageBox::critical(nullptr, QObject::tr("Fritchii startup stopped"),
+        QMessageBox::critical(nullptr, QObject::tr("Ember startup stopped"),
                               QString::fromUtf8(exception.what()));
         return EXIT_FAILURE;
     }

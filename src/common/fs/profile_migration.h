@@ -24,11 +24,15 @@ struct Root {
 using LinkFunction =
     std::function<bool(const std::filesystem::path&, const std::filesystem::path&)>;
 
+/// True for a file of the source that is left out of a copy.
+using SkipFunction = std::function<bool(const std::filesystem::path&)>;
+
 struct Plan {
     std::vector<Root> roots;
     Strategy strategy{Strategy::Copy};
     std::filesystem::path state_dir;
     LinkFunction create_link;
+    SkipFunction skip{};
 };
 
 using Prepare = std::function<void(const std::vector<Root>&)>;

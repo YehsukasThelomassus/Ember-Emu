@@ -264,10 +264,8 @@ add_executable(yuzu
 
     yuzu.qrc
     yuzu.rc
-    migration_dialog.h migration_dialog.cpp
     nup_dialogs.h nup_dialogs.cpp
     shader_warm_dialog.h shader_warm_dialog.cpp
-    migration_worker.h migration_worker.cpp
     libqt_common.h libqt_common.cpp
 
     deps_dialog.cpp deps_dialog.h deps_dialog.ui
@@ -288,17 +286,29 @@ add_executable(yuzu
     game/carousel.h game/carousel.cpp
 )
 
-# Windows: fritchii.exe since v6, with a small lichii.exe next to it (src/lichii_forwarder) that
-# starts it, for v5.x updaters (they require and restart lichii.exe) and old shortcuts. Linux keeps
-# bin/lichii for now (the AppImage packaging and its updater name it).
+# Windows: ember.exe. Fritchii's lichii.exe forwarder is not built: no Ember updater or shortcut
+# ever named it. Linux keeps bin/lichii for now (the AppImage packaging names it).
 if (WIN32)
-    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "fritchii")
+    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
 else()
     set_target_properties(yuzu PROPERTIES OUTPUT_NAME "lichii")
 endif()
 
+# Tells a player whose processor has no AVX2 before any code that needs it runs, so this one file is
+# built for every x86-64 processor (it comes after the build's own -march, the last one counts).
+if (WIN32 AND ARCHITECTURE_x86_64)
+    target_sources(yuzu PRIVATE cpu_check.cpp)
+    set_source_files_properties(cpu_check.cpp PROPERTIES
+        SKIP_AUTOMOC ON
+        SKIP_PRECOMPILE_HEADERS ON
+        SKIP_UNITY_BUILD_INCLUSION ON)
+    if (CXX_CLANG OR CXX_CLANG_CL)
+        set_property(SOURCE cpu_check.cpp APPEND PROPERTY COMPILE_OPTIONS -march=x86-64)
+    endif()
+endif()
+
 # Shipped next to the executable: the NX2 switches a GUI launch cannot set another way. Read at
-# startup (LoadNx2Switches in main.cpp); a user copy in %APPDATA%\lichii overrides it.
+# startup (LoadNx2Switches in main.cpp); a user copy in %APPDATA%\ember-emu overrides it.
 add_custom_command(TARGET yuzu POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${PROJECT_SOURCE_DIR}/dist/nx2_switches.txt" "$<TARGET_FILE_DIR:yuzu>/nx2_switches.txt"

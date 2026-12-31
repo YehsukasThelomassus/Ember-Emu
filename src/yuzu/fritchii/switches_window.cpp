@@ -273,21 +273,16 @@ private:
         return label;
     }
 
-    /// The Fritchii file; while it doesn't exist yet, the old eden one (main.cpp reads that one
-    /// then too), which Save copies into the Fritchii folder. With neither, a new empty file, so
-    /// Open Folder shows where it lives.
+    /// Ember's own file; a new empty one while it doesn't exist, so Open Folder shows where it
+    /// lives.
     void Load() {
-        fs::path path = Nx2UserSwitchFile();
+        const fs::path path = Nx2UserSwitchFile();
         std::error_code ec;
         if (!fs::exists(path, ec)) {
-            if (const fs::path legacy = Nx2LegacyUserSwitchFile(); fs::exists(legacy, ec)) {
-                path = legacy;
-            } else {
-                fs::create_directories(path.parent_path(), ec);
-                QFile created(PathText(path));
-                if (created.open(QIODevice::WriteOnly)) {
-                    created.close();
-                }
+            fs::create_directories(path.parent_path(), ec);
+            QFile created(PathText(path));
+            if (created.open(QIODevice::WriteOnly)) {
+                created.close();
             }
         }
         QString text;

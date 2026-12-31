@@ -7,50 +7,27 @@
 
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <QMainWindow>
-#include "yuzu/migration_worker.h"
+#include <QObject>
+#include "common/fs/path_util.h"
+#include "frontend_common/profile_import.h"
 
-/// What the player picked in Fritchii's copy dialog (v5.8.2): the old folder ("eden", "lichii",
-/// "yuzu"...) and which parts to copy. Mods are off unless ticked.
-struct ProfileImportChoice {
-    std::string folder;
-    bool saves = true;    ///< nand, sdmc, keys, play time, amiibo
-    bool settings = true; ///< config, nx2_switches.txt, post shaders, the DLSS/FSR 4 runtimes
-    bool mods = false;    ///< load
-
-    [[nodiscard]] std::string Serialize() const;
-    [[nodiscard]] static std::optional<ProfileImportChoice> Parse(const std::string& text);
-};
-
-// TODO: Quick implementation
+/// Copies another emulator's data into Ember's folder when the player asks for it: offered once
+/// on the first launch, later with Help > Import from Another Emulator Folder. The other folder
+/// is only read; nothing is moved out of it or shared with it.
 class UserDataMigrator {
 public:
-    UserDataMigrator(QMainWindow* main_window);
+    /// Runs before the settings are read. Throws when the player wants to close and try again.
+    explicit UserDataMigrator(QMainWindow* main_window);
 
-    /// Fritchii's copy dialog: which old folder and what to copy. Nullopt when the player
-    /// declines (Start fresh on the first launch, Cancel from the Help menu) or none exists.
-    /// `from_menu`: Help > Copy Data (the current data is kept as backups, Fritchii restarts).
-    [[nodiscard]] static std::optional<ProfileImportChoice> AskImport(QWidget* parent,
-                                                                      bool from_menu);
+    /// The import dialog: which folder and what to copy from it. Nullopt when the player declines.
+    /// `from_menu`: Ember has data already (what is replaced is kept as backups, Ember restarts).
+    [[nodiscard]] static std::optional<FrontendCommon::ProfileImportChoice> AskImport(
+        QWidget* parent, bool from_menu);
 
-    /// v5.9, at startup once logging runs and before the game list or a game uses the shader
-    /// cache: logs what the import did, then, once, copies Eden's and Lichii's shader caches for
-    /// players who imported with v5.8 (it left them behind), with a progress dialog and a short
-    /// note when done.
-    static void CatchUpShaderCache(QWidget* parent);
-
-    bool migrated{false};
-    Emulator selected_emu;
-
-private:
-    /// Fritchii v5.8: copies the chosen old profile into the Fritchii folder and says what it
-    /// did in one box. The old profile is never changed. v5.8.2: asks first (`request` set: the
-    /// Help menu already asked).
-    void AutoImport(QMainWindow* main_window, std::optional<ProfileImportChoice> request = {});
-    void ShowMigrationPrompt(QMainWindow* main_window);
-    void ShowMigrationCancelledMessage(QMainWindow* main_window);
-    void MigrateUserData(QMainWindow* main_window, const bool clear_shader_cache,
-                         const MigrationWorker::MigrationStrategy strategy);
+    /// The import runs before logging starts: writes down what it did once logging runs.
+    static void LogImport();
 };

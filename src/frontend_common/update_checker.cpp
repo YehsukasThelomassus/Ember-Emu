@@ -6,7 +6,6 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <charconv>
 #include <cstdlib>
@@ -33,9 +32,7 @@ std::optional<u64> ParseBuildNumber(std::string_view tag) {
     return number;
 }
 
-constexpr std::string_view ReleaseRepo = "Frizti/Lichii";
-// Download URLs name the repository by its current name; GitHub redirects the old one.
-constexpr std::array RepoNames{std::string_view{"Lichii"}, std::string_view{"Fritchii"}};
+constexpr std::string_view ReleaseRepo = "YehsukasThelomassus/Ember-Emu";
 
 std::optional<u32> ParseNumber(std::string_view text) {
     if (text.empty() || (text.size() > 1 && text.front() == '0') ||
@@ -52,7 +49,7 @@ std::optional<u32> ParseNumber(std::string_view text) {
 
 CheckResult CheckFritchii([[maybe_unused]] const FritchiiVersion& current) {
 #ifndef _WIN32
-    // Fritchii only publishes Windows packages.
+    // Ember only publishes Windows packages.
     return {};
 #else
     auto source = DefaultSource();
@@ -61,7 +58,7 @@ CheckResult CheckFritchii([[maybe_unused]] const FritchiiVersion& current) {
         const auto parsed = ParseSourceOverride(override_url);
         if (!parsed) {
             LOG_ERROR(Frontend,
-                      "Ignoring EDEN_UPDATE_URL {}: it must be https, or http on a loopback host",
+                      "Ignoring EDEN_UPDATE_URL {}: it must be on a loopback host",
                       override_url);
             return {.failure = Failure::Network};
         }
@@ -82,6 +79,17 @@ CheckResult CheckFritchii([[maybe_unused]] const FritchiiVersion& current) {
         return {};
     }
     auto asset = SelectFritchiiAsset(*update, source);
+    if (asset) {
+        std::optional<std::string> sums;
+        if (const auto sums_asset = SelectSumsAsset(*update, source)) {
+            sums = Common::Net::MakeRequest(sums_asset->url, sums_asset->path);
+        }
+        asset->sha256 = TrustedSha256(*asset, sums);
+        if (asset->sha256.empty()) {
+            LOG_ERROR(Frontend, "{} has no checksum to trust for {}: it won't be installed",
+                      update->tag, asset->filename);
+        }
+    }
     LOG_INFO(Frontend, "Received update {} ({})", update->title, update->tag);
     return {.update = std::move(update), .asset = std::move(asset)};
 #endif
@@ -146,24 +154,18 @@ std::optional<Common::Net::Release> GetUpdate() {
 }
 
 std::string FritchiiVersion::ToString() const {
-    if (patch != 0) {
-        return fmt::format("{}.{}.{}", major, minor, patch);
-    }
-    return minor == 0 ? fmt::format("{}", major) : fmt::format("{}.{}", major, minor);
+    return patch != 0 ? fmt::format("{}.{}.{}", major, minor, patch)
+                      : fmt::format("{}.{}", major, minor);
 }
 
 std::optional<FritchiiVersion> ParseFritchiiVersion(std::string_view text) {
     const auto dot = text.find('.');
     const auto major = ParseNumber(text.substr(0, dot));
-    if (!major || *major == 0) {
+    if (!major || *major == 0 || dot == std::string_view::npos) {
         return std::nullopt;
     }
-    if (dot == std::string_view::npos) {
-        return FritchiiVersion{.major = *major};
-    }
-    // N, N.M or N.M.P without leading zeros, and N.0 is spelled N, so each version has one tag
-    // and one package name (N.0.P is allowed: a fix of N). Builds before v5.6 read N.M with one
-    // digit only and skip the others.
+    // N.M or N.M.P without leading zeros or a zero P, so each version has one tag and one package
+    // name.
     const auto rest = text.substr(dot + 1);
     const auto dot2 = rest.find('.');
     const std::string_view minor_text = rest.substr(0, dot2);
@@ -175,9 +177,6 @@ std::optional<FritchiiVersion> ParseFritchiiVersion(std::string_view text) {
         return std::nullopt;
     }
     if (dot2 == std::string_view::npos) {
-        if (*minor == 0) {
-            return std::nullopt;
-        }
         return FritchiiVersion{.major = *major, .minor = *minor};
     }
     const std::string_view patch_text = rest.substr(dot2 + 1);
@@ -189,33 +188,25 @@ std::optional<FritchiiVersion> ParseFritchiiVersion(std::string_view text) {
 }
 
 std::optional<FritchiiVersion> ParseBuildVersion(std::string_view build_version) {
-    for (const std::string_view prefix : {"Fritchii v", "Frizti v"}) {
-        if (build_version.starts_with(prefix)) {
-            return ParseFritchiiVersion(build_version.substr(prefix.size()));
-        }
-    }
-    return std::nullopt;
+    constexpr std::string_view prefix = "Ember v";
+    return build_version.starts_with(prefix)
+               ? ParseFritchiiVersion(build_version.substr(prefix.size()))
+               : std::nullopt;
 }
 
 std::optional<FritchiiVersion> RunningVersion() {
-    // Fritchii builds carry the name apart from the version ("Fritchii" + "v4").
-    if (std::string_view{Common::g_build_name} == "Fritchii") {
-        return ParseBuildVersion(fmt::format("Fritchii {}", Common::g_build_version));
-    }
-    return ParseBuildVersion(Common::g_build_version);
+    // The name is kept apart from the version ("Ember" + "v1.0").
+    return ParseBuildVersion(fmt::format("{} {}", Common::g_build_name, Common::g_build_version));
 }
 
 std::optional<FritchiiVersion> ParseFritchiiTag(std::string_view tag) {
-    for (const std::string_view prefix : {"fritchii-v", "frizti-v"}) {
-        if (tag.starts_with(prefix)) {
-            return ParseFritchiiVersion(tag.substr(prefix.size()));
-        }
-    }
-    return std::nullopt;
+    constexpr std::string_view prefix = "ember-v";
+    return tag.starts_with(prefix) ? ParseFritchiiVersion(tag.substr(prefix.size()))
+                                   : std::nullopt;
 }
 
 std::string FritchiiAssetName(const FritchiiVersion& version) {
-    return fmt::format("Fritchii-v{}-Windows-x64.zip", version.ToString());
+    return fmt::format("Ember-v{}-Windows-x64.zip", version.ToString());
 }
 
 Source DefaultSource() {
@@ -241,14 +232,12 @@ std::optional<Source> ParseSourceOverride(std::string_view url) {
     if (authority.empty() || authority.find_first_of("@?#\\") != std::string_view::npos) {
         return std::nullopt;
     }
-    if (!https) {
-        std::string host{authority.starts_with('[') ? authority.substr(0, authority.find(']') + 1)
-                                                    : authority.substr(0, authority.find(':'))};
-        std::ranges::transform(host, host.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (host != "127.0.0.1" && host != "localhost" && host != "[::1]") {
-            return std::nullopt;
-        }
+    std::string host{authority.starts_with('[') ? authority.substr(0, authority.find(']') + 1)
+                                                : authority.substr(0, authority.find(':'))};
+    std::ranges::transform(host, host.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (host != "127.0.0.1" && host != "localhost" && host != "[::1]") {
+        return std::nullopt;
     }
     return Source{.origin = fmt::format("{}://{}", https ? "https" : "http", authority),
                   .api_path = slash == std::string_view::npos ? std::string{"/"}
@@ -256,13 +245,12 @@ std::optional<Source> ParseSourceOverride(std::string_view url) {
                   .test = true};
 }
 
-std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release& release,
-                                                      const Source& source) {
-    const auto version = ParseFritchiiTag(release.tag);
-    if (!version) {
-        return std::nullopt;
-    }
-    const auto filename = FritchiiAssetName(*version);
+namespace {
+
+// `filename` among the release's files, when its URL is the one `source` serves it at.
+std::optional<Common::Net::Asset> SelectReleaseFile(const Common::Net::Release& release,
+                                                    const Source& source,
+                                                    const std::string& filename) {
     for (const auto& url : release.assets) {
         std::string origin;
         if (source.test) {
@@ -271,21 +259,15 @@ std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release
                 url.find_first_of("?#\\") == std::string::npos) {
                 origin = source.origin;
             }
-        } else {
-            for (const auto repo : RepoNames) {
-                if (url == fmt::format("https://github.com/Frizti/{}/releases/download/{}/{}", repo,
-                                       release.tag, filename)) {
-                    origin = "https://github.com";
-                }
-            }
+        } else if (url == fmt::format("https://github.com/{}/releases/download/{}/{}", ReleaseRepo,
+                                      release.tag, filename)) {
+            origin = "https://github.com";
         }
         if (origin.empty()) {
             continue;
         }
-        Common::Net::Asset asset{.name = "Fritchii",
-                                 .url = origin,
-                                 .path = url.substr(origin.size()),
-                                 .filename = filename};
+        Common::Net::Asset asset{
+            .name = "Ember", .url = origin, .path = url.substr(origin.size()), .filename = filename};
         if (const auto info = release.asset_info.find(url); info != release.asset_info.end()) {
             asset.sha256 = info->second.sha256;
             asset.size = info->second.size;
@@ -293,6 +275,61 @@ std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release
         return asset;
     }
     return std::nullopt;
+}
+
+} // namespace
+
+std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release& release,
+                                                      const Source& source) {
+    const auto version = ParseFritchiiTag(release.tag);
+    return version ? SelectReleaseFile(release, source, FritchiiAssetName(*version)) : std::nullopt;
+}
+
+std::optional<Common::Net::Asset> SelectSumsAsset(const Common::Net::Release& release,
+                                                  const Source& source) {
+    return ParseFritchiiTag(release.tag)
+               ? SelectReleaseFile(release, source, std::string{SumsName})
+               : std::nullopt;
+}
+
+std::optional<std::string> FindSha256Sum(std::string_view sums, std::string_view filename) {
+    constexpr std::size_t digits = 64;
+    std::optional<std::string> found;
+    if (sums.starts_with("\xEF\xBB\xBF")) {
+        sums.remove_prefix(3);
+    }
+    while (!sums.empty()) {
+        const auto end = sums.find('\n');
+        auto line = sums.substr(0, end);
+        sums.remove_prefix(end == std::string_view::npos ? sums.size() : end + 1);
+        if (line.ends_with('\r')) {
+            line.remove_suffix(1);
+        }
+        // The sum, a space, then a space (text) or '*' (binary), then the name to the end.
+        if (line.size() <= digits + 2 || line[digits] != ' ' ||
+            (line[digits + 1] != ' ' && line[digits + 1] != '*') ||
+            line.substr(digits + 2) != filename) {
+            continue;
+        }
+        const auto sum = Common::Net::ParseSha256Digest(
+            fmt::format("sha256:{}", line.substr(0, digits)));
+        if (!sum || (found && *found != *sum)) {
+            return std::nullopt;
+        }
+        found = sum;
+    }
+    return found;
+}
+
+std::string TrustedSha256(const Common::Net::Asset& asset, std::optional<std::string_view> sums) {
+    if (!sums) {
+        return {};
+    }
+    auto sum = FindSha256Sum(*sums, asset.filename);
+    if (!sum || (!asset.sha256.empty() && asset.sha256 != *sum)) {
+        return {};
+    }
+    return std::move(*sum);
 }
 
 bool HiddenFromUpdater(const Common::Net::Release& release) {
