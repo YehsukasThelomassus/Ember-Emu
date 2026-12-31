@@ -247,7 +247,7 @@ jobs:
           set -euo pipefail
           cd "$SRC"
           ccache --zero-stats
-          cmake --build build/release --target yuzu --parallel 2>&1 | tee "$RUNNER_TEMP/build.log" |
+          cmake --build build/release --target yuzu --parallel -- -k 0 2>&1 | tee "$RUNNER_TEMP/build.log" |
             grep -vE 'Wbackend-plugin|no profile data available|hash mismatch'
           ccache --show-stats
           ccache --cleanup
@@ -444,7 +444,7 @@ jobs:
           CCACHE_COMPILERCHECK: string:llvm-${{ hashFiles('tools/windows/install-llvm.ps1') }}
         run: |
           set -euo pipefail
-          cmake --build build/tests --parallel
+          cmake --build build/tests --parallel -- -k 0
           ccache --show-stats
 
       - name: Save downloads and objects

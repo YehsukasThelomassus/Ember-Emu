@@ -22,6 +22,10 @@
 #   hashes: any later edit to these files leaves it, and the build stops again until someone
 #   checks that edit too.
 
+# Ember: a script run with -P has no policy version, and then while(TRUE) below reads TRUE as an unset
+# variable: the skip blocks stayed in and the stamp was wrong (CI, 2026-12-31).
+cmake_minimum_required(VERSION 3.22)
+
 set(SkipBlocksIn "vk_graphics_pipeline.h;vk_compute_pipeline.h")
 # v6.1, kept by 6.2: Windows (CRLF checkout), Linux (LF checkout).
 set(KnownStamps "143b6220486fb09b;3dc8b3ea00f9b392")
