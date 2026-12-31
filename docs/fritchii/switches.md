@@ -8643,3 +8643,17 @@ their own. 1 = strict with guards, 3 = strict without, 0 = off. Check the `CPU p
   restores the locked path.
 - FRITCHII_COLD_SWEEP_KEEP_RESAMPLED=3 (range keep) measured: 10,070 targets kept (8,955 by range) for no fewer losses;
   the default stays 1.
+
+### EDEN_NX2_CLAIM_HELD_BUILDS, FRITCHII_HELD_BUILD_BOOST
+
+Both boot, default 1, 0 = as Fritchii 6.5. They shorten the wait of a draw held for an unbuilt
+native graphics pipeline and change neither what is built nor what is drawn (Fritchii #62 by
+ServerOmega; the boost is written anew, since #62's never lowered the worker again on Windows).
+- EDEN_NX2_CLAIM_HELD_BUILDS: the scheduler thread runs the build itself when no worker has started
+  it, instead of waiting for the first in, first out queue to reach it.
+- FRITCHII_HELD_BUILD_BOOST: a worker already running the build does so at normal instead of below
+  normal priority until it is done (common/thread_boost.h). It matters when every logical processor
+  is busy.
+#62's third part, a cap after which held draws are skipped, is not in: it can drop a draw into a
+layer the game renders once. FRITCHII_PIPELINE_WAIT_BUDGET is the existing opt-in for that trade.
+Compare "ms of draws held for unbuilt pipelines" in the "Async discard in the last 10 s" line.

@@ -155,6 +155,8 @@ add_library(
     swap.h
     thread.cpp
     thread.h
+    thread_boost.cpp
+    thread_boost.h
     thread_pinning.cpp
     thread_pinning.h
     nx2_sample_profile.cpp

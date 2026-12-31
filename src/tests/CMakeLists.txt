@@ -147,6 +147,7 @@ add_executable(tests
     common/scratch_buffer.cpp
     common/slot_vector.cpp
     common/sparse_large_vector.cpp
+    common/thread_boost.cpp
     common/thread_pinning.cpp
     common/undefined_fix.cpp
     common/unique_function.cpp

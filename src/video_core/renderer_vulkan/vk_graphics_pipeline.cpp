@@ -580,6 +580,17 @@ bool HeldDrawsClaimBuilds() {
     return enabled;
 }
 
+/// FRITCHII_HELD_BUILD_BOOST (boot, default 1; the idea is from Fritchii #62 by ServerOmega): the
+/// worker building a pipeline that a draw is held for runs at normal instead of below normal
+/// priority until that build is done (Common::ThreadBoost). 0: it keeps its priority.
+bool HeldDrawsBoostBuilds() {
+    static const bool enabled = [] {
+        const char* const value = std::getenv("FRITCHII_HELD_BUILD_BOOST");
+        return value == nullptr || value[0] != '0';
+    }();
+    return enabled;
+}
+
 // Worker builds of kept SPIR-V (the precompiled fast path): how many the driver compiled again
 // instead of finding in its own cache. On an RX 7900 XT those took 0.2-1.1 s each and the draws
 // waiting for them froze the game (tester log t1858), while a cache hit takes a few ms.
@@ -2813,7 +2824,7 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         scheduler.RequestOutsideRenderPassOperationContext();
         if (!IsBuilt()) {
             scheduler.Record([this](vk::CommandBuffer) {
-                build->Wait(!worker_only_build || HeldDrawsClaimBuilds());
+                build->Wait(!worker_only_build || HeldDrawsClaimBuilds(), HeldDrawsBoostBuilds());
             });
         }
         // EDEN_NX2_MESH_FIRST: the task (or mesh) compute shader adds the draw's first
@@ -2985,7 +2996,7 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         // Wait for the pipeline to be built
         scheduler.Record([this](vk::CommandBuffer) {
             const auto begin = std::chrono::steady_clock::now();
-            build->Wait(!worker_only_build || HeldDrawsClaimBuilds());
+            build->Wait(!worker_only_build || HeldDrawsClaimBuilds(), HeldDrawsBoostBuilds());
             const auto held = std::chrono::steady_clock::now() - begin;
             const auto held_ns =
                 std::chrono::duration_cast<std::chrono::nanoseconds>(held).count();

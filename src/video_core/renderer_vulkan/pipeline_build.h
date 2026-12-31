@@ -13,6 +13,7 @@
 
 #include "common/common_types.h"
 #include "common/logging.h"
+#include "common/thread_boost.h"
 #include "common/thread_worker.h"
 #include "video_core/renderer_vulkan/async_draw_policy.h"
 
@@ -109,6 +110,7 @@ private:
                 failed = true; // never built: the owner only destroys it now
                 cancel->skipped.fetch_add(1, std::memory_order_relaxed);
             } else {
+                boost.Begin();
                 try {
                     task();
                 } catch (const std::exception& exception) {
@@ -122,9 +124,12 @@ private:
                 }
             }
             task = {};
-            std::scoped_lock lock{mutex};
-            complete.store(true, std::memory_order_release);
-            condition.notify_all();
+            {
+                std::scoped_lock lock{mutex};
+                complete.store(true, std::memory_order_release);
+                condition.notify_all();
+            }
+            boost.End();
         }
 
         std::function<void()> task;
@@ -135,6 +140,7 @@ private:
         std::atomic_bool complete{};
         std::mutex mutex;
         std::condition_variable condition;
+        Common::ThreadBoost boost; ///< Lifts the thread that runs the task while a draw waits
     };
 
 public:
@@ -163,10 +169,15 @@ public:
         return IsBuilt() && state->failed;
     }
 
-    void Wait(bool may_build = false) const {
+    /// `may_build`: runs the build here when no thread has started it. `boost`: a worker running
+    /// it below normal priority runs at normal priority until it is done.
+    void Wait(bool may_build = false, bool boost = false) const {
         const auto shared = state;
         if (may_build) {
             shared->Run();
+        }
+        if (boost && !shared->complete.load(std::memory_order_acquire)) {
+            shared->boost.Request();
         }
         std::unique_lock lock{shared->mutex};
         shared->condition.wait(lock,
