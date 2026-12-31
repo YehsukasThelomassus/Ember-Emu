@@ -9,6 +9,12 @@ with AVX2.
 
 ### Changed since Fritchii 6.5
 
+- **Auto Setup:** on the first start, one window looks at your PC and offers Recommended, Best picture or Highest frame rate.
+- **Adaptive Tuning:** after some play, Ember can suggest a better picture size. It never changes anything by itself.
+- Shorter waits for new shaders when many are built at once. On AMD, a new object may appear a moment later instead of
+  holding up the frame.
+- Fewer interruptions of the graphics card's work when the game waits for it. If something flickers, please report it.
+- Settings are saved in one step, so a crash can't leave a damaged settings file.
 - The processor emulation does less work for reciprocal and square root estimates, for long runs of register copies and
   for long conditional blocks. One division instruction no longer raises false errors.
 - Fewer GPU barriers in games that copy command lists on the GPU.

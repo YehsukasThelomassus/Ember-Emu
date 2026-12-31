@@ -21,6 +21,11 @@ frame-rate measurement in a game yet.
 | Check only new instructions of a conditional block | [Lichii #4089](https://github.com/zortos293/Lichii/pull/4089), danieljesus | Translation time of such a block no longer grows with the square of its length | Unit tests; the author compared old and new on 200,000 random blocks | as above |
 | Skip trace address lookups when diagnostics are off | [Lichii #3655](https://github.com/zortos293/Lichii/pull/3655), NNHeadPOV | Less work per compute launch | Code review | as above |
 | A held draw builds its own pipeline when no worker has started it | Part of [Fritchii #62](https://github.com/Frizti/Fritchii/pull/62), ServerOmega | Shorter waits when many pipelines are new at once | Code review. Off switch: `EDEN_NX2_CLAIM_HELD_BUILDS=0` | #62 is merged |
+| A wait for idle keeps a clean render pass open | [Lichii 19fb883e5b](https://github.com/zortos293/Lichii/commit/19fb883e5b), Augusto Almeida | Fewer render pass breaks and full barriers | Code review only; on by default in Lichii. `EDEN_NX2_DEFER_WFI=0` turns it off | It causes flicker, or an A/B test shows no gain |
+| Vertex buffers kept between draws are marked as used | Vertex part of [Lichii #4152](https://github.com/zortos293/Lichii/pull/4152), st0vE | Correctness | Code review; no failing case seen. `EDEN_NX2_MARK_KEPT_VERTEX=0` turns it off | Fritchii has it |
+| Clock reads without the second fence | Eglantine f9654baf39, kraibse, via [Lichii #4407](https://github.com/zortos293/Lichii/pull/4407); the recompiler half is Ember's | Less work per clock read | Synthetic: 56 → 36 ticks | as above |
+| 64-bit vector results are reused by the next whole-register read | [Lichii #3696](https://github.com/zortos293/Lichii/pull/3696), NNHeadPOV | Less work in recompiled code | Synthetic: 30.4 → 23.3 ticks a pair, same result | as above |
+| Even frame cadence for variable refresh displays, **off by default** | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | Smoother pacing, for a few ms of delay | Only its author's numbers. `FRITCHII_VRR_CADENCE=1` turns it on | Fritchii has it |
 | Compile options for `src/` only; LLVM 21–23 catch block workaround | Lichii's CMake files and [#3864](https://github.com/zortos293/Lichii/pull/3864), zortos293 | ThinLTO and PGO, and a compiler bug that crashes exception handling | Lichii's release builds use both | The compiler is LLVM 24 or newer (workaround) |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
 
@@ -35,6 +40,14 @@ three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarel
   allow its name on other builds.
 - The build: `x86-64-v3` (AVX2) tuned for Zen 3, clang-cl 22.1.8, ThinLTO. A `generic` build for older processors can be
   started by hand.
+- A shader worker that a draw is waiting for runs at normal priority until it is done (idea from Fritchii #62). Synthetic, with every
+  logical processor busy: 2.5 s → 58 ms; no gain otherwise. `FRITCHII_HELD_BUILD_BOOST=0` turns it off.
+- On AMD too, a depth pre-pass draw whose shader isn't ready is skipped, not waited for: an object can appear a little later.
+  Code review only. `FRITCHII_ASYNC_REDRAWN_DEPTH=0` turns it off.
+- Auto Setup and Adaptive Tuning. The decisions have unit tests; the tuning thresholds are chosen, not measured.
+  `FRITCHII_EMBER_SETUP=0` and `FRITCHII_EMBER_TUNING=0` turn them off.
+- Settings files are replaced in one step, so a crash can't leave half a file.
+- A clear message on a processor without AVX2.
 
 ## Credit that must stay
 
