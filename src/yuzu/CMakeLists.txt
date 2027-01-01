@@ -306,7 +306,7 @@ add_executable(yuzu
 )
 
 # Windows: ember.exe. Fritchii's lichii.exe forwarder is not built: no Ember updater or shortcut
-# ever named it. Linux keeps bin/lichii for now (the AppImage packaging names it).
+# ever named it.
 if (WIN32)
     target_sources(yuzu PRIVATE
         fritchii/ember_mouse_input.cpp
@@ -314,10 +314,8 @@ if (WIN32)
         fritchii/ember_mouse_overlay.cpp
         fritchii/ember_mouse_overlay.h)
     target_link_libraries(yuzu PRIVATE winmm)
-    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
-else()
-    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "lichii")
 endif()
+set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
 
 # Tells a player whose processor has no AVX2 before any code that needs it runs, so this one file is
 # built for every x86-64 processor (it comes after the build's own -march, the last one counts).

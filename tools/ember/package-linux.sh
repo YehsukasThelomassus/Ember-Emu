@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Makes Ember's AppImage and tar.gz: package-linux.sh <bin folder of the build> <output folder>
+# Both carry every library but the system's own (glibc, X11/Wayland clients, GPU driver, Vulkan loader).
+set -euo pipefail
+bin=$1; mkdir -p "$2"; out=$(cd "$2" && pwd)
+id=io.github.yehsukasthelomassus.ember
+version=$(tr -d '\r' < dist/ember_version.txt 2> /dev/null || tr -d '\r' < dist/frizti_version.txt)
+version=$(grep -m1 -oE '^[0-9]+(\.[0-9]+){0,2}$' <<< "$version")
+name="Ember-v$version-Linux-x86_64"; if [ "${VARIANT:-v3}" != v3 ]; then name+="-$VARIANT"; fi
+test -x "$bin/ember"
+
+tools=${RUNNER_TEMP:-/tmp}/linuxdeploy; mkdir -p "$tools"
+for tool in linuxdeploy linuxdeploy-plugin-qt; do
+  file="$tools/$tool-x86_64.AppImage"
+  [ -x "$file" ] || curl -fsSL --retry 3 -o "$file" "https://github.com/linuxdeploy/$tool/releases/download/continuous/$tool-x86_64.AppImage"
+  chmod +x "$file"
+done
+
+work=$(mktemp -d); app="$work/ember"; mkdir -p "$app/usr/bin" "$app/usr/share/licenses/ember"
+mkdir -p "$out/symbols"
+objcopy --only-keep-debug "$bin/ember" "$out/symbols/ember.debug"
+cp "$bin/ember" "$work/program"; strip "$work/program"; mkdir "$work/bin"; mv "$work/program" "$work/bin/ember"
+cp dist/ember.png "$work/$id.png"
+cp LICENSE.txt "$app/usr/share/licenses/ember/"; cp -r LICENSES "$app/usr/share/licenses/ember/"
+if [ -d "$bin/licenses" ]; then cp -r "$bin/licenses/." "$app/usr/share/licenses/"; fi
+if [ -f "$bin/nx2_switches.txt" ]; then cp "$bin/nx2_switches.txt" "$app/usr/bin/"; fi
+export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE="$QT_ROOT_DIR/bin/qmake" ARCH=x86_64
+export EXTRA_QT_MODULES=waylandcompositor EXTRA_PLATFORM_PLUGINS='libqwayland-egl.so;libqwayland-generic.so'
+export LDAI_VERSION="$version" LDAI_OUTPUT="$out/$name.AppImage" OUTPUT="$out/$name.AppImage"
+"$tools/linuxdeploy-x86_64.AppImage" --appdir "$app" --executable "$work/bin/ember" \
+  --exclude-library 'libvulkan.so*' --desktop-file "dist/$id.desktop" --icon-file "$work/$id.png" \
+  --plugin qt --output appimage
+test -s "$out/$name.AppImage"; test -f "$app/usr/bin/qt.conf"
+ln -s usr/bin/ember "$app/ember"
+
+# Never in a package: Frizti's recipes, anything of a player's, the Vulkan loader.
+if find "$app" \( -name '*.nx2recipe' -o -iname '*.keys' -o -iname '*.nca' -o -iname '*.nsp' -o -iname '*.xci' -o -name 'libvulkan.so*' \) | grep .; then
+  echo "::error::Must not ship"; exit 1
+fi
+tar -I pigz -C "$work" -cf "$out/$name.tar.gz" ember
+tar -I pigz -C "$out/symbols" -cf "$out/$name-symbols.tar.gz" ember.debug; rm -r "$out/symbols"
+
+# It must start: on a screen that exists only in memory, without a graphics card.
+mkdir -p "$work/home"
+env -i HOME="$work/home" PATH=/usr/bin:/bin QT_QPA_PLATFORM=offscreen timeout 40 "$app/ember" > "$work/start.log" 2>&1 && code=0 || code=$?
+tail -n 20 "$work/start.log"
+if [ "$code" != 124 ]; then echo "::error::Ember ended by itself with code $code"; exit 1; fi
+(cd "$out" && sha256sum -- * > "$work/SHA256SUMS.txt" && mv "$work/SHA256SUMS.txt" .); cat "$out/SHA256SUMS.txt"
