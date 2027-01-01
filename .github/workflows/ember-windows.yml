@@ -477,8 +477,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: python tools/ember/run_tests.py build/tests/bin/tests.exe
 
-      - name: Keep the large test program when it fails
-        if: ${{ failure() && steps.large.outcome == 'failure' }}
+      # For the tests that need a real graphics card, and to look into a failure.
+      - name: Keep the large test program
+        if: ${{ !cancelled() && (steps.large.outcome == 'success' || steps.large.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-tests-${{ inputs.variant || 'v3' }}
