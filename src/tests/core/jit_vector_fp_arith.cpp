@@ -203,13 +203,9 @@ std::array<Vector, 32> MakeSentinelVectors() {
     return vecs;
 }
 
-void EnableLichiiCodegenOptions(A64::UserConfig& cfg) {
-    cfg.spill_to_free_gpr = true;
-    cfg.scratch_copy_to_free_reg = true;
-    cfg.omit_block_frame = true;
-    cfg.far_code = true;
-    cfg.reuse_host_flags = true;
-    cfg.host_call_return = true;
+/// The code generation choice that is not Ember's default (Lichii's own options do not exist here).
+void OtherCodegenOptions(A64::UserConfig& cfg) {
+    cfg.shorter_integer_code = false;
 }
 
 struct RunResult {
@@ -229,7 +225,7 @@ RunResult RunProgram(const std::vector<u32>& code, const std::array<Vector, 32>&
     cfg.global_monitor = &monitor;
     cfg.enable_cycle_counting = false;
     if (codegen_options) {
-        EnableLichiiCodegenOptions(cfg);
+        OtherCodegenOptions(cfg);
     }
     if (inaccurate_nan) {
         cfg.unsafe_optimizations = true;

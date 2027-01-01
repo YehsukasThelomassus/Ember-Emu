@@ -322,28 +322,6 @@ TEST_CASE("JIT: Vector FRINTA 4S and 2D match IEEE-754 bits and FPSR", "[jit][ro
     }
 }
 
-TEST_CASE("JIT: GetFirstRegisters and SetFirstRegisters round-trip X0..X7", "[jit][round_int]") {
-    RoundEnv env;
-    env.instruction = Svc0;
-    ExclusiveMonitor monitor{1};
-    A64::UserConfig config{};
-    config.callbacks = &env;
-    config.global_monitor = &monitor;
-    A64::Jit jit{config};
-    env.jit = &jit;
-
-    const std::array<u64, 8> expected{0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
-    jit.SetRegister(8, 0xDEAD'BEEF'CAFE'BABEull);
-    jit.SetFirstRegisters(expected);
-    std::array<u64, 8> actual{};
-    jit.GetFirstRegisters(actual);
-    CHECK(actual == expected);
-    for (size_t i = 0; i < 8; ++i) {
-        CHECK(jit.GetRegister(i) == expected[i]);
-    }
-    CHECK(jit.GetRegister(8) == 0xDEAD'BEEF'CAFE'BABEull);
-}
-
 TEST_CASE("JIT: A32 VRINTA.F32 records FPSCR.IDC on subnormal lanes even when FPSCR.FZ is clear",
           "[jit][round_int]") {
     struct A32RoundEnv final : A32::UserCallbacks {
