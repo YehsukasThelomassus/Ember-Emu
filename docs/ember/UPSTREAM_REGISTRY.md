@@ -3,7 +3,8 @@
 Every outside change we looked at, and what we decided. Each change has one row, also when several forks carry it.
 What Ember contains, and why, is in [PATCHES.md](PATCHES.md). How to take a change is in [UPSTREAM.md](UPSTREAM.md).
 
-Last look: January 1, 2027. Lichii `nx2` up to `09c600628a`, Eglantine `nx2` and Eden `master` from November 21, 2026.
+Last look: January 1, 2027, in the evening. Lichii `nx2` from the common base `27226d2568` (November 5, 2026) up to `1a4846346a`, Eglantine
+`nx2` up to `0ec41f2503`, Eden `master` from November 21, 2026.
 
 **Status**
 
@@ -46,6 +47,40 @@ the code. Numbers marked *theirs* come from the author. Under 3% counts as no re
 | [Lichii #2563](https://github.com/zortos293/Lichii/pull/2563): transfer stage after blit and resolve | `830e773c3d` | see the commit | adopted | nothing | all | low | Review | the base has it |
 | [Lichii #3997](https://github.com/zortos293/Lichii/pull/3997): native size when the scaled copy gets no memory | `27a55e11ee` | see the commit | adapted, with the stencil part of [#4222](https://github.com/zortos293/Lichii/pull/4222) (`9727a531ea`) | nothing | all, above 1x | low: acts only after a failed allocation | Review | the base has it |
 | [Lichii #3983](https://github.com/zortos293/Lichii/pull/3983), [#3946](https://github.com/zortos293/Lichii/pull/3946): D32S8 images copied in the guest's layout | `c3375cb189`, `d75d845ee8` | see the commits | later: new compute passes | nothing | games that read such images back | medium | Review: conflicts with 6.5 | a game shows the fault, or a newer base |
+
+### Second round, January 1, 2027
+
+Code review and unit tests only. **No change in this table has been measured or played in a game yet.** The ones marked *own form* were
+written again for 6.5's structures. The author of each is in its commit (`git log 1fdb2edf55..`).
+
+| Area | Changes | What for |
+| --- | --- | --- |
+| Textures | Lichii #1797 `dc12b0954a` (own form), [#296](https://github.com/zortos293/Lichii/pull/296), [#1898](https://github.com/zortos293/Lichii/pull/1898), #2518 (upload part) | Large ASTC textures reuse their decode images and decode at most 128 MiB at a time; shaders wait for uploads, copies and clears |
+| Buffers and page protection | [#1436](https://github.com/zortos293/Lichii/pull/1436), [#700](https://github.com/zortos293/Lichii/pull/700), [#2652](https://github.com/zortos293/Lichii/pull/2652), [#2007](https://github.com/zortos293/Lichii/pull/2007), #264 | Fewer page protection calls; uploads don't end a render pass when their region is free |
+| GPU threads | [#4118](https://github.com/zortos293/Lichii/pull/4118), [#2237](https://github.com/zortos293/Lichii/pull/2237) (own form) | The waiting thread sleeps, and is woken once instead of at every packet |
+| Races and lifetimes | [#4203](https://github.com/zortos293/Lichii/pull/4203) (own form), [#2909](https://github.com/zortos293/Lichii/pull/2909), [#2746](https://github.com/zortos293/Lichii/pull/2746), [#4114](https://github.com/zortos293/Lichii/pull/4114) and the query bank, fence thread and syncpoint fixes by danieljesus | Rare crashes and hangs |
+| Occlusion and skipped draws | #718 (own form), draws that exist for their data | Less flicker of water and windows; no lost data from a skipped draw |
+| Recompiler | [#4156](https://github.com/zortos293/Lichii/pull/4156), [#4039](https://github.com/zortos293/Lichii/pull/4039), [#4130](https://github.com/zortos293/Lichii/pull/4130), [#4031](https://github.com/zortos293/Lichii/pull/4031), [#4270](https://github.com/zortos293/Lichii/pull/4270), [#4439](https://github.com/zortos293/Lichii/pull/4439), [#4440](https://github.com/zortos293/Lichii/pull/4440), [#3676](https://github.com/zortos293/Lichii/pull/3676), and two in our own form: short state addresses, inline rounding and estimates | Four wrong results fixed, shorter code |
+| CPU writes | [#4435](https://github.com/zortos293/Lichii/pull/4435) (part) | No lost write past a 2 KiB page; eight open pages per core |
+| Memory | [#1820](https://github.com/zortos293/Lichii/pull/1820), [#1858](https://github.com/zortos293/Lichii/pull/1858), [#4337](https://github.com/zortos293/Lichii/pull/4337) (own form) | Cheaper lookups of mapped ranges |
+| Ocarina of Time | [#3899](https://github.com/zortos293/Lichii/pull/3899) | No black flash when the item menu closes above 60 fps |
+| Upscaler | [#1624](https://github.com/zortos293/Lichii/pull/1624), [#4333](https://github.com/zortos293/Lichii/pull/4333), FSR resources kept across resolution changes | FSR 3.1.6; no stall when the picture size changes |
+| Audio | [#850](https://github.com/zortos293/Lichii/pull/850), [#3085](https://github.com/zortos293/Lichii/pull/3085), [#3087](https://github.com/zortos293/Lichii/pull/3087), [#3099](https://github.com/zortos293/Lichii/pull/3099), GoatTech-42's four bounds fixes; Eglantine `01384ff759` (the idea) | No writes out of bounds; the sound queue fills again after it ran dry |
+| Services | Old display service idles, timer thread not woken by its own events ([#3656](https://github.com/zortos293/Lichii/pull/3656)), [#4345](https://github.com/zortos293/Lichii/pull/4345) | Less work in the background |
+| Checks of game data | [#3048](https://github.com/zortos293/Lichii/pull/3048), [#3108](https://github.com/zortos293/Lichii/pull/3108), 1D copy length, instanced vertex arrays | Correctness |
+
+Read in this round and left out:
+
+| Change | Reason |
+| --- | --- |
+| Direct NVN and the vertex path of Lichii and Eglantine | [#4129](https://github.com/zortos293/Lichii/pull/4129) was slower in Ocarina of Time (theirs), Eglantine has an open crash in AMD's driver (#1025), and neither runs FSR there |
+| `9b068d4f43` (rest), `76bf4baf9a`, `d470f2e12c`, Eglantine's vertex and mesh rounding and shared memory order | They change the shader translator, so every player would have to prepare all shaders again. Worth it for a fault someone sees |
+| Fused ASTC to BC shaders `972acd48a1` | Only its barrier fix is taken. 6.5's two passes work on AMD, and Eglantine turned the fused one off there |
+| `05241449f8` | Gives a wrong result in a known case |
+| `a529720bc3` (waiting threads sleep earlier) | Could cost frames as well as save them: needs a measurement |
+| `42bb2ed8c7` | Saves an allocation that Windows' library doesn't make |
+| [#2659](https://github.com/zortos293/Lichii/pull/2659) (Z24 as D32) | Changes depth values, and nobody reported a fault |
+| Another memory allocator or Windows' segment heap | No measurement shows time lost in the heap. Mixed with Qt's libraries, another allocator can crash |
 
 ## Looked at in parts
 
@@ -97,15 +132,13 @@ table of bound buffers is tied to Lichii's split.
 | Change | Commit | Author | Needs | Hardware | Risk | What we know | Look again when |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Lichii #3798](https://github.com/zortos293/Lichii/pull/3798): keep often rewritten pages protected | `537e8b15d0` | Zortos | care with 6.5's read traps | all | medium: code that faults there loses fast memory access | Review. The best candidate for an A/B test | a test scene can be measured |
-| [Lichii #4203](https://github.com/zortos293/Lichii/pull/4203): keep a program alive while a draw reads it | `61a371913d` | Zortos | full build, long test | all | medium: wide change | Review: a valid fix for a rare crash | a crash there, or the next base |
 | [Lichii #3405](https://github.com/zortos293/Lichii/pull/3405): render thread on AMD's Windows driver | head `e1482cc697`, **open** | Hugo (Reiixan) | a Lichii base | AMD, Windows | low on Lichii | Theirs, RX 6650 XT, one session each: 46.3 → 51.3 fps at the same video memory budget, 10.5 → 3.7 frames over 33 ms per 10 s. One line, but it switches on Lichii's thread, not 6.5's | it is merged. It decides which base is better |
-| [Lichii #3380](https://github.com/zortos293/Lichii/pull/3380): AMD Anti-Lag 2 | head `d9962ae3a1`, **open** | recidivism1233-droid | calls per frame, before input is read and at present | AMD with `VK_AMD_anti_lag` | medium: pacing | Review: it turns the mode on once and never marks a frame, so the driver has no point to delay. Its author didn't build it | it marks frames, with latency numbers |
+| [Lichii #3380](https://github.com/zortos293/Lichii/pull/3380): AMD Anti-Lag 2 | head `d9962ae3a1`, **open** | recidivism1233-droid | calls per frame, before input is read and at present | AMD with `VK_AMD_anti_lag` | medium: pacing | Review: it turns the mode on once and never marks a frame, so the driver has no point to delay. Its author didn't build it. Anti-Lag delays the processor when the graphics card is the limit; in our scenes the processor is | it marks frames, with latency numbers |
 | [Lichii branch](https://github.com/zortos293/Lichii/tree/amd-pipeline-host-memory): error instead of a crash when a pipeline build runs out of memory | `0c75df58e9`, not merged | zortos293 | driver allocator hooks | AMD, Windows | medium: every driver allocation | Review | a crash in `amdvlk64.dll` during a build |
 | [Lichii #4282](https://github.com/zortos293/Lichii/pull/4282): images return from system memory | `09c600628a` | RSLLES | rework for 6.5's allocator | cards short of video memory | medium | Merged January 1, 2027. Only its description was read | images in system memory show up in a log |
 | [Eden #4839](https://git.eden-emu.dev/eden-emu/eden/pulls/4839) and Eglantine `f6756fca5f`: present thread doesn't wait for unsent work | `3c303d6bb9` | brickframe; Djihads80 | nothing | all | low | 6.5 has the fix, but waits up to 20 ms first. That could lengthen a hitch in Mailbox mode | a log shows "present: wait for the image's last tick" |
 | [Eden #4759](https://git.eden-emu.dev/eden-emu/eden/pulls/4759): counter reports without a fence | `664d48a1e5` | kadenm | check against 6.5's own reports | all | medium | Review: 6.5 lacks it. Fixes a hang in Borderlands 2 (theirs) | a game hangs waiting for a query |
 | [Eden #4736](https://git.eden-emu.dev/eden-emu/eden/pulls/4736): order of occlusion results | `8aeb5cdd3d` | xbzk | check against 6.5's own reports | all | medium | Not assessed in depth. Fixes flicker in one game (theirs) | objects flicker by occlusion |
-| [Lichii #2659](https://github.com/zortos293/Lichii/pull/2659): Z24 stored as D32 | `767b18da6a` | Zortos | fidelity check | AMD, Windows | medium: depth values change | Review | depth problems on AMD |
 | [Lichii #3830](https://github.com/zortos293/Lichii/pull/3830), [#3849](https://github.com/zortos293/Lichii/pull/3849): driver crashes | `f24214b7c1`, `3672b6acc4` | Zortos | port by hand; changes shaders | RDNA 3 and 4 | medium | Conflicts with 6.5 | someone with such a card reports a crash |
 | [Lichii #3627](https://github.com/zortos293/Lichii/pull/3627): alpha to coverage follows its register | `ab509d6f51` | Daniel Jesús Martín Flores | a port by hand | all | low | 6.5's table has the same double entry. Its author saw no effect in any game. `EDEN_NX2_A2C_REFRESH=1` records it at every draw | edges of leaves or fences look wrong |
 | [Lichii #2742](https://github.com/zortos293/Lichii/pull/2742): blend enables follow the target's format | `9bcfae2985` | Zortos | #2738 | all | low | Conflicts with 6.5. Not checked whether 6.5 has the fault | a report points to it |
@@ -133,7 +166,6 @@ table of bound buffers is tied to Lichii's split.
 | [Lichii #3652](https://github.com/zortos293/Lichii/pull/3652): storage buffer pass | `d89cdbc72d` | Zortos | Same output, 3–6% in one pass, within the spread between runs |
 | [Lichii #3650](https://github.com/zortos293/Lichii/pull/3650): four-phase translation | `1d486c200f` | Zortos | 6.5 has its own translation queue |
 | [Lichii #3675](https://github.com/zortos293/Lichii/pull/3675), [#3682](https://github.com/zortos293/Lichii/pull/3682): reuse compare flags | `b65df67998`, `cd63011b9f` | Head (NNHeadPOV) | Narrow patterns, and 6.5 reuses flags itself |
-| [Lichii #3656](https://github.com/zortos293/Lichii/pull/3656): timer wake | `4449591db5` | Head (NNHeadPOV) | One signal saved per timer. Not measured |
 | [Lichii #3677](https://github.com/zortos293/Lichii/pull/3677), [#3683](https://github.com/zortos293/Lichii/pull/3683): recompiler | `0e634f26ca`, `d41e12ca11` | Head (NNHeadPOV) | Need options 6.5 doesn't have |
 | [Lichii #2886](https://github.com/zortos293/Lichii/pull/2886), [#4105](https://github.com/zortos293/Lichii/pull/4105), [#2536](https://github.com/zortos293/Lichii/pull/2536) | `4aa0ca5d9a`, `640d7a5bf6`, `9701b9ca2d` | Zortos; Liam McFadden | 6.5 lacks the code they change |
 | [Lichii #3246](https://github.com/zortos293/Lichii/pull/3246), [#3229](https://github.com/zortos293/Lichii/pull/3229), [#2466](https://github.com/zortos293/Lichii/pull/2466): performance series | `cc549b0d15`, `53e049bf50`, `489f2f877c` | Zortos | Built on Lichii's own structures |

@@ -47,6 +47,15 @@ with AVX2.
 - Stopping a game and starting one again in the same window no longer reuses graphics memory of the first session. In 6.5
   that could crash the driver or show wrong pictures.
 - A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver).
+- Aimed at stutter, and not yet measured in the game: large textures stay on cards with 14 GB or more, a compute shader that
+  isn't ready no longer stops the game, large textures are decoded in smaller steps, and less work interrupts the game's threads.
+- Shaders now wait for texture uploads and copies in every case. Before, a texture could be read a moment too early.
+- Ocarina of Time: the temporal upscaler stays on in views where it used to fall back to the game's own, and the item menu
+  should close without a black flash above 60 fps.
+- Sound: after a hitch the sound queue fills up again, so later slow frames are less likely to crackle.
+- FSR 3.1.6, and no stall when the picture size changes while playing.
+- Many rare faults fixed, most of them by Lichii's authors: crashes and hangs while closing or loading, wrong results in the
+  processor emulation, and writes out of bounds in the sound renderer.
 - One question or note per start at most, and none of them locks its button any more.
 - Ember has its own data folder and never changes a Fritchii, Lichii or Eden folder. Updates come from this repository and
   are checked against their published SHA-256.

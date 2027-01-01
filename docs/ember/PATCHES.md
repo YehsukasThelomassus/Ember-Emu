@@ -6,8 +6,9 @@ Base: Fritchii 6.5, commit [`61fa4fdda8`](https://github.com/Frizti/Fritchii/com
 Each change is a commit of its own, so `git revert <commit>` takes out exactly that one. To list them:
 `git log --oneline 61fa4fdda878f80337f538ead46ec6289e751a9c..HEAD`.
 
-*Verified* means a test or measurement exists, and only for what it says. None of these changes has a controlled
-frame-rate measurement in a game yet.
+*Verified* means a test or measurement exists, and only for what it says. The only controlled frame-rate
+measurement in a game is the whole of `1fdb2edf55` against 6.5 ([RESULTS.md](RESULTS.md)), not one of a single change. What came later
+(second round below) has not been measured.
 
 ## Taken from others
 
@@ -39,6 +40,7 @@ frame-rate measurement in a game yet.
 | Even frame cadence for variable refresh displays, **off by default** | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | Smoother pacing, for a few ms of delay | Only its author's numbers. `FRITCHII_VRR_CADENCE=1` turns it on | Fritchii has it |
 | Compile options for `src/` only; LLVM 21–23 catch block workaround | Lichii's CMake files and [#3864](https://github.com/zortos293/Lichii/pull/3864), zortos293 | ThinLTO and PGO, and a compiler bug that crashes exception handling | Lichii's release builds use both | The compiler is LLVM 24 or newer (workaround) |
 | Mouse camera for Ocarina of Time 2.0.0, and the mouse and keyboard play around it, **off by default** | [oot-fritchii-mouse-camera](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera), based on [exgde's](https://github.com/exgde/oot-lichii-keyboard-mouse), MIT | Play with mouse and keyboard without a second program | See below. Not played in this form yet | The base has its own |
+| About 50 fixes and speedups of the second round | Lichii, Eglantine; the table in the [registry](UPSTREAM_REGISTRY.md#second-round-january-1-2027) | Crashes, wrong results, stutter | Code review and unit tests, nothing played yet | as above |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
 
 **The two estimates:** old and new functions were compared in one program on result *and* status flags: every 16-bit input
@@ -80,6 +82,17 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
 - While AMD's driver can't describe the window's surface (no monitor on), Ember presents at the window's size and asks again
   once a second. Before, that error ended the game. Checked with a test program, RX 6950 XT: 60 of 60 frames presented.
 - One question or note a start at most, in place of up to four in a row.
+- Second round, all from one long session log of 6.5 on the PC described in RESULTS.md, none measured in the game yet. Each has a switch in
+  [switches.md](../fritchii/switches.md):
+  - Cards with 14 GiB or more in a PC with 32 GB keep 2.5 GiB more of textures, and a page file that Windows manages counts as
+    room. One 6144x6144 texture was deleted and made again many times, 21 to 27 ms each (`FRITCHII_EMBER_ROOMY_CACHE`).
+  - A compute program that isn't ready runs as an unoptimized build until the real one is done. Two of them had stopped the
+    game for 3.0 and 3.8 s (`FRITCHII_COMPUTE_FAST_FIRST`, in 6.5 but off).
+  - A new render target isn't uploaded when a clear only has it bound (`FRITCHII_EMBER_PENDING_TARGETS`).
+  - Ocarina of Time keeps the temporal upscaler in views where the game leaves its depth reader out (`FRITCHII_EMBER_KEEP_DEPTH`).
+  - No search for zero pages while it finds little and RAM is plentiful: 16 passes had read 5 to 7 GB each for 3 to 49 MiB
+    (`FRITCHII_EMBER_TRIM_IF_SHORT`).
+  - Guest memory is touched on several threads before a large upload, and occlusion counts may span four banks.
 
 ## Credit that must stay
 
