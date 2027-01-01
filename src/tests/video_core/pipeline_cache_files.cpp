@@ -15,6 +15,9 @@
 #include "video_core/pipeline_cache_files.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 
+// Xlib.h, which Vulkan's header brings along on Linux, has a macro of this name.
+#undef Status
+
 namespace {
 
 constexpr std::array<char, 8> Magic{'y', 'u', 'z', 'u', 'c', 'a', 'c', 'h'};

@@ -167,9 +167,9 @@ else()
     if (NOT MSVC)
         add_compile_options(
             $<$<COMPILE_LANGUAGE:C,CXX>:-fwrapv>
-            $<$<COMPILE_LANGUAGE:C,CXX>:-pipe>
-            # Disable RTTI (C++ only)
-            $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+            $<$<COMPILE_LANGUAGE:C,CXX>:-pipe>)
+        # Ember: RTTI stays on, as with clang-cl. The split between the GPU threads tells the engines
+        # apart with dynamic_cast.
     endif()
 
     # clang-cl reads a plain -Wall as -Weverything: hundreds of megabytes of build log.
