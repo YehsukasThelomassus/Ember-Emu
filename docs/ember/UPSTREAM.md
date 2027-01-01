@@ -43,3 +43,27 @@ when one of these is settled:
 - [#3405](https://github.com/zortos293/Lichii/pull/3405): render thread on AMD's Windows driver
 - [#4407](https://github.com/zortos293/Lichii/pull/4407): faster render thread
 - [#3393](https://github.com/zortos293/Lichii/issues/3393): FSR drops out on an RX 6950 XT
+
+## Moving to a newer Lichii base
+
+Not planned for a fixed date. Measured on January 1, 2027 against Lichii `7358caea14`, by file name (`src/yuzu` is `src/lichii` there):
+
+| Ember's changes in `src` | Files | Lines added and removed |
+| --- | --- | --- |
+| New files that Lichii doesn't have | 54 | 10,793 |
+| New files with a namesake in Lichii | 8 | 784 |
+| Changed files that Lichii has too | 128 | 5,191 |
+| Changed files that only Fritchii has | 32 | 1,546 |
+
+So most of Ember is in files of its own and touches the emulator in few places. What would not move by itself:
+
+- **Window and home page.** They build on Fritchii's interface (`src/yuzu/fritchii`), which Lichii doesn't have.
+- **Third GPU thread on AMD's Windows driver.** Fritchii's own. Lichii's counterpart is switched off on that driver
+  ([#3405](https://github.com/zortos293/Lichii/pull/3405), open).
+- **Mouse camera.** Lichii's own patches for the game use the same place in its code, so the camera patch needs a new address.
+  `KProcess::GetOotMainCodeAddress` and the patch switch `setting_enabled` are missing there.
+- **Performance measurements.** The stutter counters (`common/nx2_hitch.*`, `common/frame_budget.*`) are Fritchii's.
+- **Patches taken from Lichii** are there already and simply go away.
+
+Before a move, compare both in the same scene: 30 seconds to warm up, 90 seconds measured, three runs each in the order A-B-B-A.
+Differences below 3% count as none.
