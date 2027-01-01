@@ -85,6 +85,7 @@ QRadioButton::indicator:checked {
 }
 QRadioButton::indicator:disabled { border-color: @line; }
 QCheckBox::indicator:disabled { background: @field; border-color: @button-hover; }
+QCheckBox::indicator:checked:disabled { background: @line-hover; border-color: @line-hover; }
 
 QGroupBox {
     border: 1px solid @line-soft;

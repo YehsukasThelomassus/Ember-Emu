@@ -51,10 +51,8 @@ ConfigureGeneral::ConfigureGeneral(const Core::System& system_,
         // Reset goes back to Fritchii's own settings after saving a backup; this brings one back.
         ui->button_reset_defaults->setText(tr("Reset to Defaults…"));
         auto* const restore = new QPushButton(tr("Restore Settings…"), this);
-        if (auto* const row = qobject_cast<QBoxLayout*>(
-                ui->button_reset_defaults->parentWidget()->layout())) {
-            row->insertWidget(row->indexOf(ui->button_reset_defaults) + 1, restore);
-        }
+        // Its own row: the parent's layout is the whole page, and the button got a column beside it.
+        ui->layout_reset->insertWidget(ui->layout_reset->indexOf(ui->button_reset_defaults) + 1, restore);
         connect(restore, &QPushButton::clicked, this, &ConfigureGeneral::RestoreBackup);
     }
 }
