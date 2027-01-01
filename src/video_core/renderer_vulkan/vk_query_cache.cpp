@@ -368,14 +368,17 @@ public:
         PauseCounter();
         // A title that counts without resetting or reporting grows the query by a slot at every
         // submission and render pass, and the query keeps every bank it touches alive. Ocarina of
-        // Time's title screen and file select reached 16,384 slots over 64 banks (its gameplay
-        // windows span at most 36 slots). Past a bank, drop the count as a reset would.
+        // Time's title screen and file select reached 16,384 slots over 64 banks. Its gameplay
+        // windows reach 346 slots (Hyrule Field, Kakariko, the shooting gallery: Lichii #718), and
+        // dropping such a count at one bank can make water and windows flicker. Past four banks (1,024
+        // slots), drop the count as a reset would.
         // EDEN_NX2_EXP16=<slots> raises the limit (ported, for Ocarina's
         // flickering water and windows; 16,384 hung AMD with the split GPU thread). Resets are
         // logged every 5 s while they happen.
         const int limit_setting = VideoCore::Nx2Debug::Experiment(16);
         const size_t limit =
-            limit_setting > 0 ? static_cast<size_t>(limit_setting) : SamplesQueryBank::BANK_SIZE;
+            limit_setting > 0 ? static_cast<size_t>(limit_setting)
+                              : 4 * SamplesQueryBank::BANK_SIZE;
         if (current_query && current_query->size_slots > limit) {
             static u64 resets{};
             static auto since = std::chrono::steady_clock::now();

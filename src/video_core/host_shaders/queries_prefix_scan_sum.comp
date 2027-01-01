@@ -141,7 +141,8 @@ void main() {
     }
 
     // if we had less queries than our subgroup, just write down the results.
-    if (total_work <= gl_SubgroupSize * LOCAL_RESULTS) { // This condition is constant per dispatch.
+    // total_work is the last slot's index (the number of slots less one).
+    if (total_work < gl_SubgroupSize * LOCAL_RESULTS) { // This condition is constant per dispatch.
         WriteResults(results);
         return;
     }
