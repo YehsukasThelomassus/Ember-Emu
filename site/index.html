@@ -32,11 +32,11 @@
 <section class="hero">
   <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <img class="flame" src="ember.svg" alt="" width="150" height="150">
-  <h1>Built for one kind of PC. Yours, if it's red.</h1>
+  <h1>Ember for Radeon.</h1>
   <p class="lead">Ember is a Switch and Switch 2 emulator for Windows 11 with AMD Radeon graphics: an unofficial build based on Fritchii 6.5, with a short list of reviewed fixes.</p>
   <p class="actions">
-    <a class="button" href="__DOWNLOAD__">Download for Windows</a>
-    <a class="quiet" href="https://github.com/__REPO__/releases">All files and checksums</a>
+    <a class="button" href="__DOWNLOAD__">Windows releases</a>
+    <a class="quiet" href="https://yehsukasthelomassus.github.io/ember/">Controls guide</a>
   </p>
   <p class="fine">__VERSION__ Free, open source, no ads, no tracking.</p>
 </section>
@@ -51,11 +51,18 @@
   <p>On NVIDIA or Intel graphics, use the official Fritchii or Lichii. They are made for those cards, too.</p>
 </section>
 
+<section aria-labelledby="controls">
+  <h2 id="controls">Make the camera feel right</h2>
+  <p>Start with Ember’s input settings. If you play on a related build, choose the one tool that fits your setup. Keep a backup of your profile.</p>
+  <details><summary>Mouse aim on Fritchii</summary><p>Hold the right button to aim and adjust sensitivity while playing. Check supported versions in <a href="https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera">Mouse Camera</a>.</p></details>
+  <details><summary>Custom keys on Lichii</summary><p>Match the prompts to your keyboard. Try stick mode before experimental native movement. See <a href="https://github.com/YehsukasThelomassus/oot-lichii-keyboard-mouse">Keyboard &amp; Mouse</a> for upstream credits and setup.</p></details>
+  <p><a href="https://yehsukasthelomassus.github.io/ember/">Compare all three paths</a> · <a href="https://yehsukasthelomassus.github.io/">More projects</a></p>
+</section>
 <section aria-labelledby="install">
   <h2 id="install">Three steps</h2>
   <ol class="steps">
-    <li><h3>Run the installer</h3><p>Or unpack the zip into a new folder. The zip is under "All files and checksums".</p></li>
-    <li><h3>Get past the blue box</h3><p>Windows doesn't know us, so it warns you. Choose <b>More info</b>, then <b>Run anyway</b>. <a href="#signed">Why it does that</a></p></li>
+    <li><h3>Check availability</h3><p>Use a published Windows build. When there is no release yet, the project is a source preview.</p></li>
+    <li><h3>Verify your copy</h3><p>Check the source, checksum and build provenance. <a href="#signed">Read the verification guide</a> before running anything.</p></li>
     <li><h3>Follow the first start</h3><p>Coming from Fritchii, Lichii or Eden? Ember copies your settings and saves if you ask it to. The old folder is never changed.</p></li>
   </ol>
   <p>You need games and keys from your own console. We don't have them and can't help you find them.</p>
@@ -75,7 +82,7 @@
 
 <section aria-labelledby="faq">
   <h2 id="faq">Questions</h2>
-  <details id="signed" open><summary>Why does Windows warn me?</summary><p>The files are not code-signed, because a certificate costs money every year. The warning means "unknown publisher", not "virus found". You can check the file yourself: compare its SHA-256 with the one on the release page, or prove with GitHub's own tool that it was built from the public code. <a href="https://github.com/__REPO__#checking-your-download">How to check</a></p></details>
+  <details id="signed" open><summary>Why does Windows warn me?</summary><p>Unsigned software can trigger a warning. Stop if verification fails or the origin is unclear. <a href="https://github.com/__REPO__#checking-your-download">How to check the file</a></p></details>
   <details><summary>Why does it stutter in new places?</summary><p>Shaders are built the first time a game needs them, and kept on disk after that. The official Fritchii 6.5 prepares many ahead with recipes that may not be used in other builds. So expect more stutter than there on a first visit.</p></details>
   <details><summary>It's too slow. What do I change first?</summary><p>If the graphics card is at 95&nbsp;% or more, lower the render height: FSR scales the picture back up. If it isn't, the processor is the limit, and a lower resolution won't help.</p></details>
   <details><summary>Will it touch my other emulator?</summary><p>No. Ember has its own folder. It reads another one only when you ask it to import, and then it copies.</p></details>
