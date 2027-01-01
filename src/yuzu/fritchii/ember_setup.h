@@ -40,6 +40,7 @@ void AskAgain();
 struct Answer {
     std::optional<Ember::Plan> plan; ///< empty: the settings stay
     bool choose_myself{};            ///< open the settings now
+    bool mouse_and_keyboard{};       ///< how they play; counts with a plan only
 };
 /// Shows the window. Closing it leaves the settings alone.
 [[nodiscard]] Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records);

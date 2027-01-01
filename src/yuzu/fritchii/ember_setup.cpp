@@ -8,6 +8,7 @@
 #include <cmath>
 #include <vector>
 
+#include <QButtonGroup>
 #include <QDialog>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -211,6 +212,7 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
     };
     auto* why = Label({}, "FritchiiLead");
     std::array<QRadioButton*, Profiles.size()> buttons{};
+    auto* picture_group = new QButtonGroup(&dialog); // apart from the second question below
     for (size_t i = 0; i < Profiles.size(); ++i) {
         QString name = names[i];
         if (i != 0 && plans[i].SameSettings(plans[0])) {
@@ -224,6 +226,7 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
                                  why->setText(text);
                              }
                          });
+        picture_group->addButton(buttons[i]);
         layout->addWidget(buttons[i]);
     }
     layout->addSpacing(6);
@@ -238,6 +241,19 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
     why->setText(Reasons(plans[0]));
     why->setMinimumHeight(tallest);
     why->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+#ifdef _WIN32
+    layout->addWidget(Label(QObject::tr("How do you play?"), "FritchiiLead"));
+    auto* play_group = new QButtonGroup(&dialog);
+    auto* controller = new QRadioButton(QObject::tr("Controller"));
+    auto* mouse = new QRadioButton(QObject::tr("Mouse and keyboard (Ember's key layout; your "
+                                               "bindings are kept and can be restored)"));
+    (Settings::values.mouse_play.GetValue() ? mouse : controller)->setChecked(true);
+    play_group->addButton(controller);
+    play_group->addButton(mouse);
+    layout->addWidget(controller);
+    layout->addWidget(mouse);
+    layout->addSpacing(6);
+#endif
     layout->addWidget(Label(QObject::tr("Your current settings are saved first: Settings > "
                                         "General > Restore Settings brings them back. This "
                                         "window is in the Tools menu."),
@@ -267,6 +283,9 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
         answer.plan = plans[picked == buttons.end()
                                 ? 0
                                 : static_cast<size_t>(picked - buttons.begin())];
+#ifdef _WIN32
+        answer.mouse_and_keyboard = mouse->isChecked();
+#endif
     }
     LOG_INFO(Frontend, "Ember Auto Setup: {} on {}, {} MiB, {} cores, {} lines at {} Hz",
              answer.plan ? ProfileName(answer.plan->profile) : "settings kept",

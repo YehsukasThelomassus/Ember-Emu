@@ -1115,6 +1115,7 @@ void MainWindow::ShowEmberSetup(bool first) {
         MigrateFriztiSettings(FriztiStart::Chosen);
         ApplyHardwareDefaults();
         EmberSetup::Apply(*answer.plan);
+        EmberMouse::Choose(answer.mouse_and_keyboard);
         EmberAdaptive::StartOver();
         FritchiiOcclusionOffer::NoteCards(vk_device_records); // the setting it reads moved
         UpdateStatusButtons();
