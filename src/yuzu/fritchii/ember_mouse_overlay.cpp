@@ -13,6 +13,10 @@
 namespace Ember {
 namespace {
 
+// The colours of ember_theme.h, which needs Qt.
+constexpr COLORREF Ground = RGB(0x14, 0x0f, 0x0d), Text = RGB(0xf8, 0xeb, 0xe2);
+constexpr COLORREF Accent = RGB(0xff, 0x8a, 0x4c), Unlit = RGB(0x3d, 0x2c, 0x24);
+
 constexpr wchar_t ClassName[] = L"EmberMouseOverlay";
 constexpr UINT ShowMessage = WM_APP + 1, Quit = WM_APP + 2;
 constexpr int Stages = Common::MousePlay::STAGES;
@@ -67,7 +71,7 @@ int Line(HDC d, const std::wstring& line, int x, int y, int h, bool draw) {
             t += n + (e != nullptr);
         } else {
             if (draw) {
-                SetTextColor(d, RGB(245, 245, 240));
+                SetTextColor(d, Text);
                 TextOutW(d, x + h / 8, y + (h - z.cy) / 2, t, n);
             }
             x += z.cx + h / 8;
@@ -142,19 +146,19 @@ void MouseOverlay::Draw(HDC d, const RECT& c, int kind) {
             t = text;
             lit = bars;
         }
-        Fill(d, c, RGB(22, 24, 28));
+        Fill(d, c, Ground);
         const Selected font{d, Font(c.bottom * (lit > 0 ? 36 : 38) / 100, CLEARTYPE_QUALITY)};
-        SetTextColor(d, RGB(245, 245, 240));
+        SetTextColor(d, Text);
         RECT line = c;
         if (lit > 0) line.bottom = c.bottom * 66 / 100;
         DrawTextW(d, t.c_str(), -1, &line, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         for (int i = 0, w = c.right / (Stages + 4); lit > 0 && i < Stages; ++i) {
             Fill(d, {w * 2 + i * w + 2, c.bottom * 72 / 100, w * 3 + i * w - 2, c.bottom * 84 / 100},
-                 i < lit ? RGB(120, 220, 150) : RGB(70, 74, 82));
+                 i < lit ? Accent : Unlit);
         }
         return;
     }
-    Fill(d, c, RGB(20, 22, 26));
+    Fill(d, c, Ground);
     if (kind == 1) {
         const int k = c.bottom * 64 / 100;
         const Selected font{d, Font(k * 62 / 100)};
@@ -165,7 +169,7 @@ void MouseOverlay::Draw(HDC d, const RECT& c, int kind) {
     const int row = c.bottom / (lines + 2), k = row * 68 / 100;
     const Selected font{d, Font(k * 62 / 100)};
     RECT t{0, 0, c.right, row * 3 / 2};
-    SetTextColor(d, RGB(150, 235, 170));
+    SetTextColor(d, Accent);
     DrawTextW(d, title.c_str(), -1, &t, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     for (int i = 0; i < lines * 2; ++i) {
         const int key = c.right * (i % 2 ? 44 : 3) / 100, what = c.right * (i % 2 ? 64 : 22) / 100;

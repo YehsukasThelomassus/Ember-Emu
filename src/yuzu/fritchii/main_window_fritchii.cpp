@@ -159,7 +159,14 @@ void MainWindow::SetUpFritchiiUi() {
         .model = game_list->GetModel(),
         .help_menu = ui->menu_Help,
         // What Ember looks after, one click away.
-        .cards = {{.icon = QStringLiteral("gauge"),
+        .cards = {
+#ifdef _WIN32
+                  {.icon = QStringLiteral("mouse"),
+                   .title = tr("Mouse and keyboard"),
+                   .text = [] { return EmberMouse::StatusText(); },
+                   .open = [this] { EmberMouse::ShowWindow(this); }},
+#endif
+                  {.icon = QStringLiteral("gauge"),
                    .title = tr("Performance"),
                    .text = [] { return EmberAdaptive::StatusText(); },
                    .open =

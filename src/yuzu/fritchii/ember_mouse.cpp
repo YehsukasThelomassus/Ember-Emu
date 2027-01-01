@@ -563,6 +563,15 @@ void ShowWindow(QWidget* parent) {
     if (g_session) g_session->hooks.save();
 }
 
+QString StatusText() {
+    if (!Settings::values.mouse_play.GetValue() || SwitchedOff()) {
+        return QObject::tr("Off. Look around in Ocarina of Time with the mouse.");
+    }
+    return Ember::SameButtons(Current(), Recommended())
+               ? QObject::tr("On, with the recommended keys.")
+               : QObject::tr("On, with your own bindings.");
+}
+
 void Choose(bool mouse_and_keyboard) {
     auto& on = Settings::values.mouse_play;
     if (on.GetValue() == mouse_and_keyboard) {
@@ -592,6 +601,9 @@ bool ToggleFree() {
     return false;
 }
 void ShowWindow(QWidget*) {}
+QString StatusText() {
+    return {};
+}
 void Choose(bool) {}
 
 } // namespace EmberMouse

@@ -5,6 +5,8 @@
 
 #include <functional>
 
+#include <QString>
+
 class QDialog;
 class QMainWindow;
 class QWidget;
@@ -41,6 +43,8 @@ void GameStopping();
 
 /// Tools > Mouse and Keyboard.
 void ShowWindow(QWidget* parent);
+/// One line for the home page's card.
+[[nodiscard]] QString StatusText();
 
 /// Auto Setup's answer. Mouse and keyboard takes the recommended layout (the old bindings are
 /// kept); back to the controller puts them back if the layout is still in place.
