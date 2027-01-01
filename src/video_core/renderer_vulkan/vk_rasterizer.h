@@ -140,6 +140,9 @@ public:
     bool WaitFenceDownload(u64 sequence) override;
     /// GetFlushArea's answer under both caches' mutexes.
     VideoCore::RasterizerDownloadArea GetFlushAreaLocked(DAddr addr, u64 size);
+    /// A guest read the texture cache answered: the buffer cache forgets the area's read traps.
+    VideoCore::RasterizerDownloadArea AnsweredByTextureCache(
+        const VideoCore::RasterizerDownloadArea& area);
     /// GetFlushAreaLocked that also compares the buffer cache's page mirrors' answer with what
     /// the locked path decides (EDEN_NX2_EXP86=2).
     VideoCore::RasterizerDownloadArea GetFlushAreaLockedVerifyMirror(DAddr addr, u64 size);

@@ -7516,18 +7516,31 @@ VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushArea(DAddr addr, u64
     return area;
 }
 
+VideoCore::RasterizerDownloadArea RasterizerVulkan::AnsweredByTextureCache(
+    const VideoCore::RasterizerDownloadArea& area) {
+    // The core disarmed the read's pages before asking, and skips later reads in this area, even
+    // through another device alias of those pages. The buffer cache arms only pages it doesn't
+    // count as armed, so it must forget the whole area (Lichii #264).
+    std::scoped_lock lock{buffer_cache.mutex};
+    buffer_cache.ForgetReadTraps(area.start_address, area.end_address - area.start_address);
+    return area;
+}
+
 VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLockedVerifyMirror(DAddr addr,
                                                                                    u64 size) {
     // GetFlushAreaLocked, step for step. The mirrors are asked before anything changes: under
     // the buffer cache's mutex they answer for exactly the state GetFlushArea then sees.
+    std::optional<VideoCore::RasterizerDownloadArea> texture_area;
     {
         std::scoped_lock lock{texture_cache.mutex};
-        auto area = texture_cache.GetFlushArea(addr, size);
-        if (area) {
+        texture_area = texture_cache.GetFlushArea(addr, size);
+        if (texture_area) {
             // The fast path would have answered without the texture cache (its image test).
             CountMirrorVerify(buffer_cache.MirrorCleanForRead(addr, size), false, true);
-            return *area;
         }
+    }
+    if (texture_area) {
+        return AnsweredByTextureCache(*texture_area);
     }
     if (buffer_cache.FlushesOnCpuRead()) {
         std::scoped_lock lock{buffer_cache.mutex};
@@ -7557,6 +7570,7 @@ VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLockedVerifyImag
     // locked look found one" is a true mismatch (a set site was missed). The read is still
     // answered by the locked path.
     auto& c = g_guest_access;
+    std::optional<VideoCore::RasterizerDownloadArea> texture_area;
     {
         std::scoped_lock lock{texture_cache.mutex};
         // Odd here only if this thread's own outer hold is changing the count; broken: the fast
@@ -7564,12 +7578,12 @@ VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLockedVerifyImag
         const bool comparable = (texture_cache.image_seq.Load() & 1) == 0 &&
                                 !texture_cache.image_seq.Broken();
         const bool filter_clean = !texture_cache.gpu_image_filter.Any(addr, size);
-        auto area = texture_cache.GetFlushArea(addr, size);
+        texture_area = texture_cache.GetFlushArea(addr, size);
         if (!comparable) {
             c.image_busy.fetch_add(1, std::memory_order_relaxed);
         } else {
             c.image_verify_checked.fetch_add(1, std::memory_order_relaxed);
-            if (filter_clean && area) {
+            if (filter_clean && texture_area) {
                 const u64 mismatches = c.image_verify_mismatch.fetch_add(1) + 1;
                 if (mismatches <= 16) {
                     LOG_ERROR(Render_Vulkan,
@@ -7586,9 +7600,9 @@ VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLockedVerifyImag
                 c.image_verify_would_fast.fetch_add(1, std::memory_order_relaxed);
             }
         }
-        if (area) {
-            return *area;
-        }
+    }
+    if (texture_area) {
+        return AnsweredByTextureCache(*texture_area);
     }
     if (buffer_cache.FlushesOnCpuRead()) {
         std::scoped_lock lock{buffer_cache.mutex};
@@ -7606,12 +7620,13 @@ VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLockedVerifyImag
 }
 
 VideoCore::RasterizerDownloadArea RasterizerVulkan::GetFlushAreaLocked(DAddr addr, u64 size) {
+    std::optional<VideoCore::RasterizerDownloadArea> texture_area;
     {
         std::scoped_lock lock{texture_cache.mutex};
-        auto area = texture_cache.GetFlushArea(addr, size);
-        if (area) {
-            return *area;
-        }
+        texture_area = texture_cache.GetFlushArea(addr, size);
+    }
+    if (texture_area) {
+        return AnsweredByTextureCache(*texture_area);
     }
     if (buffer_cache.FlushesOnCpuRead()) {
         std::scoped_lock lock{buffer_cache.mutex};
