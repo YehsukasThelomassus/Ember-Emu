@@ -110,6 +110,11 @@ std::filesystem::path RecipesDir() {
 #endif
 }
 
+/// Ember (changed from Fritchii): recipe files are neither read nor used. Their licence
+/// (LICENSES/Fritchii-Recipe.txt) needs Frizti's direct permission for any other build, and Ember
+/// has not got it yet. Ember prepares a list it makes itself (nx2_predict.h).
+constexpr bool RecipesPermitted = false;
+
 } // Anonymous namespace
 
 int Mode() {
@@ -162,6 +167,9 @@ std::filesystem::path PrecompiledPath(const std::filesystem::path& title_dir, u3
 
 std::optional<Recipe> FindRecipe(u64 title_id, const std::filesystem::path& title_dir,
                                  u32 cache_version) {
+    if (!RecipesPermitted) {
+        return std::nullopt;
+    }
     std::vector<std::filesystem::path> candidates;
     if (const char* forced = std::getenv("EDEN_NX2_PRECOMPILE_RECIPE");
         forced != nullptr && *forced != '\0') {
@@ -212,15 +220,15 @@ std::filesystem::path EnsurePrecompiledFile(u64 title_id, const std::filesystem:
     const bool have_file = std::filesystem::exists(precompiled, error);
     const auto recipe = FindRecipe(title_id, title_dir, cache_version);
     if (!recipe) {
-        if (!have_file) {
-            LOG_INFO(Render_Vulkan,
-                     "Precompiled pipelines: no {} and no recipe for {:016X} (looked in {} and {})",
-                     precompiled.filename().string(), title_id,
-                     Common::FS::PathToUTF8String(title_dir),
-                     Common::FS::PathToUTF8String(RecipesDir()));
+        // A file with the note was assembled from a recipe, by Fritchii or an early Ember.
+        if (have_file && !RecipesPermitted &&
+            std::filesystem::exists(SourcePath(precompiled), error)) {
+            LOG_INFO(Render_Vulkan, "Precompiled pipelines: {} was made from a recipe and is left "
+                                    "alone: Ember has no permission to use it",
+                     precompiled.filename().string());
             return {};
         }
-        return precompiled;
+        return have_file ? precompiled : std::filesystem::path{};
     }
     if (have_file) {
         // A file without the note was put there by hand (or by tools/nx2-precompile): it is the

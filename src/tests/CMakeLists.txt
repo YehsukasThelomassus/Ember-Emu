@@ -46,6 +46,7 @@ add_executable(tests
     video_core/fast_fusion_byte_store.cpp
     video_core/vk_byte_addressed_shadow.cpp
     video_core/canonical_native_key.cpp
+    video_core/nx2_predict.cpp
     video_core/global_memory_coherence.cpp
     video_core/storage_buffer_pointer_tracking.cpp
     video_core/storage_write_extent.cpp
@@ -209,6 +210,9 @@ add_executable(tests
 )
 
 create_target_directory_groups(tests)
+
+# The generated shader headers (video_core/host_shaders/*_spv.h), made before the tests by video_core's dependency.
+target_include_directories(tests PRIVATE ${PROJECT_BINARY_DIR}/src/video_core/host_shaders/include)
 
 target_link_libraries(tests PRIVATE common core audio_core input_common video_core)
 # The emulator's own stack size (src/yuzu/CMakeLists.txt): cases that build a whole Core::System or

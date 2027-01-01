@@ -65,6 +65,7 @@
 #include "video_core/nx2_fastdraw_count.h"
 #include "video_core/nx2_perf.h"
 #include "video_core/nx2_precompile.h"
+#include "video_core/nx2_predict.h"
 #include "video_core/nx2_recipe.h"
 #include "video_core/pipeline_cache_files.h"
 #include "video_core/pipeline_cache_policy.h"
@@ -786,6 +787,17 @@ size_t CapLegacyAmdBuildThreads(const Device& device, size_t threads) {
     }
     const size_t requested = RequestedPipelineWorkers();
     return (std::min)(threads, requested != 0 ? requested : size_t{2});
+}
+
+/// Threads for shader preparation while the game waits for it: every processor, but no more than
+/// the PC has GiB of memory. A large program's compile takes AMD's driver 100 to 250 MB for each
+/// thread (RX 6950 XT, 26.12.1, synthetic shaders), and the game is loaded already.
+size_t FullPreparationThreads(const Device& device, size_t at_least) {
+    size_t threads = std::max<size_t>(1, Common::LowEndSim::LogicalProcessors());
+    if (const u64 ram = Common::GetPhysicalRam(); ram != 0) {
+        threads = (std::min)(threads, std::max<size_t>(2, static_cast<size_t>(ram >> 30)));
+    }
+    return CapLegacyAmdBuildThreads(device, std::max(at_least, threads));
 }
 
 size_t GetTotalPipelineWorkers(const Device& device) {
@@ -7102,7 +7114,8 @@ void PipelineCache::StartPrecompiled(u64 title_id, const std::filesystem::path& 
     // Pending until the first preparation ends (or there is nothing to prepare); set before the
     // thread starts so a frontend asking right after loading sees it.
     shader_notify.SetPrecompilePending(true);
-    precompile_thread = std::jthread([this, title_id, base_dir](std::stop_token stop) {
+    precompile_thread = std::jthread([this, title_id, base_dir,
+                                      records = pipeline_cache_filename](std::stop_token stop) {
         Common::SetCurrentThreadName("VkPrecompile");
         PlacePrebuildThread(true);
         struct PendingGuard {
@@ -7111,8 +7124,32 @@ void PipelineCache::StartPrecompiled(u64 title_id, const std::filesystem::path& 
                 notify.SetPrecompilePending(false);
             }
         } pending_guard{shader_notify};
-        const auto file = VideoCommon::Nx2Precompile::EnsurePrecompiledFile(title_id, base_dir,
-                                                                            CACHE_VERSION, stop);
+        auto file = VideoCommon::Nx2Precompile::EnsurePrecompiledFile(title_id, base_dir,
+                                                                      CACHE_VERSION, stop);
+        if (file.empty() && !stop.stop_requested()) {
+            // Ember's own list: every core while the frontend holds the game for it, else the few
+            // idle priority threads of a preparation beside the game.
+            const unsigned beside = VideoCommon::Nx2Precompile::Threads();
+            file = VideoCommon::Nx2Predict::EnsureList(
+                title_id, base_dir, records,
+                {.cache_version = CACHE_VERSION,
+                 .threads = static_cast<unsigned>(FullPreparationThreads(device, beside)),
+                 .host = host_info,
+                 .translator = fmt::format("{} {}", NX2_SHADER_STAMP, device.GetModelName()),
+                 .may_work =
+                     [this, beside](unsigned worker) {
+                         const bool full = shader_notify.PrecompileFullSpeed();
+                         PlacePrecompileThread(full);
+                         return full || worker < beside;
+                     },
+                 .on_progress =
+                     [this](size_t done, size_t total) {
+                         shader_notify.SetWarmProgress(3, done, total);
+                     }},
+                stop);
+            shader_notify.SetWarmProgress(3, 0, 0);
+            shader_notify.SetWarmProgress(0, 0, 0);
+        }
         if (file.empty() || stop.stop_requested() || warm_cancel) {
             return;
         }
@@ -7745,8 +7782,7 @@ void PipelineCache::PreparePrecompiled(const std::filesystem::path& base_dir,
     const auto begin = std::chrono::steady_clock::now();
     // Threads() workers beside the game; at full speed (the frontend holds the game for the
     // preparation) one per host thread, at normal priority.
-    const size_t full_threads = CapLegacyAmdBuildThreads(
-        device, std::max<size_t>(threads, std::max(1U, Common::LowEndSim::LogicalProcessors())));
+    const size_t full_threads = FullPreparationThreads(device, threads);
     // On Intel it does not build beside the game: there its compiles took the CPU from the game
     // (owner, Arc B580 + 6 cores: lag spikes with the preparation running in play, none with
     // EDEN_NX2_PRECOMPILE=0). Like the warm-up, it builds then only while emulation is paused or

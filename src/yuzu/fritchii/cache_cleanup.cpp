@@ -119,7 +119,10 @@ void PlanTitle(const fs::path& dir, Plan& plan) {
     // preparation skips, a preparation that never finished) those records are the only copy.
     const bool prepared =
         names.contains(fmt::format("precompiled_prepared.fork-v{}.txt", Current)) &&
-        names.contains(fmt::format("precompiled.fork-v{}.nx2prep", Current));
+        names.contains(fmt::format("precompiled.fork-v{}.nx2prep", Current)) &&
+        // Ember: one made from a recipe is not read (nx2_precompile.cpp), and Ember's own list is made
+        // from the records.
+        !names.contains(fmt::format("precompiled.fork-v{}.nx2prep.recipe.txt", Current));
     const std::string own_cache = fmt::format("vulkan-frizti.fork-v{}.bin", Current);
     const bool own_exists = names.contains(own_cache);
     const auto merge_log = own_exists ? VideoCommon::ReadPipelineMergeLog(dir / (own_cache + ".merged"))
@@ -192,6 +195,10 @@ void PlanTitle(const fs::path& dir, Plan& plan) {
             return version == Current
                        ? Keep("precompiled list, the preparation builds from it")
                        : Remove("an older version's precompiled list, never read");
+        }
+        if (stem == "ember_prepare") {
+            return version == Current ? Keep("Ember's shader list, the preparation builds from it")
+                                      : Remove("an older version's shader list, never read");
         }
         if (stem == "precompiled_infos" || stem == "precompiled_prepared" ||
             stem == "precompiled_progress" || stem == "precompiled_order") {

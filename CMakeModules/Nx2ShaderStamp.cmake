@@ -51,7 +51,9 @@ set(KnownStamps "143b6220486fb09b;3dc8b3ea00f9b392")
 # Ember 1.0 (the third pair): basic_block.h and ssa_rewrite_pass.cpp as well. The SSA pass keeps its values in the
 # blocks (6.5's own EDEN_NX2_SSA_BLOCK_VALUES, now on by default) and allocates less. Both ways gave the same SPIR-V
 # for every program of three generated sets; no key or create info changed: the pipelines are the same.
-set(SameAsReleased "096d887be421a8e2=143b6220486fb09b;6f72127d45416a88=3dc8b3ea00f9b392;b5c5872d73c7b2f5=143b6220486fb09b;38ac598e3ce14246=3dc8b3ea00f9b392;8d53a706d6a35da8=143b6220486fb09b;d00a48d2b9b3e4f0=3dc8b3ea00f9b392")
+# Ember 1.0 (the fourth pair): nx2_precompile.cpp. Recipe files are not read, nor the lists made from them: which
+# list is prepared changed, not how a pipeline is made.
+set(SameAsReleased "096d887be421a8e2=143b6220486fb09b;6f72127d45416a88=3dc8b3ea00f9b392;b5c5872d73c7b2f5=143b6220486fb09b;38ac598e3ce14246=3dc8b3ea00f9b392;8d53a706d6a35da8=143b6220486fb09b;d00a48d2b9b3e4f0=3dc8b3ea00f9b392;5334218565a5bff9=143b6220486fb09b;af1f57f3091b9055=3dc8b3ea00f9b392")
 
 # The SHA-256 of a file as if its FRITCHII_STAMP_SKIP blocks weren't there, line endings as in the
 # file. file(READ) gives LF line endings on every platform, so CRLF goes back on before hashing.
