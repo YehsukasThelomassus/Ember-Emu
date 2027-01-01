@@ -246,6 +246,11 @@ void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& 
     auto* tuning = new QAction(tr("Ember Adaptive &Tuning..."), &window);
     QObject::connect(tuning, &QAction::triggered, &window, hooks.adaptive_tuning);
     tools->addAction(tuning);
+#ifdef _WIN32
+    auto* mouse = new QAction(tr("&Mouse and Keyboard..."), &window);
+    QObject::connect(mouse, &QAction::triggered, &window, hooks.mouse_keyboard);
+    tools->addAction(mouse);
+#endif
     tools->addSeparator();
     tools->addAction(ui.action_Install_Keys);
     tools->addMenu(ui.menuInstall_Firmware);

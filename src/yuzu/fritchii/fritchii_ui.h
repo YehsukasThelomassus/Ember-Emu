@@ -45,6 +45,7 @@ struct MenuHooks {
     std::function<void()> delete_shader_cache; ///< OoT's, after a confirmation
     std::function<void()> auto_setup;          ///< Ember Auto Setup
     std::function<void()> adaptive_tuning;     ///< Ember Adaptive Tuning
+    std::function<void()> mouse_keyboard;      ///< Mouse and keyboard for OoT
 };
 /// Plain names and Fritchii's grouping for the classic menus (File, Game, View, Tools, Help).
 void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& hooks);

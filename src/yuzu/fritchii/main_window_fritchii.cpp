@@ -14,6 +14,7 @@
 #include "qt_common/util/game.h"
 #include "ui_main.h"
 #include "yuzu/fritchii/ember_adaptive.h"
+#include "yuzu/fritchii/ember_mouse.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
 #include "yuzu/fritchii/game_controls.h"
@@ -66,7 +67,23 @@ void MainWindow::SetUpFritchiiUi() {
                      UpdateOotFpsButton();
                      OnSaveConfig();
                  }
-             }});
+             },
+         .mouse_keyboard = [this] { EmberMouse::ShowWindow(this); }});
+
+    EmberMouse::Install(
+        this, {.render = [this] { return static_cast<QWidget*>(render_window); },
+               .in_game = [this] { return emulation_running; },
+               .running = [] { return QtCommon::emu_thread && QtCommon::emu_thread->IsRunning(); },
+               .close =
+                   [this](bool ask) {
+                       // Shift+Esc, then Esc (or nothing played yet) has answered the question.
+                       close_pending = close_pending || !ask;
+                       close();
+                   },
+               .save = [this] { OnSaveConfig(); },
+               .input = input_subsystem.get()});
+    connect(this, &MainWindow::EmulationStarting, this, [] { EmberMouse::GameStarting(); });
+    connect(this, &MainWindow::EmulationStopping, this, [] { EmberMouse::GameStopping(); });
 
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.

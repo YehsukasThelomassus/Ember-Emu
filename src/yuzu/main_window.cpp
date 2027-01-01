@@ -12,6 +12,7 @@
 #include <boost/algorithm/string/split.hpp>
 #include "common/fs/path_util.h"
 #include "common/game_presets.h"
+#include "common/mouse_play.h"
 #include "common/shutdown_progress.h"
 #include "common/shutdown_watch.h"
 #include "common/settings.h"
@@ -71,6 +72,7 @@
 #include "util/profiling_mode.h"
 #include "fritchii/cache_cleanup.h"
 #include "fritchii/ember_adaptive.h"
+#include "fritchii/ember_mouse.h"
 #include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
@@ -1980,6 +1982,9 @@ void MainWindow::InitializeHotkeys() {
         }
     });
     connect_shortcut(QStringLiteral("Toggle Mouse Panning"), [&] {
+        if (EmberMouse::ToggleFree()) {
+            return;
+        }
         Settings::values.mouse_panning = !Settings::values.mouse_panning;
         if (Settings::values.mouse_panning) {
             render_window->installEventFilter(render_window);
@@ -6284,7 +6289,7 @@ void MainWindow::ShowMouseCursor() {
 }
 
 void MainWindow::OnMouseActivity() {
-    if (!Settings::values.mouse_panning) {
+    if (!Settings::values.mouse_panning && !Common::MousePlay::Captured()) {
         ShowMouseCursor();
     }
 }

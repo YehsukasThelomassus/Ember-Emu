@@ -212,6 +212,10 @@ add_executable(yuzu
     fritchii/cache_cleanup.h
     fritchii/ember_adaptive.cpp
     fritchii/ember_adaptive.h
+    fritchii/ember_mouse.cpp
+    fritchii/ember_mouse.h
+    fritchii/ember_mouse_layout.cpp
+    fritchii/ember_mouse_layout.h
     fritchii/ember_plan.cpp
     fritchii/ember_plan.h
     fritchii/ember_setup.cpp
