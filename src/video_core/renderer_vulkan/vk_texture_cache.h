@@ -159,6 +159,11 @@ private:
     std::jthread thread; ///< Last: started once the members above exist
 };
 
+/// Whether the staging pool can make a buffer of this size: it takes sizes as 32 bits.
+[[nodiscard]] constexpr bool FitsStagingPool(VkDeviceSize size) {
+    return size <= (std::numeric_limits<u32>::max)();
+}
+
 class TextureCacheRuntime {
 public:
     /// EXP67: the host extent of the next Image made (TextureCache::JoinImages sets it right
@@ -432,6 +437,21 @@ public:
 
     std::optional<DepthStencilPackPass> depth_stencil_pack_pass;
     std::optional<DepthStencilReinterpretPass> depth_stencil_reinterpret_pass;
+    std::optional<DepthStencilInterleavePass> depth_stencil_interleave_pass;
+
+    [[nodiscard]] DepthStencilInterleavePass& DepthStencilInterleave() {
+        if (!depth_stencil_interleave_pass) {
+            depth_stencil_interleave_pass.emplace(device, scheduler, descriptor_pool,
+                                                  compute_pass_descriptor_queue);
+        }
+        return *depth_stencil_interleave_pass;
+    }
+
+    /// A scratch buffer for DepthStencilInterleave, whose pass is then built. Nothing when the
+    /// device has no memory for either, or the pool can't hold it (FitsStagingPool): the image is
+    /// copied by columns (AppendD32S8Columns).
+    [[nodiscard]] std::optional<StagingBufferRef> TryInterleaveScratch(VkDeviceSize size);
+
     std::optional<ASTCDecoderPass> astc_decoder_pass;
     std::optional<BcEncoderPass> bc_encoder_pass;
 
@@ -896,6 +916,13 @@ public:
 
 private:
     [[nodiscard]] VkFormat PackedDepthStencilHostFormat() const;
+
+    /// Whether the guest's texels are D32S8 ones of 8 bytes and the host's image is D32S8 too.
+    [[nodiscard]] bool HasInterleavedDepthStencil() const;
+
+    void UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
+                            std::span<const VideoCommon::BufferImageCopy> copies,
+                            bool was_initialized);
 
     bool BlitScaleHelper(bool scale_up);
 
