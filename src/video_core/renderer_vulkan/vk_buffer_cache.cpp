@@ -195,7 +195,8 @@ Buffer::Buffer(BufferCacheRuntime& runtime, DAddr cpu_addr_, u64 size_bytes_,
 
 void Buffer::MarkUsage(u64 offset, u64 size) noexcept {
     tracker.Track(offset, size);
-    last_usage_tick = clock->Now();
+    // Never back: two threads may stamp with packets of their own (SeamTicks::Mine).
+    last_usage_tick = (std::max)(last_usage_tick, clock->Now());
     // FRITCHII_EARLY_COMPUTE (dry): every use, for the write-after-read test.
     if (VideoCommon::EarlyCompute::g_early) [[unlikely]] {
         VideoCommon::EarlyCompute::NoteUse(CpuAddr() + offset, size, last_usage_tick);
@@ -871,16 +872,29 @@ void BufferCacheRuntime::NoteHeldBuffers(u64 newly_held) {
 // stamp is a packet number, free once the GPU thread played that packet and its tick completed,
 // so a range a packet the GPU thread has not played yet uses still counts as used, and the
 // upload is not moved ahead of that use (spec 7.2, the third user that needs more than a swap).
-bool BufferCacheRuntime::CanReorderUpload(const Buffer& buffer,
+bool BufferCacheRuntime::CanReorderUpload(Buffer& buffer,
                                           std::span<const VideoCommon::BufferCopy> copies) {
     if (Settings::values.disable_buffer_reorder) {
         return false;
     }
-    const bool can_use_upload_cmdbuf =
-        std::ranges::all_of(copies, [&](const VideoCommon::BufferCopy& copy) {
-            return !buffer.IsRegionUsed(copy.dst_offset, copy.size);
-        });
-    return can_use_upload_cmdbuf;
+    bool reorder = std::ranges::all_of(copies, [&](const VideoCommon::BufferCopy& copy) {
+        return !buffer.IsRegionUsed(copy.dst_offset, copy.size);
+    });
+    if (!reorder && clock.IsFree(buffer.LastUsageTick())) {
+        // Only work the host GPU has finished used this buffer: nothing in flight reads the
+        // regions, so the upload may go ahead of this submission's work and leave the render pass
+        // open (Lichii #2652, by NoobOFN). TickFrame forgets such uses once a frame, too early for
+        // a buffer whose last use finishes during the frame.
+        buffer.ResetUsageTracking();
+        reorder = true;
+    }
+    // Whichever way the upload goes, its regions are used from here on: a later upload of the same
+    // bytes stays in order behind it. The upload command buffer has no barrier between its copies,
+    // and runs before an upload recorded in order.
+    for (const VideoCommon::BufferCopy& copy : copies) {
+        buffer.MarkUsage(copy.dst_offset, copy.size);
+    }
+    return reorder;
 }
 
 void BufferCacheRuntime::CopyBuffer(VkBuffer dst_buffer, VkBuffer src_buffer,
