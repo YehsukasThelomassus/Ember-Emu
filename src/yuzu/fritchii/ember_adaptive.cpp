@@ -31,6 +31,7 @@
 #include "common/fs/file.h"
 #include "common/fs/path_util.h"
 #include "common/logging.h"
+#include "common/mouse_play.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "hid_core/frontend/emulated_controller.h"
@@ -206,6 +207,11 @@ u64 HeldInput() {
                 mix(static_cast<u64>(static_cast<u32>(stick.x)) << 32 | static_cast<u32>(stick.y));
             }
         }
+    }
+    // Looking around with the mouse alone is play too.
+    static u32 last_moves = 0;
+    if (const u32 moves = Common::MousePlay::MoveCount(); moves != std::exchange(last_moves, moves)) {
+        mix(moves);
     }
     return state;
 }
