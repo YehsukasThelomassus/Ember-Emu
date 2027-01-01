@@ -40,6 +40,7 @@
 #include "qt_common/util/vk.h"
 #include "video_core/gpu.h"
 #include "video_core/shader_notify.h"
+#include "yuzu/fritchii/ember_history_window.h"
 #include "yuzu/fritchii/ember_report_window.h"
 #include "yuzu/fritchii/ember_settings.h"
 #include "yuzu/fritchii/ember_setup.h"
@@ -131,6 +132,7 @@ Picture Saved() {
 }
 
 void Apply(const Picture& picture) {
+    EmberHistory::NextIs(Ember::SettingsHistory::By::AdaptiveTuning);
     auto& values = Settings::values;
     FritchiiMaxResolution::Save(picture.max_resolution);
     values.oot_anti_aliasing.SetValue(picture.anti_aliasing);

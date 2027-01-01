@@ -214,6 +214,10 @@ add_executable(yuzu
     fritchii/ember_adaptive.h
     fritchii/ember_plan.cpp
     fritchii/ember_plan.h
+    fritchii/ember_history.cpp
+    fritchii/ember_history.h
+    fritchii/ember_history_window.cpp
+    fritchii/ember_history_window.h
     fritchii/ember_play.cpp
     fritchii/ember_play.h
     fritchii/ember_report.cpp

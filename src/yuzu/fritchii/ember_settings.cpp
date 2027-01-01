@@ -99,12 +99,6 @@ QString ValueOf(const std::string& label, const std::string& value) {
     if (label == "oot_upscale_output") {
         return Height(value, tr("automatic"));
     }
-    if (label == "ember_tuning") {
-        return value.empty() ? tr("suggest changes") : value == "auto" ? tr("by itself") : tr("off");
-    }
-    if (label == "vulkan_device_name") {
-        return QString::fromStdString(value);
-    }
     const auto* const setting = Find(label);
     if (setting == nullptr) {
         return {};

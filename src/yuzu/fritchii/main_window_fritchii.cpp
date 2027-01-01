@@ -19,6 +19,7 @@
 #include "qt_common/util/game.h"
 #include "ui_main.h"
 #include "yuzu/fritchii/ember_adaptive.h"
+#include "yuzu/fritchii/ember_history_window.h"
 #include "yuzu/fritchii/ember_report_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
@@ -99,6 +100,20 @@ void MainWindow::SetUpFritchiiUi() {
     const auto separator =
         std::ranges::find_if(tools, [](const QAction* action) { return action->isSeparator(); });
     ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, report);
+    auto* history = new QAction(tr("Settings &History..."), this);
+    connect(history, &QAction::triggered, this, [this] {
+        const bool kept = UISettings::values.ember_history.GetValue();
+        if (const QString copy = EmberHistory::ShowWindow(this); !copy.isEmpty()) {
+            FritchiiUi::PendingSettingsRestore() = copy;
+            UISettings::values.reset_to_defaults = true;
+            UISettings::values.is_game_list_reload_pending.exchange(true);
+            OnConfigure();
+        } else if (UISettings::values.ember_history.GetValue() != kept) {
+            OnSaveConfig();
+        }
+    });
+    ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, history);
+    EmberHistory::Watch();
 
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.

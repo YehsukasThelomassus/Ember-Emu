@@ -168,6 +168,8 @@ struct Values {
     Setting<std::string> ember_tuning{linkage, {}, "ember_tuning", Category::Ui};
     // Tools > Performance Report (yuzu/fritchii/ember_report_window.cpp): keeps a session's numbers.
     Setting<bool> ember_report{linkage, true, "ember_report", Category::Ui};
+    // Tools > Settings History (yuzu/fritchii/ember_history_window.cpp): a copy at every change.
+    Setting<bool> ember_history{linkage, true, "ember_history", Category::Ui};
 
     // Linux/MinGW may support (requires libdl support)
     SwitchableSetting<bool> enable_gamemode{linkage,
