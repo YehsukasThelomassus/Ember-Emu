@@ -488,9 +488,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  vulkan:
+    name: Vulkan checks
+    uses: ./.github/workflows/ember-vulkan.yml
+
   publish:
     name: Publish
-    needs: [build, tests]
+    needs: [build, tests, vulkan]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/ember' && !inputs.pgo_train && (inputs.publish == 'draft' || inputs.publish == 'release')
     runs-on: ubuntu-24.04
     timeout-minutes: 30

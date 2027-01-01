@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Runs the tests that need a Vulkan device on lavapipe, Mesa's driver that draws on the CPU, and lets
+# Khronos' validation layer watch the ones that scale images. It finds misuse of Vulkan. It says nothing
+# about AMD's driver, which only a Radeon can test.
+name: ember-vulkan
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ember-next]
+    paths:
+      - "src/video_core/**"
+      - "src/shader_recompiler/**"
+      - "src/common/**"
+      - "src/tests/**"
+      - "CMakeLists.txt"
+      - "cpmfile.json"
+      - ".github/workflows/ember-vulkan.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lavapipe:
+    name: Software Vulkan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1500M
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # 6.5's own Linux list without Qt, with Mesa's drivers, the loader and the validation layer.
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf gcc-13 g++-13 git glslang-tools libglu1-mesa-dev \
+            libpulse-dev libtool libudev-dev mesa-common-dev nasm ninja-build \
+            libavfilter-dev libavcodec-dev libswscale-dev pkg-config zlib1g-dev \
+            libva-dev libvdpau-dev spirv-tools spirv-headers libusb-1.0-0-dev \
+            libboost-dev libboost-fiber-dev libboost-context-dev \
+            libopus-dev libasound2-dev ccache pipx \
+            mesa-vulkan-drivers libvulkan1 vulkan-validationlayers
+          pipx install cmake==4.4.4
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Restore downloads and objects
+        id: cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+          key: ember-vulkan-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ember-vulkan-v1-
+
+      - name: Configure
+        run: |
+          cmake -S . -B build/vulkan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=gcc-13 \
+            -DCMAKE_CXX_COMPILER=g++-13 \
+            -DENABLE_WERROR=OFF \
+            -DBUILD_TESTING=ON \
+            -DYUZU_TESTS=ON \
+            -DENABLE_QT=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DYUZU_USE_BUNDLED_SDL3=ON \
+            -DVulkanHeaders_FORCE_BUNDLED=ON \
+            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
+            -DENABLE_UPDATE_CHECKER=ON \
+            -DUSE_CCACHE=ON
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cmake --build build/vulkan --target tests --parallel -- -k 0
+          ccache --show-stats
+
+      - name: Save downloads and objects
+        if: always() && (github.ref == 'refs/heads/ember' || github.ref == 'refs/heads/ember-next') && steps.cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Use the software driver only
+        run: |
+          set -euo pipefail
+          icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
+          echo "VK_DRIVER_FILES=$icd" >> "$GITHUB_ENV"
+          echo "VK_ICD_FILENAMES=$icd" >> "$GITHUB_ENV"
+          dpkg-query -W mesa-vulkan-drivers vulkan-validationlayers
+
+      # A skipped case would look like a pass, so "no Vulkan device" counts as a failure here.
+      - name: Run the Vulkan tests
+        run: |
+          set -euo pipefail
+          tests=$(find build/vulkan -type f -name tests -perm -u+x | head -1)
+          "$tests" "[vulkan]" 2>&1 | tee vulkan.log
+          if grep -qE "No Vulkan (library|instance|device)" vulkan.log; then
+            echo "::error::The tests found no Vulkan device"; exit 1
+          fi
+
+      # Drawing into an image that has no layout yet, or a framebuffer larger than its image, can look
+      # right on one driver and go wrong on another.
+      - name: Watch image scaling with the validation layer
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          tests=$(find build/vulkan -type f -name tests -perm -u+x | head -1)
+          mkdir -p layer && cat > layer/vk_layer_settings.txt <<'S'
+          khronos_validation.debug_action = VK_DBG_LAYER_ACTION_LOG_MSG
+          khronos_validation.report_flags = error
+          khronos_validation.log_filename = stdout
+          khronos_validation.enable_message_limit = false
+          S
+          export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_SETTINGS_PATH="$PWD/layer"
+          code=0
+          "$tests" "[rescale],[scale_draw]" > validation.log 2>&1 || code=$?
+          tail -4 validation.log
+          echo "Messages of the validation layer:"
+          grep -oE "(VUID|UNASSIGNED)-[A-Za-z0-9_-]+" validation.log | sort | uniq -c | sort -rn || echo "  none"
+          if grep -E "VUID-vkCmdDraw[A-Za-z]*-None-09600|InvalidImageLayout|VUID-VkFramebufferCreateInfo-flags-0453[34]" validation.log | head -5; then
+            echo "::error::An image was drawn into without a layout, or a framebuffer is larger than its image"; exit 1
+          fi
+          exit "$code"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vulkan-logs
+          path: |
+            vulkan.log
+            validation.log
+          if-no-files-found: warn
+          retention-days: 14
