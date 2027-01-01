@@ -607,7 +607,7 @@ both must-be-0 counts 0.
 
 ### FRITCHII_COMPUTE_FAST_FIRST
 
-Live, default 0. A dispatch whose compute pipeline is still building waits for it on the Vulkan
+Live, default 1 in Ember (0 in Fritchii 6.5). A dispatch whose compute pipeline is still building waits for it on the Vulkan
 worker, and every channel waits behind it: 0.6-5.5 s freezes on cold caches, many of them by
 programs whose output the guest reads back, so FRITCHII_ASYNC_COMPUTE_SKIP refuses them. With 1,
 that dispatch gets an unoptimized build of the same pipeline at once
@@ -8708,6 +8708,22 @@ there is one. A 10-second report line in the log tells what it did. From Fritchi
 
 FRITCHII_CADENCE_RENDER_WAIT=1 (boot, default 0): with the cadence on, always wait until the GPU has
 rendered the frame, also when it is already due.
+
+### FRITCHII_EMBER_ROOMY_CACHE
+
+Boot, default 1 (0 = as in Fritchii 6.5). Two limits of the texture cache that a PC with enough memory does not need.
+Windows charges video memory to the commit limit, RAM plus page file, and the cache stays 2 GiB under what is left of it.
+What Windows reports there is the page file's size now, not the size it can grow to, so up to 8 GiB of that growth now
+counts (one page file, managed by Windows or with a maximum of its own, and never the last 16 GiB of its drive). And the
+ceiling EDEN_NX2_TC_CEILING_MIB goes from its default 7680 to 10240 with a memory budget of 14 GiB or more on the card and
+32 GiB of RAM. Log: "Host memory: n MiB of commit left, n MiB of it by growing the page file".
+
+### FRITCHII_EMBER_PENDING_TARGETS
+
+Boot, default 1 (0 = as in Fritchii 6.5). A clear makes all the render targets that are bound, also those it does not
+write. Ocarina of Time then clears those next, one after the other, and each had its old contents uploaded from guest
+memory first (1.3 to 6 ms each). Such a new target now keeps its upload pending until something reads it, or loses it to
+its own clear. Log: "pending targets" in the slow clear line.
 
 ### FRITCHII_EMBER_PLAYTEST
 

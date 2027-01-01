@@ -229,6 +229,104 @@ std::optional<u64> GetSystemCommitRoom() {
     return std::nullopt;
 }
 
+u64 GetPhysicalRam() {
+#ifdef _WIN32
+    static const u64 ram = [] {
+        MEMORYSTATUSEX status{};
+        status.dwLength = sizeof(status);
+        return GlobalMemoryStatusEx(&status) ? u64{status.ullTotalPhys} : u64{0};
+    }();
+    return ram;
+#else
+    return 0;
+#endif
+}
+
+#ifdef _WIN32
+namespace {
+/// The configured page files: one line each, "C:\\pagefile.sys <initial MiB> <maximum MiB>", with
+/// "0 0" or no numbers for one that Windows manages and "?:" where it also picks the drive.
+std::vector<std::wstring> ReadPageFileLines() {
+    constexpr const wchar_t* Key =
+        L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+    DWORD bytes = 0;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, Key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, nullptr,
+                     &bytes) != ERROR_SUCCESS ||
+        bytes < sizeof(wchar_t)) {
+        return {};
+    }
+    std::vector<wchar_t> text(bytes / sizeof(wchar_t) + 2, L'\0');
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, Key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr,
+                     text.data(), &bytes) != ERROR_SUCCESS) {
+        return {};
+    }
+    std::vector<std::wstring> lines;
+    for (const wchar_t* line = text.data(); *line != L'\0'; line += wcslen(line) + 1) {
+        lines.emplace_back(line);
+    }
+    return lines;
+}
+
+u64 QueryCommitGrowthRoom() {
+    static const std::vector<std::wstring> lines = ReadPageFileLines();
+    // Several page files: only the sum of their sizes is at hand here, so no promise is made.
+    if (lines.size() != 1) {
+        return 0;
+    }
+    const std::wstring& line = lines.front();
+    if (line.size() < 3 || line[1] != L':') {
+        return 0;
+    }
+    wchar_t root[] = L"C:\\";
+    if (line[0] == L'?') {
+        wchar_t windows[MAX_PATH]{};
+        if (GetSystemWindowsDirectoryW(windows, MAX_PATH) == 0) {
+            return 0;
+        }
+        root[0] = windows[0];
+    } else {
+        root[0] = line[0];
+    }
+    unsigned long long initial_mib = 0;
+    unsigned long long maximum_mib = 0;
+    if (const size_t name_end = line.find(L".sys"); name_end != std::wstring::npos) {
+        static_cast<void>(
+            swscanf(line.c_str() + name_end + 4, L"%llu %llu", &initial_mib, &maximum_mib));
+    }
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    ULARGE_INTEGER available{};
+    ULARGE_INTEGER total{};
+    if (!GlobalMemoryStatusEx(&status) ||
+        !GetDiskFreeSpaceExW(root, &available, &total, nullptr)) {
+        return 0;
+    }
+    const u64 current = status.ullTotalPageFile > status.ullTotalPhys
+                            ? status.ullTotalPageFile - status.ullTotalPhys
+                            : 0;
+    return PageFileGrowth(status.ullTotalPhys, total.QuadPart, available.QuadPart, current,
+                          u64{maximum_mib} << 20);
+}
+} // Anonymous namespace
+#endif
+
+u64 GetCommitGrowthRoom() {
+#ifdef _WIN32
+    static std::mutex mutex;
+    static std::optional<std::chrono::steady_clock::time_point> looked_up;
+    static u64 room = 0;
+    std::scoped_lock lock{mutex};
+    const auto now = std::chrono::steady_clock::now();
+    if (!looked_up || now - *looked_up >= std::chrono::seconds{10}) {
+        room = QueryCommitGrowthRoom();
+        looked_up = now;
+    }
+    return room;
+#else
+    return 0;
+#endif
+}
+
 #ifdef _WIN32
 namespace {
 using CommitClock = std::chrono::steady_clock;

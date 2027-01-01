@@ -32,6 +32,30 @@ struct MemoryInfo {
 /// Ported.
 [[nodiscard]] std::optional<u64> GetSystemCommitRoom();
 
+/// How far one page file can still grow, in bytes. `maximum` is its configured maximum size, or 0
+/// for one that Windows manages: three times the RAM and at least 4 GiB, but no more than an
+/// eighth of the volume. 16 GiB of the volume are left alone either way.
+[[nodiscard]] constexpr u64 PageFileGrowth(u64 physical_ram, u64 volume_size, u64 volume_free,
+                                           u64 current, u64 maximum) {
+    constexpr u64 GiB = u64{1} << 30;
+    constexpr u64 DiskReserve = 16 * GiB;
+    if (maximum == 0) {
+        const u64 wanted = physical_ram * 3 > 4 * GiB ? physical_ram * 3 : 4 * GiB;
+        maximum = wanted < volume_size / 8 ? wanted : volume_size / 8;
+    }
+    const u64 growth = maximum > current ? maximum - current : 0;
+    const u64 disk = volume_free > DiskReserve ? volume_free - DiskReserve : 0;
+    return growth < disk ? growth : disk;
+}
+
+/// Commit that GetSystemCommitRoom does not show because the page file has yet to grow for it:
+/// Windows does that at the allocation that needs it, and shrinks the file again afterwards, so
+/// the commit limit it reports is where the file is now and not where it ends. Looked up at most
+/// every 10 s. 0 with a page file of fixed size, without one, and off Windows.
+[[nodiscard]] u64 GetCommitGrowthRoom();
+/// RAM of this PC in bytes (0 where unknown; only Windows fills it in).
+[[nodiscard]] u64 GetPhysicalRam();
+
 #ifdef _WIN32
 /// Commits reserved pages read-write, waiting at Windows' commit limit (RAM plus the page files):
 /// a refusal there is often over in moments, while a system-managed page file grows or the texture

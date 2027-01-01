@@ -50,6 +50,34 @@ TEST_CASE("The host memory bound does not wrap", "[video_core][texture_cache][ho
     REQUIRE(VideoCommon::HostCriticalMemory(max, max) == max - VideoCommon::HostCommitReserve);
 }
 
+TEST_CASE("A page file that Windows manages has room to grow",
+          "[video_core][texture_cache][host_memory_limit]") {
+    // 32 GiB of RAM, a 492 GiB volume with 108 GiB free and a 2 GiB file: an eighth of the volume
+    // is less than three times the RAM.
+    STATIC_REQUIRE(Common::PageFileGrowth(32 * GiB, 496 * GiB, 108 * GiB, 2 * GiB, 0) == 60 * GiB);
+    // A large volume: three times the RAM.
+    STATIC_REQUIRE(Common::PageFileGrowth(16 * GiB, 2048 * GiB, 500 * GiB, 8 * GiB, 0) == 40 * GiB);
+    // A nearly full volume: what is free less the reserve, and nothing under it.
+    STATIC_REQUIRE(Common::PageFileGrowth(32 * GiB, 496 * GiB, 20 * GiB, 2 * GiB, 0) == 4 * GiB);
+    STATIC_REQUIRE(Common::PageFileGrowth(32 * GiB, 496 * GiB, 10 * GiB, 2 * GiB, 0) == 0);
+    // A file with a maximum of its own stops there.
+    STATIC_REQUIRE(Common::PageFileGrowth(32 * GiB, 496 * GiB, 108 * GiB, 2 * GiB, 6 * GiB) ==
+                   4 * GiB);
+    STATIC_REQUIRE(Common::PageFileGrowth(32 * GiB, 496 * GiB, 108 * GiB, 6 * GiB, 6 * GiB) == 0);
+}
+
+TEST_CASE("Only a PC with the memory for it gets the higher cache ceiling",
+          "[video_core][texture_cache][host_memory_limit]") {
+    using VideoCommon::CacheCeiling;
+    using VideoCommon::DefaultCacheCeiling;
+    STATIC_REQUIRE(CacheCeiling(DefaultCacheCeiling, 15 * GiB, 31 * GiB) == 10 * GiB);
+    STATIC_REQUIRE(CacheCeiling(DefaultCacheCeiling, 15 * GiB, 16 * GiB) == DefaultCacheCeiling);
+    STATIC_REQUIRE(CacheCeiling(DefaultCacheCeiling, 11 * GiB, 64 * GiB) == DefaultCacheCeiling);
+    STATIC_REQUIRE(CacheCeiling(DefaultCacheCeiling, 15 * GiB, 0) == DefaultCacheCeiling);
+    // Somebody's own number stays.
+    STATIC_REQUIRE(CacheCeiling(6 * GiB, 15 * GiB, 64 * GiB) == 6 * GiB);
+}
+
 TEST_CASE("The system's commit room is reported where there is a commit limit",
           "[video_core][texture_cache][host_memory_limit]") {
     const std::optional<u64> room = Common::GetSystemCommitRoom();

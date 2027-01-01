@@ -1258,6 +1258,15 @@ u64 TextureCache<P>::UncountedDeviceBytes() const {
     return bytes;
 }
 
+/// FRITCHII_EMBER_ROOMY_CACHE (boot, default 1): docs/fritchii/switches.md.
+[[nodiscard]] inline bool EmberRoomyCache() {
+    static const bool enabled = [] {
+        const char* const value = std::getenv("FRITCHII_EMBER_ROOMY_CACHE");
+        return value == nullptr || std::atoi(value) != 0;
+    }();
+    return enabled;
+}
+
 template <class P>
 void TextureCache<P>::ApplyThresholdOverrides(bool log) {
     // Past what a frame needs, more device memory only keeps the textures of earlier scenes
@@ -1305,7 +1314,13 @@ void TextureCache<P>::ApplyThresholdOverrides(bool log) {
     // in at 7680 (2026-11-10, owner's playtests: 16 GB card, VRAM 10 -> ~6 GB, 4-6 GB of RAM kept
     // free instead of ~1.5 since Windows charges device memory to commit, 58.8 fps over 30 min).
     if (const char* value = std::getenv("EDEN_NX2_TC_CEILING_MIB")) {
-        const u64 ceiling = std::strtoull(value, nullptr, 10) << 20;
+        u64 ceiling = std::strtoull(value, nullptr, 10) << 20;
+        if constexpr (requires { runtime.GetDeviceMemoryBudget(); }) {
+            if (EmberRoomyCache()) {
+                ceiling = CacheCeiling(ceiling, runtime.GetDeviceMemoryBudget(),
+                                       Common::GetPhysicalRam());
+            }
+        }
         if (ceiling >= 2_GiB) {
             critical_memory = (std::min)(critical_memory, ceiling);
             expected_memory = (std::min)(expected_memory, ceiling - 1536_MiB);
@@ -1923,7 +1938,18 @@ void TextureCache<P>::TickFrame() {
                     // may also hold no more than the device memory in use plus the commit still
                     // free, less 2 GiB (HostCriticalMemory; an OoT out-of-memory crash on a PC
                     // with 16 GiB of RAM). The usage is the driver's.
-                    const std::optional<u64> commit_room = Common::GetSystemCommitRoom();
+                    // That commit is where the page file stands now. One that Windows manages
+                    // grows at the allocation that needs it: a 32 GiB PC showed 0.9 to 5 GiB left
+                    // through a whole session while its file went from 2 to 14 GiB, and the
+                    // thresholds sat as low as 4.2 GiB on a 16 GB card.
+                    std::optional<u64> commit_room = Common::GetSystemCommitRoom();
+                    const u64 commit_growth =
+                        commit_room && EmberRoomyCache()
+                            ? (std::min)(Common::GetCommitGrowthRoom(), MaxCountedGrowth)
+                            : 0;
+                    if (commit_room) {
+                        *commit_room += commit_growth;
+                    }
                     const u64 host_critical =
                         commit_room
                             ? HostCriticalMemory(runtime.GetDeviceMemoryUsage(), *commit_room)
@@ -1958,8 +1984,10 @@ void TextureCache<P>::TickFrame() {
                                  VideoCore::SmallCard::On(VideoCore::SmallCard::Fit) ? "on"
                                                                                      : "off");
                         if (commit_room) {
-                            LOG_INFO(HW_GPU, "Host memory: {} MiB of commit left, {}",
-                                     *commit_room >> 20,
+                            LOG_INFO(HW_GPU,
+                                     "Host memory: {} MiB of commit left, {} MiB of it by growing "
+                                     "the page file, {}",
+                                     *commit_room >> 20, commit_growth >> 20,
                                      critical_memory == host_critical
                                          ? "which bounds the thresholds"
                                          : "the device budget bounds the thresholds");
