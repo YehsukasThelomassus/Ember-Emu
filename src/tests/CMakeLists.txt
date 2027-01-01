@@ -224,10 +224,12 @@ add_executable(ember_tests
     common/atomic_file.cpp
     common/frame_samples.cpp
     yuzu/ember_history.cpp
+    yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
     yuzu/ember_report.cpp
     yuzu/ember_tuning.cpp
     ../yuzu/fritchii/ember_history.cpp
+    ../yuzu/fritchii/ember_mouse_layout.cpp
     ../yuzu/fritchii/ember_plan.cpp
     ../yuzu/fritchii/ember_play.cpp
     ../yuzu/fritchii/ember_report.cpp

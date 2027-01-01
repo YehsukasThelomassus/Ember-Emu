@@ -28,12 +28,20 @@ frame-rate measurement in a game yet.
 | 64-bit vector results are reused by the next whole-register read | [Lichii #3696](https://github.com/zortos293/Lichii/pull/3696), NNHeadPOV | Less work in recompiled code | Synthetic: 30.4 → 23.3 ticks a pair, same result | as above |
 | Even frame cadence for variable refresh displays, **off by default** | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | Smoother pacing, for a few ms of delay | Only its author's numbers. `FRITCHII_VRR_CADENCE=1` turns it on | Fritchii has it |
 | Compile options for `src/` only; LLVM 21–23 catch block workaround | Lichii's CMake files and [#3864](https://github.com/zortos293/Lichii/pull/3864), zortos293 | ThinLTO and PGO, and a compiler bug that crashes exception handling | Lichii's release builds use both | The compiler is LLVM 24 or newer (workaround) |
+| Mouse camera for Ocarina of Time 2.0.0, and the mouse and keyboard play around it, **off by default** | [oot-fritchii-mouse-camera](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera), based on [exgde's](https://github.com/exgde/oot-lichii-keyboard-mouse), MIT | Play with mouse and keyboard without a second program | See below. Not played in this form yet | The base has its own |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
 
 **The two estimates:** old and new functions were compared in one program on result *and* status flags: every 16-bit input
 in 7 floating-point modes, every 32-bit input in 4 modes and 67 million in each of 3 more, and 138 million 64-bit inputs
 per mode. That is 18,350,538,752 inputs for each function, with 0 differences. Synthetic time per call on a Ryzen 7 5700X3D,
 three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarely or often, so this says nothing about frame rate.
+
+**Mouse and keyboard play** (Tools > Mouse and Keyboard): the patch's 728 bytes are the published ones. The helper's
+decisions (aiming, speed keys, conversation keys, Esc) are ported, and old and new were run side by side on 24 million scripted
+steps with the same result. Changed on purpose: raw mouse counts instead of a changed Windows pointer speed, Windows'
+acceleration computed in Ember ([windows-pointer-linux](https://github.com/junaga/windows-pointer-linux), BSD-3-Clause), no
+injected keys, and an unused "quit" answer no longer counts for a later one. If a mod or an enabled cheat uses the same place
+in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` turns all of it off.
 
 ## Ember's own
 

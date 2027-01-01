@@ -210,11 +210,13 @@ QDialog#FritchiiOcclPrompt QPushButton {
     font-weight: 500;
 }
 /* Ember's windows (fritchii/ember_setup.cpp, ember_adaptive.cpp, ember_report_window.cpp,
-   ember_history_window.cpp) */
-QDialog#EmberSetup, QDialog#EmberTuning, QDialog#EmberReport, QDialog#EmberHistory { background: @ground; }
+   ember_history_window.cpp, ember_mouse.cpp) */
+QDialog#EmberSetup, QDialog#EmberTuning, QDialog#EmberReport, QDialog#EmberHistory,
+QDialog#EmberMouse { background: @ground; }
 QDialog#EmberSetup QRadioButton { font-size: 17px; font-weight: 500; color: @text; }
 QDialog#EmberSetup QPushButton, QDialog#EmberTuning QPushButton,
-QDialog#EmberReport QPushButton, QDialog#EmberHistory QPushButton {
+QDialog#EmberReport QPushButton, QDialog#EmberHistory QPushButton,
+QDialog#EmberMouse QPushButton {
     min-height: 40px;
     padding: 0 28px;
     border-radius: 8px;

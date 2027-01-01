@@ -19,6 +19,7 @@
 #include "qt_common/util/game.h"
 #include "ui_main.h"
 #include "yuzu/fritchii/ember_adaptive.h"
+#include "yuzu/fritchii/ember_mouse.h"
 #include "yuzu/fritchii/ember_history_window.h"
 #include "yuzu/fritchii/ember_report_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
@@ -73,7 +74,23 @@ void MainWindow::SetUpFritchiiUi() {
                      UpdateOotFpsButton();
                      OnSaveConfig();
                  }
-             }});
+             },
+         .mouse_keyboard = [this] { EmberMouse::ShowWindow(this); }});
+
+    EmberMouse::Install(
+        this, {.render = [this] { return static_cast<QWidget*>(render_window); },
+               .in_game = [this] { return emulation_running; },
+               .running = [] { return QtCommon::emu_thread && QtCommon::emu_thread->IsRunning(); },
+               .close =
+                   [this](bool ask) {
+                       // Shift+Esc, then Esc (or nothing played yet) has answered the question.
+                       close_pending = close_pending || !ask;
+                       close();
+                   },
+               .save = [this] { OnSaveConfig(); },
+               .input = input_subsystem.get()});
+    connect(this, &MainWindow::EmulationStarting, this, [] { EmberMouse::GameStarting(); });
+    connect(this, &MainWindow::EmulationStopping, this, [] { EmberMouse::GameStopping(); });
 
     // Ember's own entries, put in here to leave RestructureMenus alone.
     const auto insert_after = [](QMenu* menu, const QAction* before, QAction* action) {
@@ -194,7 +211,14 @@ void MainWindow::SetUpFritchiiUi() {
         .model = game_list->GetModel(),
         .help_menu = ui->menu_Help,
         // What Ember looks after, one click away.
-        .cards = {{.icon = QStringLiteral("gauge"),
+        .cards = {
+#ifdef _WIN32
+                  {.icon = QStringLiteral("mouse"),
+                   .title = tr("Mouse and keyboard"),
+                   .text = [] { return EmberMouse::StatusText(); },
+                   .open = [this] { EmberMouse::ShowWindow(this); }},
+#endif
+                  {.icon = QStringLiteral("gauge"),
                    .title = tr("Performance"),
                    .text = [] { return EmberAdaptive::StatusText(); },
                    .open =

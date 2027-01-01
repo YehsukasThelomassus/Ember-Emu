@@ -50,6 +50,7 @@
 
 #include "common/build_stamp.h"
 #include "common/scm_rev.h"
+#include "common/mouse_play.h"
 #include "common/settings.h"
 #include "common/settings_input.h"
 #include "core/core.h"
@@ -427,6 +428,23 @@ int GRenderWindow::QtModifierToSwitchModifier(Qt::KeyboardModifiers qt_modifiers
     return modifier;
 }
 
+/// The key's code for the bindings. With mouse and keyboard play on, digits stay digits while Shift
+/// (a game button there) is held, and Shift+Tab stays Tab; else a key could stay pressed.
+static int BindingKey(const QKeyEvent* event) {
+    if (Settings::values.mouse_play.GetValue()) {
+        const quint32 native = event->nativeVirtualKey();
+#ifdef _WIN32
+        if ((native >= '0' && native <= '9') || (native >= 'A' && native <= 'Z')) {
+            return static_cast<int>(native);
+        }
+#endif
+        if (event->key() == Qt::Key_Backtab) {
+            return Qt::Key_Tab;
+        }
+    }
+    return event->key();
+}
+
 void GRenderWindow::keyPressEvent(QKeyEvent* event) {
     /**
      * This feature can be enhanced with the following functions, but they do not provide
@@ -442,7 +460,7 @@ void GRenderWindow::keyPressEvent(QKeyEvent* event) {
         input_subsystem->GetKeyboard()->SetKeyboardModifiers(modifier);
         input_subsystem->GetKeyboard()->PressKeyboardKey(key);
         // This is used for gamepads that can have any key mapped
-        input_subsystem->GetKeyboard()->PressKey(event->key());
+        input_subsystem->GetKeyboard()->PressKey(BindingKey(event));
     }
 }
 
@@ -461,7 +479,7 @@ void GRenderWindow::keyReleaseEvent(QKeyEvent* event) {
         input_subsystem->GetKeyboard()->SetKeyboardModifiers(modifier);
         input_subsystem->GetKeyboard()->ReleaseKeyboardKey(key);
         // This is used for gamepads that can have any key mapped
-        input_subsystem->GetKeyboard()->ReleaseKey(event->key());
+        input_subsystem->GetKeyboard()->ReleaseKey(BindingKey(event));
     }
 }
 
@@ -498,7 +516,9 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
 
     input_subsystem->GetMouse()->PressMouseButton(button);
     input_subsystem->GetMouse()->PressButton(pos.x(), pos.y(), button);
-    input_subsystem->GetMouse()->PressTouchButton(touch_x, touch_y, button);
+    if (!Common::MousePlay::Captured()) { // the mouse is the camera then, not a finger
+        input_subsystem->GetMouse()->PressTouchButton(touch_x, touch_y, button);
+    }
 
     emit MouseActivity();
 }
@@ -700,6 +720,19 @@ void GRenderWindow::OnCameraCapture(int requestId, const QImage& img) {
 }
 
 bool GRenderWindow::event(QEvent* event) {
+    if (Common::MousePlay::Captured()) {
+        // Esc is the game's menu or back here, not "exit fullscreen", and Tab does not move the focus.
+        if (event->type() == QEvent::ShortcutOverride &&
+            static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+            event->accept();
+            return true;
+        }
+        if (event->type() == QEvent::KeyPress &&
+            BindingKey(static_cast<QKeyEvent*>(event)) == Qt::Key_Tab) {
+            keyPressEvent(static_cast<QKeyEvent*>(event));
+            return true;
+        }
+    }
     if (event->type() == QEvent::TouchBegin) {
         TouchBeginEvent(static_cast<QTouchEvent*>(event));
         return true;

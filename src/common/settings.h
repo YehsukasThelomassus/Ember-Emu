@@ -911,6 +911,13 @@ struct Values {
     Setting<u8, true> mouse_panning_sensitivity{
                                                 linkage, 50, 1, 100, "mouse_panning_sensitivity", Category::Controls};
     Setting<bool> mouse_enabled{linkage, false, "mouse_enabled", Category::Controls};
+    // Ember: mouse and keyboard for Ocarina of Time (common/mouse_play.h). Off: nothing changes.
+    Setting<bool> mouse_play{linkage, false, "mouse_play", Category::Controls};
+    Setting<u8, true> mouse_play_speed{linkage, 8, 1, 14, "mouse_play_speed", Category::Controls};
+    Setting<bool> mouse_play_acceleration{linkage, true, "mouse_play_acceleration",
+                                          Category::Controls};
+    Setting<bool> mouse_play_invert{linkage, false, "mouse_play_invert", Category::Controls};
+    Setting<bool> mouse_play_keys{linkage, true, "mouse_play_keys", Category::Controls};
 
     Setting<u8, true> mouse_panning_x_sensitivity{
                                                   linkage, 50, 1, 100, "mouse_panning_x_sensitivity", Category::Controls};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/mouse_play.h"
 #include "core/core_timing.h"
 #include "core/frontend/emu_window.h"
 #include "hid_core/frontend/emulated_devices.h"
@@ -41,15 +42,24 @@ void Mouse::OnUpdate(const Core::Timing::CoreTiming& core_timing) {
     const auto& last_entry = shared_memory.mouse_lifo.ReadCurrentEntry().state;
     next_state.sampling_number = last_entry.sampling_number + 1;
 
-    if (Settings::values.mouse_enabled) {
+    const bool mouse_play = Common::MousePlay::Connected();
+    if (Settings::values.mouse_enabled || mouse_play) {
         const auto& mouse_button_state = emulated_devices->GetMouseButtons();
         const auto& mouse_position_state = emulated_devices->GetMousePosition();
         const auto& mouse_wheel_state = emulated_devices->GetMouseWheel();
         next_state.attribute.is_connected.Assign(1);
         next_state.x = static_cast<s32>(mouse_position_state.x * Layout::ScreenUndocked::Width);
         next_state.y = static_cast<s32>(mouse_position_state.y * Layout::ScreenUndocked::Height);
+        if (mouse_play) { // the mouse itself, not the pointer over the picture
+            const auto at = Common::MousePlay::SamplePointer();
+            next_state.x = static_cast<s32>(at.x);
+            next_state.y = static_cast<s32>(at.y);
+        }
         next_state.delta_x = next_state.x - last_entry.x;
         next_state.delta_y = next_state.y - last_entry.y;
+        if (mouse_play && !last_entry.attribute.is_connected) { // just plugged in: no jump
+            next_state.delta_x = next_state.delta_y = 0;
+        }
         next_state.delta_wheel_x = mouse_wheel_state.x - last_mouse_wheel_state.x;
         next_state.delta_wheel_y = mouse_wheel_state.y - last_mouse_wheel_state.y;
 

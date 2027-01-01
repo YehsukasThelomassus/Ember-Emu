@@ -17,6 +17,7 @@
 #include "common/assert.h"
 #include "common/hex_util.h"
 #include "common/logging.h"
+#include "common/mouse_play.h"
 #include "common/settings.h"
 #ifndef _WIN32
 #include "common/string_util.h"
@@ -28,6 +29,7 @@
 #include "core/file_sys/content_archive.h"
 #include "core/file_sys/control_metadata.h"
 #include "core/file_sys/ips_layer.h"
+#include "core/file_sys/oot_mouse_camera.h"
 #include "core/file_sys/patch_manager.h"
 #include "core/file_sys/registered_cache.h"
 #include "core/file_sys/romfs.h"
@@ -1298,6 +1300,42 @@ constexpr auto TEX_GAP_RECORDS = [] {
     return records;
 }();
 
+// The mouse camera (oot_mouse_camera.h): only while mouse and keyboard play is on. Its free spots
+// are also used by community mods and cheats; then it stays out, and the player is told (PublishMouseCamera).
+constexpr std::string_view MOUSE_CAMERA_NAME = "Mouse camera (built-in)";
+bool MouseCameraOn() {
+    // FRITCHII_EMBER_MOUSE=0 turns mouse and keyboard play off without touching the settings.
+    const char* const value = std::getenv("FRITCHII_EMBER_MOUSE");
+    return Settings::values.mouse_play.GetValue() && (value == nullptr || std::string_view{value} != "0");
+}
+constexpr auto MOUSE_CAMERA_RECORDS = [] {
+    namespace Camera = OotMouseCamera;
+    std::array<BuiltinPatchRecord, 1 + (Camera::Routine.size() + Camera::Cave.size()) / 4> records{};
+    size_t i = 0;
+    records[i++] = BuiltinPatchRecord{.module_offset = Camera::HookOffset,
+                                      .bytes = Camera::Hook,
+                                      .checked = true,
+                                      .original = Camera::HookOriginal};
+    const auto add = [&](size_t start, std::span<const u8> bytes) {
+        for (size_t offset = 0; offset < bytes.size(); offset += 4) {
+            records[i++] = BuiltinPatchRecord{.module_offset = start + offset,
+                                              .bytes = bytes.subspan(offset, 4),
+                                              .checked = true,
+                                              .original = 0};
+        }
+    };
+    add(Camera::RoutineOffset, Camera::Routine);
+    add(Camera::CaveOffset, Camera::Cave);
+    return records;
+}();
+static_assert(InstructionAt(OotMouseCamera::Hook, 0) ==
+              EncodeBl(OotMouseCamera::HookOffset, OotMouseCamera::RoutineOffset));
+constexpr std::array<Common::MousePlay::CodeRange, 3> MOUSE_CAMERA_CODE{{
+    {OotMouseCamera::HookOffset, OotMouseCamera::Hook.size()},
+    {OotMouseCamera::RoutineOffset, OotMouseCamera::Routine.size()},
+    {OotMouseCamera::CaveOffset, OotMouseCamera::Cave.size()},
+}};
+
 constexpr std::array BUILTIN_PATCHES{
     BuiltinPatch{
         .name = MAX_RESOLUTION_NAME,
@@ -1409,6 +1447,16 @@ constexpr std::array BUILTIN_PATCHES{
         .disable_env = "FRITCHII_NO_TEX_COMPACT_GAP",
         .state_offset = TEX_GAP_STATE_OFFSET,
         .state_size = TEX_GAP_STATE_SIZE,
+    },
+    BuiltinPatch{
+        .name = MOUSE_CAMERA_NAME,
+        .title_id = 0x0400486024DEC000,
+        .module = "main",
+        .build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348",
+        .records = MOUSE_CAMERA_RECORDS,
+        .setting_enabled = &MouseCameraOn,
+        .state_offset = OotMouseCamera::StateOffset,
+        .state_size = OotMouseCamera::StateSize,
     },
     // OoT's render height (oot_render_height, Settings::OcarinaRenderHeight) under Max
     // Resolution with DLSS or FSR. The picture menu owns it: not in Add-Ons, where unticking one
@@ -1529,6 +1577,46 @@ static_assert(std::ranges::all_of(BUILTIN_PATCHES, [](const BuiltinPatch& patch)
                   });
               }),
               "a built-in patch reads or writes a system register the JIT does not translate");
+
+static_assert(std::ranges::all_of(BUILTIN_PATCHES, [](const BuiltinPatch& patch) {
+                  if (patch.name == MOUSE_CAMERA_NAME) {
+                      return true;
+                  }
+                  for (const auto& code : MOUSE_CAMERA_CODE) {
+                      for (const BuiltinPatchRecord& record : patch.records) {
+                          if (record.module_offset < code.offset + code.size &&
+                              code.offset < record.module_offset + record.bytes.size()) {
+                              return false;
+                          }
+                      }
+                  }
+                  return patch.state_size == 0 ||
+                         patch.state_offset >= OotMouseCamera::StateOffset + OotMouseCamera::StateSize ||
+                         OotMouseCamera::StateOffset >= patch.state_offset + patch.state_size;
+              }),
+              "the mouse camera shares bytes or state with another built-in patch");
+
+// Tells mouse and keyboard play what the loaded main holds. `code` starts after the NSO header.
+void PublishMouseCamera(std::span<const u8> code, bool applied, std::string why_not) {
+    namespace Camera = OotMouseCamera;
+    using namespace Common::MousePlay;
+    const auto holds = [&](size_t offset, std::span<const u8> bytes) {
+        return code.size() >= offset + bytes.size() &&
+               std::ranges::equal(code.subspan(offset, bytes.size()), bytes);
+    };
+    constexpr size_t Marker = Camera::Cave.size() - 16; // "OOTMCAM1"
+    const CameraPatch patch =
+        DecidePatch(applied, holds(Camera::HookOffset, Camera::Hook),
+                    holds(Camera::CaveOffset + Marker,
+                          std::span<const u8>{Camera::Cave}.subspan(Marker, 8)));
+    if (patch != CameraPatch::None) {
+        why_not.clear();
+    } else if (why_not.empty()) {
+        why_not = MouseCameraOn() ? "it needs game version 2.0.0"
+                                  : "it starts with the next start of the game";
+    }
+    SetPatch(patch, std::move(why_not));
+}
 
 // Whether [offset, offset + size) of a module (offsets after its NSO header) lies in its BSS.
 bool InModuleBss(const Loader::NSOHeader& header, u64 offset, u64 size) {
@@ -2206,9 +2294,23 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         }
         note_owner(before, mod_name);
     }
-    if (title_id == 0x0400486024DEC000ULL && name == "main") {
+    const bool ocarina_main = title_id == 0x0400486024DEC000ULL && name == "main";
+    if (ocarina_main) {
         std::scoped_lock lock{g_high_refresh_blocked_mutex};
         g_high_refresh_blocked_by.clear();
+    }
+    // Cheats write while the game runs, over whatever a patch put there: look at them beforehand.
+    std::string mouse_camera_why_not;
+    if (ocarina_main && MouseCameraOn()) {
+        for (const auto& cheat : CreateCheatList(header.build_id)) {
+            const auto& code = cheat.definition;
+            if (Common::MousePlay::CheatWritesInto(
+                    std::span{code.opcodes}.first(std::min<size_t>(code.num_opcodes, code.opcodes.size())),
+                    MOUSE_CAMERA_CODE)) {
+                mouse_camera_why_not = "a cheat uses the same place in the game";
+                break;
+            }
+        }
     }
 
     const auto disabled = GetDisabledAddons();
@@ -2227,6 +2329,10 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         if (patch.setting_enabled != nullptr && !patch.setting_enabled()) {
             continue;
         }
+        if (patch.name == MOUSE_CAMERA_NAME && !mouse_camera_why_not.empty()) {
+            LOG_INFO(Loader, "    - Skipping \"{}\": {}", patch.name, mouse_camera_why_not);
+            continue;
+        }
         if (std::find(replaced.cbegin(), replaced.cend(), patch.name) != replaced.cend()) {
             LOG_INFO(Loader, "    - Skipping \"{}\": included in an applied built-in patch",
                      patch.name);
@@ -2243,6 +2349,9 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         if (ab != "0" && patch.render_height == 0 &&
             std::find(disabled.cbegin(), disabled.cend(), patch.name) != disabled.cend()) {
             LOG_INFO(Loader, "    - Skipping \"{}\": disabled in Add-Ons", patch.name);
+            if (patch.name == MOUSE_CAMERA_NAME) {
+                mouse_camera_why_not = "it is switched off in Add-Ons";
+            }
             continue;
         }
         if (patch.build_id != build_id) {
@@ -2299,6 +2408,8 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
                 if (patch.name == HIGH_REFRESH_NAME) {
                     std::scoped_lock lock{g_high_refresh_blocked_mutex};
                     g_high_refresh_blocked_by = mod;
+                } else if (patch.name == MOUSE_CAMERA_NAME) {
+                    mouse_camera_why_not = fmt::format("the mod \"{}\" uses the same place in the game", mod);
                 }
                 apply = false;
                 break;
@@ -2328,6 +2439,12 @@ std::vector<u8> PatchManager::PatchNSO(const std::vector<u8>& nso, const std::st
         if (patch.render_height != 0) {
             Settings::SetAppliedOcarinaRenderHeight(patch.render_height);
         }
+    }
+
+    if (ocarina_main) {
+        PublishMouseCamera(std::span<const u8>{out}.subspan(std::min(out.size(), sizeof(header))),
+                           std::ranges::find(applied, MOUSE_CAMERA_NAME) != applied.end(),
+                           std::move(mouse_camera_why_not));
     }
 
     if (out.size() < sizeof(Loader::NSOHeader)) {
