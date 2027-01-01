@@ -93,6 +93,14 @@ Var FolderProblem
 !define MUI_ICON "ember.ico"
 !define MUI_UNICON "ember.ico"
 !define MUI_ABORTWARNING
+; Drawn by tools/ember/make_icon.py at twice the size. The light ground keeps the check box readable:
+; Windows draws its text black whatever colour is asked for.
+!define MUI_BGCOLOR "FFF8F1"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "installer-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "installer-header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer-side.bmp"
 
 ; Installer pages: where, how, done. The GPL needs no agreement to use the program; the licenses are
 ; installed with it.
