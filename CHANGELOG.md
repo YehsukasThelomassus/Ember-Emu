@@ -58,6 +58,13 @@ with AVX2.
 - Auto Setup knows laptop, workstation and Ryzen AI Max graphics by name. Before, a laptop card such as the RX 6600M got the
   picture settings of a faster desktop card.
 - Preparing shaders uses no more threads than the PC has GB of memory.
+- **Auto Setup reads AMD Software:** the global settings and those of Ember's own entry. It takes them into account, warns about
+  choices that cost smoothness, such as two frame limits at once, says what to set instead, and checks again when you are done.
+- **Controllers:** Switch 2 Pro Controller and Joy-Con 2 over Bluetooth and the Pro Controller over USB, haptics and trigger
+  rumble on the DualSense, and a controller that leaves and comes back keeps its player. All of it from Lichii's work. Tested
+  with simulated controllers only.
+- Depth images with stencil keep their exact values when a game reads or writes them from the processor. AMD's driver treats
+  them in a special way for emulators of this family, and then the values were wrong.
 - Sound: after a hitch the sound queue fills up again, so later slow frames are less likely to crackle.
 - FSR 3.1.6, and no stall when the picture size changes while playing.
 - Many rare faults fixed, most of them by Lichii's authors: crashes and hangs while closing or loading, wrong results in the

@@ -46,7 +46,7 @@ the code. Numbers marked *theirs* come from the author. Under 3% counts as no re
 | [Lichii #3784](https://github.com/zortos293/Lichii/pull/3784): layouts and framebuffer sizes when scaling with a draw | `9b2e4a940c` | Daniel Jesús Martín Flores | adapted, with its tests: no zeros for a stencil-only image | nothing. #4006 needs it | as #4006, and new multisampled images at any resolution | low | Review: 6.5 draws into images with no layout | the base has it |
 | [Lichii #2563](https://github.com/zortos293/Lichii/pull/2563): transfer stage after blit and resolve | `830e773c3d` | see the commit | adopted | nothing | all | low | Review | the base has it |
 | [Lichii #3997](https://github.com/zortos293/Lichii/pull/3997): native size when the scaled copy gets no memory | `27a55e11ee` | see the commit | adapted, with the stencil part of [#4222](https://github.com/zortos293/Lichii/pull/4222) (`9727a531ea`) | nothing | all, above 1x | low: acts only after a failed allocation | Review | the base has it |
-| [Lichii #3983](https://github.com/zortos293/Lichii/pull/3983), [#3946](https://github.com/zortos293/Lichii/pull/3946): D32S8 images copied in the guest's layout | `c3375cb189`, `d75d845ee8` | see the commits | later: new compute passes | nothing | games that read such images back | medium | Review: conflicts with 6.5 | a game shows the fault, or a newer base |
+| [Lichii #3983](https://github.com/zortos293/Lichii/pull/3983), [#3946](https://github.com/zortos293/Lichii/pull/3946), [#3119](https://github.com/zortos293/Lichii/pull/3119): depth with stencil copied in the guest's layout | `c3375cb189`, `d75d845ee8` | see the commits | adapted, and carried on: uploads too, and 24-bit depth exact in both directions (see *AMD's driver and the name "yuzu Emulator"* in [PATCHES.md](PATCHES.md)) | nothing | AMD; games that read depth back or write it from the CPU | low | 404 checks in 21 Vulkan tests on an RX 6950 XT, driver 26.12.1. All 2^24 depth values come back unchanged | the base has it |
 
 ### Second round, January 1, 2027
 
@@ -67,6 +67,7 @@ written again for 6.5's structures. The author of each is in its commit (`git lo
 | Ocarina of Time | [#3899](https://github.com/zortos293/Lichii/pull/3899) | No black flash when the item menu closes above 60 fps |
 | Upscaler | [#1624](https://github.com/zortos293/Lichii/pull/1624), [#4333](https://github.com/zortos293/Lichii/pull/4333), FSR resources kept across resolution changes | FSR 3.1.6; no stall when the picture size changes |
 | Audio | [#850](https://github.com/zortos293/Lichii/pull/850), [#3085](https://github.com/zortos293/Lichii/pull/3085), [#3087](https://github.com/zortos293/Lichii/pull/3087), [#3099](https://github.com/zortos293/Lichii/pull/3099), GoatTech-42's four bounds fixes; Eglantine `01384ff759` (the idea) | No writes out of bounds; the sound queue fills again after it ran dry |
+| Controllers | SDL 3.4.20 with libusb; Lichii's controller fixes since the common base in one commit (`18e48c3e03`) | Switch 2 controllers over USB, two Joy-Con pairs told apart, a controller that reconnects keeps its player. Unit tests; only tried with simulated controllers |
 | Services | Old display service idles, timer thread not woken by its own events ([#3656](https://github.com/zortos293/Lichii/pull/3656)), [#4345](https://github.com/zortos293/Lichii/pull/4345) | Less work in the background |
 | Checks of game data | [#3048](https://github.com/zortos293/Lichii/pull/3048), [#3108](https://github.com/zortos293/Lichii/pull/3108), 1D copy length, instanced vertex arrays | Correctness |
 
@@ -74,6 +75,8 @@ Read in this round and left out:
 
 | Change | Reason |
 | --- | --- |
+| Lichii [#4470](https://github.com/zortos293/Lichii/pull/4470) (uploads that overtake a command), [#4427](https://github.com/zortos293/Lichii/pull/4427) (constant buffers), [#4471](https://github.com/zortos293/Lichii/pull/4471) (cancelled write-backs), all open | Ember doesn't have these faults: 6.5 marks every such use, compares constant buffer pages with a copy, and has no write-backs of this kind |
+| Lichii [#4406](https://github.com/zortos293/Lichii/pull/4406) (less work for each draw), open | For Lichii's own NVN draw path, which 6.5 doesn't have |
 | Direct NVN and the vertex path of Lichii and Eglantine | [#4129](https://github.com/zortos293/Lichii/pull/4129) was slower in Ocarina of Time (theirs), Eglantine has an open crash in AMD's driver (#1025), and neither runs FSR there |
 | `9b068d4f43` (rest), `76bf4baf9a`, `d470f2e12c`, Eglantine's vertex and mesh rounding and shared memory order | They change the shader translator, so every player would have to prepare all shaders again. Worth it for a fault someone sees |
 | Fused ASTC to BC shaders `972acd48a1` | Only its barrier fix is taken. 6.5's two passes work on AMD, and Eglantine turned the fused one off there |

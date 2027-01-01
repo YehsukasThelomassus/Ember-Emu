@@ -8796,3 +8796,9 @@ memory left while it is made. `2`: made again at this start. `0`: no list, nothi
 made from), `.running` (the programs being translated, only while it is made) and `.skipped` (programs Ember ended with: left out).
 EDEN_NX2_PRECOMPILE=0 also turns it off. Log: "Ember's shader list: ...".
 Recipe files (*.nx2recipe) are not read by Ember, whatever EDEN_NX2_PRECOMPILE_RECIPE says.
+
+### FRITCHII_VK_APP_NAME
+
+Ember. The name Ember gives the Vulkan driver for the program and its engine, in place of "yuzu Emulator". For measurements:
+AMD's Windows driver has settings of its own for that name, two depth formats among them, and nobody has published what
+else. Leave it unset for playing.
