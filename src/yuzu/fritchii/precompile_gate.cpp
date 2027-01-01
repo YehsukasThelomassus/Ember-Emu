@@ -278,6 +278,10 @@ QString PrecompileGate::TimeLeft(size_t done, size_t total) {
     if (minutes < 60) {
         return tr("About %n min left", "", minutes);
     }
+    // Changed in Ember: while a few big shaders hold everything up, the rate says "33 h". No time is better.
+    if (minutes >= 180) {
+        return {};
+    }
     return tr("About %1 h %2 min left").arg(minutes / 60).arg(minutes % 60);
 }
 
