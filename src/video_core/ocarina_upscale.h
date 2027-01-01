@@ -336,6 +336,14 @@ inline bool OcarinaMotionView() {
     return on;
 }
 
+/// FRITCHII_EMBER_KEEP_DEPTH (boot, 1 = by default): the upscaler also runs in frames in which the
+/// game leaves out the program that names the scene depth (ocarina_known_depths.h). 0: the game's
+/// own upscale draws those, as in Fritchii 6.5.
+inline bool OcarinaKeepsDepth() {
+    static const bool on = OcarinaSwitch::Read("FRITCHII_EMBER_KEEP_DEPTH", 1) != 0;
+    return on;
+}
+
 /// FRITCHII_OOT_LOD_RATIO (boot, 1 = by default): the texture LOD bias follows the render and
 /// output sizes: FSR log2(render / output) - 1 (AMD), DLSS with its jitter log2(render / output)
 /// (NVIDIA). 2: DLSS gets FSR's formula too, so the same sharpness as FSR (-1.58 for

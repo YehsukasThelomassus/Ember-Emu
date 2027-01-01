@@ -9226,6 +9226,7 @@ void RasterizerVulkan::TrackOcarinaCamera(const MemStage::TrackerRecord* record)
         oot_camera_sample_frame = render_trace_frame;
         oot_motion.camera_channel = gpu_memory;
         oot_motion.extent = {color.size.width, color.size.height};
+        oot_motion.drawn_depth = texture_cache.GetImageView(targets.depth_buffer_id).image_id;
         std::copy_n(values.begin() + 0x30 / sizeof(f32), 16, oot_motion.current.begin());
         std::copy_n(values.begin() + 0x180 / sizeof(f32), 16, oot_motion.previous.begin());
     };
@@ -9815,8 +9816,22 @@ bool RasterizerVulkan::TryOcarinaUpscale(const ComputePipeline& pipeline, bool r
             return fail(miss.reason);
         }
     }
-    if (oot_motion.depth_frame != render_trace_frame) {
-        return fail("no scene depth this frame");
+    const bool depth_was_read = oot_motion.depth_frame == render_trace_frame;
+    if (!depth_was_read) {
+        // The game left its depth reader out, which it does for seconds in some views. The scene
+        // was drawn to an image that reader has named before, so use its place in the table. All
+        // checks below stay, and the image found there must be the one drawn to.
+        const auto known = VideoCommon::OcarinaKeepsDepth()
+                               ? oot_known_depths.Find(gpu_memory, oot_motion.drawn_depth,
+                                                       oot_motion.extent.width,
+                                                       oot_motion.extent.height)
+                               : std::nullopt;
+        if (!known) {
+            return fail("no scene depth this frame");
+        }
+        oot_motion.depth_channel = gpu_memory;
+        oot_motion.depth_address = known->address;
+        oot_motion.depth_tic = known->tic;
     }
     if (oot_motion.camera_channel != gpu_memory || oot_motion.depth_channel != gpu_memory) {
         return fail("camera and depth from another channel");
@@ -9842,6 +9857,17 @@ bool RasterizerVulkan::TryOcarinaUpscale(const ComputePipeline& pipeline, bool r
         depth.format != VideoCore::Surface::PixelFormat::D32_FLOAT ||
         depth.range != VideoCommon::SubresourceRange{} || backing->info.num_samples != 1) {
         return fail("unsupported scene depth");
+    }
+    if (depth_was_read) {
+        oot_known_depths.Learn({.channel = gpu_memory,
+                                .address = oot_motion.depth_address,
+                                .image = depth.image_id,
+                                .tic = oot_motion.depth_tic,
+                                .width = oot_motion.extent.width,
+                                .height = oot_motion.extent.height},
+                               oot_motion.drawn_depth);
+    } else if (depth.image_id != *oot_motion.drawn_depth) {
+        return fail("the known depth image was replaced");
     }
 
     const auto sampled = pipeline.SampledImages();

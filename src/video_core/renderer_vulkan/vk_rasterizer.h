@@ -19,6 +19,7 @@
 #include "video_core/engines/maxwell_dma.h"
 #include "video_core/host1x/gpu_device_memory_manager.h"
 #include "video_core/oot_network.h"
+#include "video_core/ocarina_known_depths.h"
 #include "video_core/ocarina_upscale.h"
 #include "video_core/upscaler_fallback_log.h"
 #include "video_core/rasterizer_interface.h"
@@ -632,7 +633,11 @@ private:
         VkExtent2D extent{};
         std::array<f32, 16> current{};
         std::array<f32, 16> previous{};
+        /// The depth image this frame's scene was drawn to (set with the camera).
+        std::optional<VideoCommon::ImageId> drawn_depth{};
     } oot_motion;
+    /// Finds the scene depth in the frames in which the game leaves its depth reader out.
+    VideoCommon::OcarinaKnownDepths<VideoCommon::ImageId> oot_known_depths;
     std::unique_ptr<class OcarinaUpscaler> oot_live_dlss;
     bool oot_live_failed{};
     /// Why and how long the game's own upscale drew instead (logged when it starts and ends).

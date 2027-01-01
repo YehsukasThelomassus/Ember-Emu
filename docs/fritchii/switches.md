@@ -8753,3 +8753,9 @@ register instead of pushing the operand to the stack. Exact: the guest sees the 
 Boot, default 1 in Ember (6.5: 0; Lichii always does it). The shader translator's SSA pass keeps the
 current value of each register in its block instead of in maps. Exact: the same SPIR-V, so the prepared
 pipelines stay valid. Synthetic: 12-18% less time from bytecode to SPIR-V.
+
+### FRITCHII_EMBER_KEEP_DEPTH
+`1` (default): FSR and DLSS also replace Ocarina of Time's upscale in frames in which the game leaves out the program that
+names the scene depth. That happens in some views, for about a second at a time while the camera turns. The depth is then
+found through the image the scene was drawn to, once the game has named that image before. `0`: the game's own upscale draws
+those frames, as in Fritchii 6.5. Log: "the game's upscale draws frame ... (no scene depth this frame)".
