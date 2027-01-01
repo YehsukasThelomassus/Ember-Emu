@@ -17,6 +17,7 @@
 #include <fmt/format.h>
 #include "common/common_funcs.h"
 #include "common/fs/path_util.h"
+#include "common/hex_util.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/file_sys/patch_manager.h"
@@ -181,10 +182,10 @@ std::vector<u8> MakeMain(const FileSys::PatchManager::BuildID& build_id, u32 wor
     return nso;
 }
 
-u32 WordAt(const std::vector<u8>& nso) {
-    REQUIRE(nso.size() >= PatchOffset + sizeof(u32));
+u32 WordAt(const std::vector<u8>& nso, size_t offset = PatchOffset) {
+    REQUIRE(nso.size() >= offset + sizeof(u32));
     u32 word;
-    std::memcpy(&word, nso.data() + PatchOffset, sizeof(word));
+    std::memcpy(&word, nso.data() + offset, sizeof(word));
     return word;
 }
 
@@ -1034,7 +1035,7 @@ TEST_CASE("Built-in Texture Pool x2 doubles the allocator's initial pool size",
     constexpr u32 CallInstruction = 0x94C072E9; // bl to our cave
     PatchManagerTestContext context;
     const auto manager = context.Manager();
-    auto nso = MakeDynamicMain();
+    auto nso = MakeOcarinaMain();
     std::memcpy(nso.data() + CallOffset, &StpInstruction, sizeof(StpInstruction));
 
     auto patched = manager.PatchNSO(nso, "main");
