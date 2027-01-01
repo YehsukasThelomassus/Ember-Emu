@@ -111,6 +111,19 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
 - Auto Setup sorts Radeon cards by names that include laptops (M, S), workstations and Ryzen AI Max. In 6.5's list, used by the Max
   Resolution question, the RX 6600M counted as a fast card because of the letter.
 
+- AMD's driver and the name "yuzu Emulator". A Vulkan program tells the driver its name and its engine's. When both are
+  "yuzu Emulator", AMD's Windows driver (26.12.1, RX 6950 XT) offers two depth formats it offers to no other name: `D24_UNORM_S8_UINT` and
+  `X8_D24_UNORM_PACK32`. Nothing else Vulkan reports changes: 918 values compared, and the name of the .exe plays no part. Images in
+  these formats hold floats, and copies to and from buffers carry those floats where the specification wants 24-bit numbers.
+  - 6.5 and Lichii use that name, and so does Ember: it stays, because its other effects inside the driver are unknown. So Ember
+    treats such an image as what it is, and converts on the GPU in both directions. All 2^24 values come back unchanged.
+  - `FRITCHII_VK_APP_NAME` starts Ember under another name, to measure what the profile does.
+- Auto Setup reads AMD Software's settings, global and for Ember, through AMD's own interfaces (ADLX and the driver's library). It uses
+  them for its choice, says which ones cost frame rate or smoothness and what to set instead, and looks again after the change.
+  Ember never changes a setting of AMD Software, and nothing it reads leaves the PC.
+- Mouse and keyboard play on Linux (`ember_mouse_desktop_x11.cpp`): the same play loop over X11, for X11 desktops, XWayland and Steam's
+  gaming mode. Tested against a real X server with simulated input. Not yet played.
+
 ## Credit that must stay
 
 *Shader precompile system by Frizti (Fritchii).* Its files (`nx2_precompile.cpp`, `nx2_precompile.h`,
