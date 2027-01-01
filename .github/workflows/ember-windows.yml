@@ -23,6 +23,10 @@ on:
         type: choice
         options: ["no", draft, release]
         default: "no"
+      tests_only:
+        description: "Only build and run the unit tests"
+        type: boolean
+        default: false
   push:
     branches: [ember]
     paths:
@@ -44,7 +48,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ember-windows-${{ github.ref }}-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}
+  group: ember-windows-${{ github.ref }}-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}${{ inputs.tests_only && '-tests' || '' }}
   cancel-in-progress: false
 
 env:
@@ -65,6 +69,7 @@ defaults:
 jobs:
   build:
     name: Windows x64
+    if: ${{ !inputs.tests_only }}
     runs-on: windows-2022
     timeout-minutes: 340
     outputs:
@@ -462,9 +467,26 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       # Also when one of the programs didn't build: the others still say something, and the job stays failed.
-      - name: Run
+      # zlib's own tests check how zlib is packaged, not Ember.
+      - name: Run the small test programs
         if: ${{ !cancelled() }}
-        run: ctest --test-dir build/tests --output-on-failure --no-tests=error --timeout 900 --parallel 4
+        run: ctest --test-dir build/tests --output-on-failure --no-tests=error --timeout 900 --parallel 4 --exclude-regex '^(zlib_.*|tests)$'
+
+      - name: Run the large test program
+        id: large
+        if: ${{ !cancelled() }}
+        run: python tools/ember/run_tests.py build/tests/bin/tests.exe
+
+      - name: Keep the large test program when it fails
+        if: ${{ failure() && steps.large.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-tests-${{ inputs.variant || 'v3' }}
+          path: |
+            build/tests/bin/tests.exe
+            build/tests/bin/*.dll
+          if-no-files-found: warn
+          retention-days: 7
 
   publish:
     name: Publish
