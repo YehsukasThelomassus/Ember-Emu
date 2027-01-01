@@ -252,6 +252,10 @@ add_executable(ember_tests
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME ember_tests COMMAND ember_tests)
 
+if (WIN32)
+    target_sources(tests PRIVATE video_core/vulkan_win32_surface.cpp)
+endif()
+
 if (WIN32 AND ARCHITECTURE_x86_64)
     add_executable(event_wait_probe ../../tools/nx2/event_wait_probe.cpp)
     target_link_libraries(event_wait_probe PRIVATE common)
