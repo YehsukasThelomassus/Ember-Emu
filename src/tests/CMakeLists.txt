@@ -241,6 +241,7 @@ add_executable(ember_tests
     yuzu/ember_plan.cpp
     yuzu/ember_report.cpp
     yuzu/ember_tuning.cpp
+    ../hid_core/frontend/motion_input.cpp
     ../yuzu/fritchii/ember_history.cpp
     ../yuzu/fritchii/ember_mouse_layout.cpp
     ../yuzu/fritchii/ember_plan.cpp
