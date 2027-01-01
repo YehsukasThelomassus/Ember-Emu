@@ -102,6 +102,10 @@ struct UnswizzlePlan {
     GPUVAddr gpu_addr, const ImageInfo& info,
     std::span<const std::pair<u64, u64>> dirty_ranges);
 
+/// Reads one byte of each 4 KiB page of a guest range about to be read in full, on the texture
+/// workers and this thread at once (Windows only, ranges of 1 MiB or more).
+void PrefaultGuestMemory(Tegra::MemoryManager& gpu_memory, GPUVAddr gpu_addr, size_t size);
+
 /// Executes a precalculated unswizzle plan directly into destination memory (e.g. mapped staging span).
 void ExecuteUnswizzlePlan(Tegra::MemoryManager& gpu_memory, const UnswizzlePlan& plan,
                          std::span<u8> output);
