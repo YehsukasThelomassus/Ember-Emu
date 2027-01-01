@@ -17,6 +17,7 @@
 #include "core/perf_stats.h"
 #include "qt_common/config/uisettings.h"
 #include "yuzu/fritchii/ember_adaptive.h"
+#include "yuzu/fritchii/ember_theme.h"
 #include "yuzu/main_window.h"
 
 #ifdef _WIN32
@@ -44,12 +45,12 @@ constexpr int TimesHeight = TimesRows * 26;
 constexpr int Pad = 18;
 constexpr int GraphHeight = 54;
 
-const QColor Panel{0x16, 0x16, 0x1a, 232};
-const QColor Edge{255, 255, 255, 22};
-const QColor Text{0xec, 0xec, 0xf1};
-const QColor Muted{0x9a, 0x9a, 0xa8};
-const QColor Accent{0xa7, 0x8b, 0xfa};
-const QColor Guide{255, 255, 255, 34};
+using EmberTheme::Accent;
+using EmberTheme::Text;
+const QColor Panel = EmberTheme::Alpha(EmberTheme::Ground, 232);
+const QColor Edge = EmberTheme::Alpha(EmberTheme::Text, 26);
+const QColor Muted = EmberTheme::TextSecondary;
+const QColor Guide = EmberTheme::Alpha(EmberTheme::Text, 38);
 
 QFont InterFont(int pixel_size, QFont::Weight weight) {
     QFont font(QStringLiteral("Inter"));
@@ -259,8 +260,7 @@ void PerfOverlay::paintEvent(QPaintEvent*) {
         painter.drawText(QRect(Pad + used_width + 6, top, 60, 22),
                          Qt::AlignLeft | Qt::AlignVCenter, name);
         if (left >= 0) {
-            const QColor Warn{0xf5, 0xb0, 0x4b};
-            painter.setPen(left < warn_below ? Warn : Muted);
+            painter.setPen(left < warn_below ? EmberTheme::Warning : Muted);
             painter.drawText(QRect(right - 140, top, 140, 22), Qt::AlignRight | Qt::AlignVCenter,
                              tr("%1 GB free").arg(left, 0, 'f', 1));
         }

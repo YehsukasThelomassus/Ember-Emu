@@ -1,59 +1,59 @@
-/* Fritchii "Graphite": near-black, one violet accent, Inter. Colours live in the palette
-   (fritchii_ui.cpp); this file shapes the widgets. */
+/* Ember: warm charcoal and one flame orange, Inter. A name after an at sign is a colour of ember_theme.h;
+   this file shapes the widgets. */
 
 QToolTip {
-    background: #1f1f24;
-    color: #ececf1;
-    border: 1px solid #2a2a30;
+    background: @button;
+    color: @text;
+    border: 1px solid @line;
     border-radius: 6px;
     padding: 6px 8px;
 }
 
-QMenuBar { background: #111113; }
+QMenuBar { background: @ground; }
 QMenuBar::item { padding: 6px 10px; background: transparent; border-radius: 6px; }
-QMenuBar::item:selected { background: #1f1f24; }
+QMenuBar::item:selected { background: @button; }
 
 QMenu {
-    background: #1b1b1f;
-    border: 1px solid #2a2a30;
+    background: @raised;
+    border: 1px solid @line;
     border-radius: 10px;
     padding: 6px;
 }
 QMenu::item { padding: 7px 30px 7px 14px; border-radius: 6px; }
-QMenu::item:selected { background: #2b2640; color: #ececf1; }
-QMenu::item:disabled { color: #55555f; }
-QMenu::separator { height: 1px; background: #2a2a30; margin: 5px 8px; }
+QMenu::item:selected { background: @selected; color: @text; }
+QMenu::item:disabled { color: @text-disabled; }
+QMenu::separator { height: 1px; background: @line; margin: 5px 8px; }
 QMenu::indicator { width: 14px; height: 14px; left: 6px; }
 
 QPushButton {
-    background: #1f1f24;
-    border: 1px solid #2a2a30;
+    background: @button;
+    border: 1px solid @line;
     border-radius: 8px;
     padding: 7px 18px;
 }
-QPushButton:hover { background: #26262c; }
-QPushButton:pressed { background: #2b2b32; }
-QPushButton:default { background: #a78bfa; color: #1c1433; border: 1px solid #a78bfa; }
-QPushButton:default:hover { background: #b59dfb; }
-QPushButton:disabled { color: #55555f; background: #18181b; }
+QPushButton:hover { background: @button-hover; }
+QPushButton:pressed { background: @button-pressed; }
+QPushButton:default { background: @accent; color: @on-accent; border: 1px solid @accent; }
+QPushButton:default:hover { background: @accent-hover; }
+QPushButton:disabled { color: @text-disabled; background: @field; }
 
 QLineEdit, QComboBox, QPlainTextEdit, QTextEdit {
-    background: #18181b;
-    border: 1px solid #2a2a30;
+    background: @field;
+    border: 1px solid @line;
     border-radius: 8px;
     padding: 6px 10px;
 }
-QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus { border-color: #a78bfa; }
-QComboBox:hover, QLineEdit:hover { border-color: #3a3a42; }
+QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus { border-color: @accent; }
+QComboBox:hover, QLineEdit:hover { border-color: @line-hover; }
 QComboBox::drop-down { border: none; width: 26px; }
 QComboBox::down-arrow { image: url(:/fritchii/icons/chevron-down.svg); width: 12px; height: 12px; }
 QComboBox QAbstractItemView {
-    background: #1b1b1f;
-    border: 1px solid #2a2a30;
+    background: @raised;
+    border: 1px solid @line;
     padding: 4px;
     outline: none;
-    selection-background-color: #2b2640;
-    selection-color: #ececf1;
+    selection-background-color: @selected;
+    selection-color: @text;
 }
 
 QCheckBox, QRadioButton { spacing: 10px; }
@@ -61,19 +61,33 @@ QCheckBox::indicator {
     width: 16px;
     height: 16px;
     border-radius: 5px;
-    border: 1px solid #3a3a42;
-    background: #18181b;
+    border: 1px solid @line-hover;
+    background: @field;
 }
-QCheckBox::indicator:hover { border-color: #a78bfa; }
+QCheckBox::indicator:hover { border-color: @accent; }
 QCheckBox::indicator:checked {
-    background: #a78bfa;
-    border-color: #a78bfa;
+    background: @accent;
+    border-color: @accent;
     image: url(:/fritchii/icons/check.svg);
 }
-QCheckBox::indicator:disabled { background: #141416; border-color: #26262c; }
+QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 9px;
+    border: 1px solid @line-hover;
+    background: @field;
+}
+QRadioButton::indicator:hover { border-color: @accent; }
+QRadioButton::indicator:checked {
+    border-color: @accent;
+    background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+                                stop: 0 @accent, stop: 0.48 @accent, stop: 0.56 @field, stop: 1 @field);
+}
+QRadioButton::indicator:disabled { border-color: @line; }
+QCheckBox::indicator:disabled { background: @field; border-color: @button-hover; }
 
 QGroupBox {
-    border: 1px solid #222227;
+    border: 1px solid @line-soft;
     border-radius: 12px;
     margin-top: 26px;
     padding: 14px 12px 10px 12px;
@@ -82,46 +96,46 @@ QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
     left: 6px;
-    color: #9a9aa8;
+    color: @text-secondary;
 }
 
 QTabWidget::pane { border: none; }
 QTabBar::tab {
     background: transparent;
-    color: #9a9aa8;
+    color: @text-secondary;
     padding: 8px 14px;
     border: none;
     border-bottom: 2px solid transparent;
 }
-QTabBar::tab:hover { color: #ececf1; }
-QTabBar::tab:selected { color: #ececf1; border-bottom: 2px solid #a78bfa; }
+QTabBar::tab:hover { color: @text; }
+QTabBar::tab:selected { color: @text; border-bottom: 2px solid @accent; }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }
-QScrollBar::handle:vertical { background: #2e2e35; border-radius: 4px; min-height: 32px; margin: 2px; }
-QScrollBar::handle:horizontal { background: #2e2e35; border-radius: 4px; min-width: 32px; margin: 2px; }
-QScrollBar::handle:hover { background: #3a3a42; }
+QScrollBar::handle:vertical { background: @scroll; border-radius: 4px; min-height: 32px; margin: 2px; }
+QScrollBar::handle:horizontal { background: @scroll; border-radius: 4px; min-width: 32px; margin: 2px; }
+QScrollBar::handle:hover { background: @line-hover; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
 QHeaderView::section {
-    background: #111113;
-    color: #9a9aa8;
+    background: @ground;
+    color: @text-secondary;
     border: none;
-    border-bottom: 1px solid #222227;
+    border-bottom: 1px solid @line-soft;
     padding: 6px 10px;
 }
 QTreeView, QListView, QTableView { border: none; outline: none; }
 QTreeView::item, QListView::item { padding: 4px; }
 QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {
-    background: #2b2640;
-    color: #ececf1;
+    background: @selected;
+    color: @text;
 }
 
-QSlider::groove:horizontal { height: 4px; background: #2a2a30; border-radius: 2px; }
-QSlider::sub-page:horizontal { background: #a78bfa; border-radius: 2px; }
+QSlider::groove:horizontal { height: 4px; background: @line; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
 QSlider::handle:horizontal {
-    background: #ececf1;
+    background: @text;
     width: 14px;
     height: 14px;
     margin: -5px 0;
@@ -129,46 +143,46 @@ QSlider::handle:horizontal {
 }
 
 QProgressBar {
-    background: #1f1f24;
+    background: @button;
     border: none;
     border-radius: 4px;
     text-align: center;
-    color: #ececf1;
+    color: @text;
 }
-QProgressBar::chunk { background: #a78bfa; border-radius: 4px; }
+QProgressBar::chunk { background: @accent; border-radius: 4px; }
 
-QStatusBar { background: #0c0c0e; color: #9a9aa8; }
+QStatusBar { background: @rail; color: @text-secondary; }
 QStatusBar::item { border: none; }
-QStatusBar QLabel { color: #9a9aa8; padding: 0 6px; }
+QStatusBar QLabel { color: @text-secondary; padding: 0 6px; }
 QPushButton#TogglableStatusBarButton, QPushButton#DockingStatusBarButton,
 QPushButton#OotFpsStatusBarButton, QPushButton#GPUStatusBarButton,
 QPushButton#RendererStatusBarButton, QPushButton#RefreshButton {
     background: transparent;
     border: none;
-    color: #9a9aa8;
+    color: @text-secondary;
     padding: 3px 10px;
     border-radius: 6px;
 }
 QPushButton#TogglableStatusBarButton:hover, QPushButton#DockingStatusBarButton:hover,
 QPushButton#OotFpsStatusBarButton:hover, QPushButton#GPUStatusBarButton:hover,
 QPushButton#RendererStatusBarButton:hover, QPushButton#RefreshButton:hover {
-    background: #1f1f24;
-    color: #ececf1;
+    background: @button;
+    color: @text;
 }
-QPushButton#OotFpsStatusBarButton { color: #a78bfa; }
+QPushButton#OotFpsStatusBarButton { color: @accent; }
 
 /* Settings sidebar */
 QListWidget#selectorList { background: transparent; border: none; outline: none; }
 QListWidget#selectorList::item { padding: 9px 14px; border-radius: 8px; margin: 1px 0; }
-QListWidget#selectorList::item:hover { background: #1b1b1f; }
-QListWidget#selectorList::item:selected { background: #2b2640; color: #ececf1; }
+QListWidget#selectorList::item:hover { background: @raised; }
+QListWidget#selectorList::item:selected { background: @selected; color: @text; }
 
 /* What's New and the update dialog */
-QLabel#FritchiiDialogTitle { font-size: 24px; font-weight: 500; color: #ececf1; }
+QLabel#FritchiiDialogTitle { font-size: 24px; font-weight: 500; color: @text; }
 QTextBrowser#FritchiiNotes { background: transparent; border: none; font-size: 15px; }
 
 /* Clear old shader caches? (fritchii/cache_cleanup.cpp), Use the recommended settings? */
-QDialog#FritchiiCachePrompt, QDialog#FritchiiSettingsPrompt { background: #111113; }
+QDialog#FritchiiCachePrompt, QDialog#FritchiiSettingsPrompt { background: @ground; }
 QDialog#FritchiiCachePrompt QPushButton, QDialog#FritchiiSettingsPrompt QPushButton {
     min-height: 40px;
     padding: 0 28px;
@@ -178,7 +192,7 @@ QDialog#FritchiiCachePrompt QPushButton, QDialog#FritchiiSettingsPrompt QPushBut
 }
 
 /* Max Resolution on or off (fritchii/max_resolution.cpp) */
-QDialog#FritchiiMaxResPrompt { background: #111113; }
+QDialog#FritchiiMaxResPrompt { background: @ground; }
 QDialog#FritchiiMaxResPrompt QPushButton {
     min-height: 40px;
     padding: 0 28px;
@@ -187,7 +201,7 @@ QDialog#FritchiiMaxResPrompt QPushButton {
     font-weight: 500;
 }
 /* Faster mode for AMD (fritchii/occlusion_offer.cpp) */
-QDialog#FritchiiOcclPrompt { background: #111113; }
+QDialog#FritchiiOcclPrompt { background: @ground; }
 QDialog#FritchiiOcclPrompt QPushButton {
     min-height: 40px;
     padding: 0 28px;
@@ -197,8 +211,8 @@ QDialog#FritchiiOcclPrompt QPushButton {
 }
 /* Ember's windows (fritchii/ember_setup.cpp, ember_adaptive.cpp, ember_report_window.cpp,
    ember_history_window.cpp) */
-QDialog#EmberSetup, QDialog#EmberTuning, QDialog#EmberReport, QDialog#EmberHistory { background: #111113; }
-QDialog#EmberSetup QRadioButton { font-size: 17px; font-weight: 500; color: #ececf1; }
+QDialog#EmberSetup, QDialog#EmberTuning, QDialog#EmberReport, QDialog#EmberHistory { background: @ground; }
+QDialog#EmberSetup QRadioButton { font-size: 17px; font-weight: 500; color: @text; }
 QDialog#EmberSetup QPushButton, QDialog#EmberTuning QPushButton,
 QDialog#EmberReport QPushButton, QDialog#EmberHistory QPushButton {
     min-height: 40px;
@@ -207,55 +221,69 @@ QDialog#EmberReport QPushButton, QDialog#EmberHistory QPushButton {
     font-size: 15px;
     font-weight: 500;
 }
-QFrame#FritchiiMaxResCard { background: #18181b; border: 1px solid #2a2a30; border-radius: 12px; }
-QLabel#FritchiiMaxResSide { font-size: 19px; font-weight: 600; color: #ececf1; }
-QLabel#FritchiiMaxResYours { font-size: 17px; font-weight: 500; color: #a78bfa; }
+QFrame#FritchiiMaxResCard { background: @field; border: 1px solid @line; border-radius: 12px; }
+QLabel#FritchiiMaxResSide { font-size: 19px; font-weight: 600; color: @text; }
+QLabel#FritchiiMaxResYours { font-size: 17px; font-weight: 500; color: @accent; }
 
 /* Switches window (fritchii/switches_window.cpp) */
-QLabel#FritchiiSwitchesSection { font-size: 16px; font-weight: 600; color: #ececf1; }
-QTextEdit#FritchiiSwitchesInUse { background: #141417; color: #c9c9d3; }
-QLabel#FritchiiSwitchesProblems { color: #f87171; font-size: 15px; }
-QLabel#FritchiiSwitchesSaved { color: #a78bfa; font-size: 15px; }
+QLabel#FritchiiSwitchesSection { font-size: 16px; font-weight: 600; color: @text; }
+QTextEdit#FritchiiSwitchesInUse { background: @field; color: @text-soft; }
+QLabel#FritchiiSwitchesProblems { color: @error; font-size: 15px; }
+QLabel#FritchiiSwitchesSaved { color: @accent; font-size: 15px; }
 
 /* Preparing shaders (fritchii/precompile_gate.cpp) */
-QDialog#FritchiiPrepare { background: #111113; }
-QLabel#FritchiiLead { font-size: 16px; color: #c9c9d3; }
-QProgressBar#FritchiiPrepareBar { background: #1f1f24; border: none; border-radius: 6px; }
-QProgressBar#FritchiiPrepareBar::chunk { background: #a78bfa; border-radius: 6px; }
-QLabel#FritchiiStatusNote { color: #a78bfa; padding: 0 10px; }
+QDialog#FritchiiPrepare { background: @ground; }
+QLabel#FritchiiLead { font-size: 16px; color: @text-soft; }
+QProgressBar#FritchiiPrepareBar { background: @button; border: none; border-radius: 6px; }
+QProgressBar#FritchiiPrepareBar::chunk { background: @accent; border-radius: 6px; }
+QLabel#FritchiiStatusNote { color: @accent; padding: 0 10px; }
 
 /* In-game control strip (fritchii/game_controls.cpp) */
 QToolButton#FritchiiStripButton { background: transparent; border: none; border-radius: 10px; }
-QToolButton#FritchiiStripButton:hover { background: #2b2640; }
-QToolButton#FritchiiStripButton:pressed { background: #3a3156; }
+QToolButton#FritchiiStripButton:hover { background: @selected; }
+QToolButton#FritchiiStripButton:pressed { background: @selected-pressed; }
 
 /* Home and rail (fritchii/home.cpp) */
-QWidget#FritchiiRail { background: #0c0c0e; }
+QWidget#FritchiiRail { background: @rail; }
 QToolButton#FritchiiRailButton {
     background: transparent;
     border: none;
     border-radius: 12px;
     padding: 10px;
 }
-QToolButton#FritchiiRailButton:hover { background: #1b1b1f; }
-QToolButton#FritchiiRailButton:checked { background: #1f1b2e; }
-QWidget#FritchiiHome { background: #111113; }
-QLabel#FritchiiHeroTitle { font-size: 30px; font-weight: 500; color: #ececf1; }
-QLabel#FritchiiSection { font-size: 14px; color: #9a9aa8; }
+QToolButton#FritchiiRailButton:hover { background: @raised; }
+QToolButton#FritchiiRailButton:checked { background: @checked; }
+QWidget#FritchiiHome { background: @ground; }
+QLabel#EmberHeroText { font-size: 15px; color: @text-soft; }
+QLabel#FritchiiHeroTitle { font-size: 30px; font-weight: 500; color: @text; }
+QLabel#FritchiiSection { font-size: 14px; font-weight: 500; color: @text-secondary; }
+QLabel#EmberWordmark { font-size: 22px; font-weight: 600; color: @text; }
+QPushButton#EmberCard {
+    background: @raised;
+    border: 1px solid @line-soft;
+    border-radius: 14px;
+    padding: 0;
+    text-align: left;
+}
+QPushButton#EmberCard:hover { background: @button; border-color: @line-hover; }
+QPushButton#EmberCard:pressed { background: @button-pressed; }
+QPushButton#EmberCard:focus { border-color: @accent; }
+QLabel#EmberCardTitle { background: transparent; font-size: 15px; font-weight: 500; color: @text; }
+QLabel#EmberCardText { background: transparent; font-size: 13px; color: @text-secondary; }
 QPushButton#FritchiiPlay {
-    background: #a78bfa;
-    color: #1c1433;
+    background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 1, stop: 0 @accent-light, stop: 1 @accent-deep);
+    color: @on-accent;
     border: none;
     border-radius: 8px;
-    min-height: 44px;
-    max-height: 44px;
-    padding: 0 30px;
-    font-size: 16px;
+    min-height: 50px;
+    max-height: 50px;
+    padding: 0 38px;
+    font-size: 17px;
     font-weight: 500;
 }
 QPushButton#FritchiiLink {
-    background: #1b1b1f;
-    color: #ececf1;
+    background: @raised;
+    color: @text;
     border: none;
     border-radius: 8px;
     min-height: 38px;
@@ -264,11 +292,11 @@ QPushButton#FritchiiLink {
     font-size: 15px;
     font-weight: 500;
 }
-QPushButton#FritchiiLink:hover { background: #26222f; }
-QPushButton#FritchiiLink:pressed { background: #1f1b2e; }
+QPushButton#FritchiiLink:hover { background: @button-hover; }
+QPushButton#FritchiiLink:pressed { background: @checked; }
 QPushButton#FritchiiCoffee {
     background: #ffdd00;
-    color: #1b1b1f;
+    color: @raised;
     border: none;
     border-radius: 8px;
     min-height: 38px;
@@ -279,17 +307,18 @@ QPushButton#FritchiiCoffee {
 }
 QPushButton#FritchiiCoffee:hover { background: #ffe633; }
 QPushButton#FritchiiCoffee:pressed { background: #e6c700; }
-QPushButton#FritchiiPlay:hover { background: #b59dfb; }
-QPushButton#FritchiiPlay:pressed { background: #9a7cf5; }
+QPushButton#FritchiiPlay:hover { background: @accent-hover; }
+QPushButton#FritchiiPlay:focus { border: 2px solid @accent-light; }
+QPushButton#FritchiiPlay:pressed { background: @accent-pressed; }
 QToolButton#FritchiiTile {
     background: transparent;
     border: none;
     border-radius: 12px;
     padding: 8px;
-    color: #c9c9d3;
+    color: @text-soft;
     font-size: 13px;
 }
-QToolButton#FritchiiTile:hover { background: #1b1b1f; color: #ececf1; }
+QToolButton#FritchiiTile:hover { background: @raised; color: @text; }
 
 /* Controls page: tighter buttons, boxes and lists so both button columns and the controller
    preview fit beside each other (text keeps its normal size). */
@@ -298,7 +327,7 @@ QWidget#ConfigureInputPlayer QGroupBox { margin-top: 18px; padding: 8px 6px 6px 
 QWidget#ConfigureInputPlayer QComboBox { padding: 3px 8px; border-radius: 6px; }
 
 /* Good to know (fritchii/known_issues.cpp) */
-QDialog#FritchiiKnownIssues { background: #111113; }
+QDialog#FritchiiKnownIssues { background: @ground; }
 QDialog#FritchiiKnownIssues QPushButton { min-width: 120px; padding: 9px 22px; border-radius: 8px; }
-QLabel#FritchiiKnownIssuesLead { font-size: 17px; font-weight: 600; color: #ececf1; }
-QLabel#FritchiiKnownIssuesFooter { font-size: 15px; color: #a78bfa; }
+QLabel#FritchiiKnownIssuesLead { font-size: 17px; font-weight: 600; color: @text; }
+QLabel#FritchiiKnownIssuesFooter { font-size: 15px; color: @accent; }

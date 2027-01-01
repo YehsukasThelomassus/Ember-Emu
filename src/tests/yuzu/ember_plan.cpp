@@ -70,6 +70,7 @@ TEST_CASE("Recommended on a capable card", "[ember_plan]") {
     CHECK_FALSE(plan.fps30);
     CHECK_FALSE(plan.high_refresh);
     CHECK(plan.occlusion == Occlusion::Full);
+    CHECK(plan.anisotropy == Settings::AnisotropyMode::X16);
     // A 1080p screen shows no more than the game draws by itself.
     CHECK_FALSE(
         MakePlan(Radeon("AMD Radeon RX 6800", 16, 1080), Profile::Recommended).max_resolution);

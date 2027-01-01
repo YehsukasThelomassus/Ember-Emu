@@ -76,6 +76,7 @@
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
 #include "fritchii/occlusion_offer.h"
+#include "fritchii/ember_theme.h"
 #include "fritchii/fritchii_ui.h"
 #include "fritchii/perf_overlay.h"
 #include "fritchii/switches_window.h"
@@ -246,6 +247,12 @@ static inline void ApplyWindowsTitleBarDarkMode(HWND hwnd, bool enabled) {
     if (!hwnd)
         return;
     BOOL val = enabled ? TRUE : FALSE;
+    if (enabled && FritchiiUi::Enabled()) {
+        // 35 = the caption's colour, Windows 11. Older versions ignore it.
+        const QColor ground = EmberTheme::Ground;
+        const COLORREF caption = RGB(ground.red(), ground.green(), ground.blue());
+        DwmSetWindowAttribute(hwnd, 35, &caption, sizeof(caption));
+    }
     // 20 = Win11/21H2+
     if (SUCCEEDED(DwmSetWindowAttribute(hwnd, 20, &val, sizeof(val))))
         return;

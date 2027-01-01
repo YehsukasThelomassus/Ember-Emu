@@ -25,7 +25,7 @@ struct GameControlHooks {
     QList<QMenu*> menus;                ///< the classic menus, behind the last button
 };
 
-/// The in-game control strip: a small Graphite bar at the top centre of the game that shows when
+/// The in-game control strip: a small dark bar at the top centre of the game that shows when
 /// the mouse comes near the top edge, with Pause/Continue, Restart, Stop, Fullscreen and the
 /// classic menus. It hides again a moment after the mouse leaves, never takes the keyboard focus
 /// and stays away while a dialog is open.

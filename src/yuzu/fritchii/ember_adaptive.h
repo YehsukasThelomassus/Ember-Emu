@@ -55,6 +55,9 @@ struct LiveResult {
 /// Tools > Ember Adaptive Tuning: the mode, the last results, and Undo. True as above.
 [[nodiscard]] bool ShowWindow(QWidget* parent, bool game_running);
 
+/// One line for the home page: the last result, or what there is to expect.
+[[nodiscard]] QString StatusText();
+
 /// Auto Setup ran: measure anew.
 void StartOver();
 

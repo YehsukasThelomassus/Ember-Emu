@@ -23,6 +23,7 @@ public:
     u64 ticks_left = 0;
     u64 code_mem_start_address = 0;
     bool code_mem_modified_by_guest = false;
+    std::vector<std::string> interrupts;
 
     bool IsInCodeMem(u64 vaddr) const {
         return vaddr >= code_mem_start_address && vaddr < code_mem_start_address + code_mem.size() * 4;

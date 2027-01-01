@@ -124,6 +124,11 @@ Plan MakePlan(const Facts& facts, Profile profile) {
         } else {
             because("The game adjusts its own sharpness, which suits your graphics best.");
         }
+        if (card == CardClass::Capable) {
+            // "Safe to set at 16x on most GPUs" (the setting's own help).
+            plan.anisotropy = Settings::AnisotropyMode::X16;
+            because("Ground and walls stay sharp into the distance.");
+        }
         break;
     case Profile::BestPicture:
         if (card == CardClass::Capable) {
@@ -147,7 +152,6 @@ Plan MakePlan(const Facts& facts, Profile profile) {
             because("The game adjusts its own sharpness: more would not run well on this PC.");
         }
         if (card == CardClass::Capable || card == CardClass::Light) {
-            // "Safe to set at 16x on most GPUs" (the setting's own help).
             plan.anisotropy = Settings::AnisotropyMode::X16;
             because("Ground and walls stay sharp into the distance.");
         }

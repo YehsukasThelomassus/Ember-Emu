@@ -3,7 +3,7 @@
 
 # Unpacks a release zip into a new folder, starts the program with an empty portable `user` folder and
 # checks that it stays up with a window, writes only to that folder, and closes when asked. Saves a
-# screenshot. It cannot test games or the graphics driver: CI runners have no GPU.
+# screenshots: the first question, the home page and the settings. It cannot test games or the graphics driver: CI runners have no GPU.
 param(
     [Parameter(Mandatory)] [string]$Zip,
     [Parameter(Mandatory)] [string]$Exe,
@@ -31,6 +31,15 @@ function Save-Screen([string]$Path) {
     } catch { Write-Host "::warning::No screenshot: $_" }
 }
 
+# A key for the program's window in front. Only for an unattended runner.
+function Send-Key([string]$Keys) {
+    $shell = New-Object -ComObject WScript.Shell
+    $null = $shell.AppActivate($process.Id)
+    Start-Sleep -Milliseconds 400
+    $shell.SendKeys($Keys)
+    Start-Sleep -Seconds 2
+}
+
 $process = Start-Process -FilePath (Join-Path $app $Exe) -WorkingDirectory $app -PassThru
 $null = $process.Handle # keeps ExitCode readable after the exit
 try {
@@ -52,19 +61,27 @@ try {
     if ($new) { throw "A portable copy wrote outside its folder: $($new -join ', ')" }
     Write-Host "Up for $Seconds s with the window `"$($process.MainWindowTitle)`""
 
-    # First-run dialogs come first, so one request to close may only close a dialog.
+    # The first question keeps the settings when it is closed. Then the home page and the settings.
+    Send-Key '{ESC}'
+    Save-Screen (Join-Path $Out 'home.png')
+    Send-Key '^,'
+    Start-Sleep -Seconds 2
+    Save-Screen (Join-Path $Out 'settings.png')
+    Send-Key '{ESC}'
+
     for ($i = 0; $i -lt 10 -and -not $process.HasExited; $i++) {
         $null = $process.CloseMainWindow()
         $null = $process.WaitForExit(2000)
         $process.Refresh()
     }
-    if ($process.HasExited) {
-        Write-Host "Closed with exit code $($process.ExitCode)"
-        if ($process.ExitCode -ne 0) { throw "The program closed with exit code $($process.ExitCode)" }
-    } else {
+    $log = Get-ChildItem (Join-Path $app 'user') -Recurse -File -Filter '*log*.txt' | Select-Object -First 1
+    if ($log) { Copy-Item $log.FullName (Join-Path $Out 'log.txt') }
+    if (-not $process.HasExited) {
         Save-Screen (Join-Path $Out 'after-close.png')
-        Write-Host '::warning::The program did not close within 20 s of being asked (see after-close.png)'
+        throw 'The program did not close within 20 s of being asked (see after-close.png)'
     }
+    Write-Host "Closed with exit code $($process.ExitCode)"
+    if ($process.ExitCode -ne 0) { throw "The program closed with exit code $($process.ExitCode)" }
 } finally {
     if (-not $process.HasExited) { $process.Kill() }
 }

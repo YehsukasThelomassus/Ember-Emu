@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 #include <QWidget>
 #include "common/common_types.h"
 
@@ -18,6 +19,16 @@ class QTimer;
 class QToolButton;
 
 namespace FritchiiUi {
+
+class HeroPanel;
+
+/// One of the home page's cards: what it is, how it stands now, and the window behind it.
+struct HomeCard {
+    QString icon;
+    QString title;
+    std::function<QString()> text; ///< asked each time the page is shown
+    std::function<void()> open;
+};
 
 /// What the home screen asks the main window to do.
 struct HomeHooks {
@@ -34,12 +45,13 @@ struct HomeHooks {
     std::function<bool()> emulation_running;
     QStandardItemModel* model = nullptr;
     QMenu* help_menu = nullptr;
+    std::vector<HomeCard> cards;  ///< in a row under the game
     QList<QMenu*> classic_menus;  ///< File, Game, View, Tools, Help behind the rail's menu button
 };
 
-/// The Fritchii main screen: a left icon rail (Library, Settings, Help, and the classic menus
-/// behind a button) and a home page with one big card for Ocarina of Time (or the first game)
-/// and the other games in a small row. The classic game list stays one click away
+/// The main screen: a left icon rail (Library, Settings, Help, and the classic menus behind a
+/// button) and a home page with Ocarina of Time (or the first game) in a panel lit by its own
+/// cover, the cards for what Ember looks after, and the other games in a small row. The classic game list stays one click away
 /// ("All games"); the main window keeps managing it as before.
 class Home : public QObject {
     Q_OBJECT
@@ -61,6 +73,8 @@ private:
 
     QWidget* MakeRail();
     QWidget* MakePage();
+    QWidget* MakeCards();
+    void RefreshCards();
     QToolButton* RailButton(const QString& icon, const QString& tip);
 
     QMainWindow* window;
@@ -71,8 +85,12 @@ private:
     QWidget* rail = nullptr;
     QWidget* page = nullptr;
     QToolButton* library_button = nullptr;
+    HeroPanel* hero_panel = nullptr;
+    std::vector<QLabel*> card_texts;
+    QLabel* games_title = nullptr;
     QLabel* cover = nullptr;
     QLabel* title = nullptr;
+    QLabel* subtitle = nullptr;
     QPushButton* play = nullptr;
     QHBoxLayout* row = nullptr;
     QWidget* row_box = nullptr;
