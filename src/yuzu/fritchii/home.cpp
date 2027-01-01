@@ -369,6 +369,7 @@ QWidget* Home::MakePage() {
     layout->addSpacing(20);
 
     hero_panel = new HeroPanel(page);
+    hero_panel->setMinimumHeight(CoverSize + 56);
     auto* hero = new QHBoxLayout(hero_panel);
     hero->setContentsMargins(30, 28, 30, 28);
     hero->setSpacing(32);
