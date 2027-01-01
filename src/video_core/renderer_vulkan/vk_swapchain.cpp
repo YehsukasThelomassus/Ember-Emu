@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #ifdef __ANDROID__
@@ -141,8 +143,7 @@ void Swapchain::Create(
     height = height_;
     surface = surface_;
 
-    const auto physical_device = device.GetPhysical();
-    const auto capabilities{physical_device.GetSurfaceCapabilitiesKHR(VkSurfaceKHR(surface))};
+    const auto capabilities{QuerySurface()};
     if (capabilities.maxImageExtent.width == 0 || capabilities.maxImageExtent.height == 0) {
         return;
     }
@@ -292,6 +293,51 @@ u64 Swapchain::Present(VkSemaphore render_semaphore) {
     return queued ? present_id : 0;
 }
 
+VkSurfaceCapabilitiesKHR Swapchain::QuerySurface() {
+    const bool was_unknown = std::exchange(surface_unknown, false);
+    try {
+        return device.GetPhysical().GetSurfaceCapabilitiesKHR(VkSurfaceKHR(surface));
+    } catch (const vk::Exception& exception) {
+        if (exception.GetResult() != VK_ERROR_UNKNOWN) {
+            throw;
+        }
+    }
+    // AMD's Windows driver answers this while no monitor is on (switched off, unplugged, a KVM
+    // switch), and the exception ended the game. A swapchain of the window's size is accepted and
+    // presents as usual, so go on with that, and ask again once a second (SurfaceIsBack).
+    if (!was_unknown) {
+        LOG_WARNING(Render_Vulkan, "The driver can't describe the window's surface (no monitor "
+                                   "on?), presenting at the window's size until it can");
+    }
+    surface_unknown = true;
+    next_surface_query = std::chrono::steady_clock::now() + std::chrono::seconds{1};
+    constexpr u32 any_size{(std::numeric_limits<u32>::max)()};
+    const u32 largest = width != 0 && height != 0 ? 16384 : 0; // No size: no swapchain, as before
+    return VkSurfaceCapabilitiesKHR{
+        .minImageCount = 2,
+        .maxImageCount = 0,
+        .currentExtent{.width = any_size, .height = any_size},
+        .minImageExtent{.width = 1, .height = 1},
+        .maxImageExtent{.width = largest, .height = largest},
+        .maxImageArrayLayers = 1,
+        .supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .supportedCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        .supportedUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    };
+}
+
+bool Swapchain::SurfaceIsBack() {
+    if (!surface_unknown || std::chrono::steady_clock::now() < next_surface_query) {
+        return false;
+    }
+    void(QuerySurface());
+    if (!surface_unknown) {
+        LOG_INFO(Render_Vulkan, "The driver describes the window's surface again");
+    }
+    return !surface_unknown;
+}
+
 void Swapchain::CreateSwapchain(const VkSurfaceCapabilitiesKHR& capabilities) {
     const auto physical_device{device.GetPhysical()};
     const auto formats{physical_device.GetSurfaceFormatsKHR(VkSurfaceKHR(surface))};
@@ -383,7 +429,7 @@ void Swapchain::CreateSwapchain(const VkSurfaceCapabilitiesKHR& capabilities) {
         swapchain_ci.flags |= VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
     }
     // Request the size again to reduce the possibility of a TOCTOU race condition.
-    const auto updated_capabilities = physical_device.GetSurfaceCapabilitiesKHR(VkSurfaceKHR(surface));
+    const auto updated_capabilities = QuerySurface();
     swapchain_ci.imageExtent = ChooseSwapExtent(updated_capabilities, width, height);
     // Don't add code within this and the swapchain creation.
     swapchain = device.GetLogical().CreateSwapchainKHR(swapchain_ci);

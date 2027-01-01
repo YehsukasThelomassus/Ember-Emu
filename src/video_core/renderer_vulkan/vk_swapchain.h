@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <vector>
 
 #include "common/common_types.h"
@@ -66,6 +67,10 @@ public:
         return is_outdated;
     }
 
+    /// True once the driver describes the surface again after it could not (no monitor was on): the
+    /// swapchain should be made again. Asks the driver at most once a second, and only then.
+    bool SurfaceIsBack();
+
     /// Returns true when the swapchain is suboptimal.
     bool IsSubOptimal() const {
         return is_suboptimal;
@@ -124,6 +129,8 @@ public:
     }
 
 private:
+    /// The surface's capabilities, or stand-ins with the window's size while the driver has none.
+    VkSurfaceCapabilitiesKHR QuerySurface();
     void CreateSwapchain(const VkSurfaceCapabilitiesKHR& capabilities);
     void CreateSemaphores();
     void CreateImageViews();
@@ -162,6 +169,9 @@ private:
 
     bool is_outdated{};
     bool is_suboptimal{};
+
+    bool surface_unknown{}; ///< The driver could not describe the surface (see QuerySurface)
+    std::chrono::steady_clock::time_point next_surface_query{};
 };
 
 } // namespace Vulkan
