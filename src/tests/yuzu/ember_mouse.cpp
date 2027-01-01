@@ -186,6 +186,32 @@ TEST_CASE("Mouse: aiming turns by the distance moved", "[ember_mouse]") {
     CHECK(r.h.stick == StickCentre);
 }
 
+TEST_CASE("Mouse: aiming feels like the helper's", "[ember_mouse]") {
+    // The stick (0..255) after so many ms, with 2 right and 1 up in each of the first 60. Recorded
+    // from the port after it had matched the helper step by step.
+    struct Look {
+        int ms, x, y;
+    };
+    constexpr std::array<Look, 13> looks{
+        {{2, 157, 142}, {5, 179, 153}, {10, 212, 170}, {20, 241, 184}, {60, 241, 184},
+          {120, 241, 184}, {160, 173, 150}, {200, 149, 138}, {240, 144, 135}, {280, 127, 127},
+          {320, 127, 127}, {360, 127, 127}, {400, 127, 127}}};
+    Run r;
+    r.in.aim_held = true;
+    r.For(1);
+    for (int ms = 1, i = 0; ms <= 400; ++ms) {
+        r.in.dx = ms <= 60 ? 2 : 0;
+        r.in.dy = ms <= 60 ? -1 : 0;
+        r.For(1);
+        if (ms == looks[i].ms) {
+            INFO(ms);
+            CHECK(static_cast<int>(r.h.stick & 0xFF) == looks[i].x);
+            CHECK(static_cast<int>(r.h.stick >> 8) == looks[i].y);
+            i = std::min(i + 1, static_cast<int>(looks.size()) - 1);
+        }
+    }
+}
+
 TEST_CASE("Mouse: speed and acceleration keys", "[ember_mouse]") {
     Run r;
     CHECK(r.h.level == 7);
@@ -535,6 +561,8 @@ TEST_CASE("Mouse: the old bindings are never lost", "[ember_mouse]") {
         std::ifstream in{folder.path / "ember-bindings-older.txt", std::ios::binary};
         return Ember::ReadBindings(std::string{std::istreambuf_iterator<char>{in}, {}});
     };
+    CHECK_FALSE(backup.Load());
+    REQUIRE(backup.Keep(layout, layout)); // in use already: that is nobody's old binding
     CHECK_FALSE(backup.Load());
     REQUIRE(backup.Keep(first, layout));
     CHECK(backup.Load() == first);
