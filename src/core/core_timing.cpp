@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <tuple>
+#include <utility>
 #include "common/cpu_features.h"
 #include "common/cpu_features.h"
 
@@ -230,6 +231,11 @@ void MaybeLogTimerStats(s64 now) {
 }
 
 } // Anonymous namespace
+
+/// The timing whose callback this thread is running (Advance). An event scheduled by a callback
+/// needs no wake: Advance looks at the queue again before it returns the next time to wait for.
+/// The wake only ended the timer thread's next sleep at once, for nothing.
+thread_local const CoreTiming* t_advancing{};
 
 constexpr s64 MAX_SLICE_LENGTH = 10000;
 
@@ -484,7 +490,9 @@ void CoreTiming::ScheduleEvent(std::chrono::nanoseconds ns_into_future,
         (*h).handle = h;
     }
 
-    Wake();
+    if (t_advancing != this) {
+        Wake();
+    }
 }
 
 void CoreTiming::ScheduleLoopingEvent(std::chrono::nanoseconds start_time,
@@ -500,7 +508,9 @@ void CoreTiming::ScheduleLoopingEvent(std::chrono::nanoseconds start_time,
         (*h).handle = h;
     }
 
-    Wake();
+    if (t_advancing != this) {
+        Wake();
+    }
 }
 
 void CoreTiming::UnscheduleEvent(const std::shared_ptr<EventType>& event_type,
@@ -572,6 +582,10 @@ u64 CoreTiming::GetGPUTicks() const {
 
 std::optional<s64> CoreTiming::Advance() {
     std::scoped_lock lock{advance_lock, basic_lock};
+    const CoreTiming* const outer_advancing = std::exchange(t_advancing, this);
+    SCOPE_EXIT {
+        t_advancing = outer_advancing;
+    };
     global_timer = GetGlobalTimeNs().count();
     u64 run_in_pass = 0;
     SCOPE_EXIT {

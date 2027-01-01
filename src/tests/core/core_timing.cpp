@@ -4,12 +4,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <chrono>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 
 #include "core/core.h"
 #include "core/core_timing.h"
@@ -79,6 +81,40 @@ TEST_CASE("CoreTiming discards expired event types before dispatching live event
 
     CHECK_FALSE(timing.Advance().has_value());
     CHECK(calls == 1);
+}
+
+TEST_CASE("CoreTiming runs events that a callback schedules without a wake", "[core]") {
+    using namespace std::chrono_literals;
+    ScopeInit guard;
+    auto& core_timing = guard.core_timing;
+    std::atomic<int> repeats{};
+    std::atomic<int> earlier{};
+    std::atomic<bool> in_order{true};
+    const auto other = Core::Timing::CreateEvent(
+        "other", [&](s64, std::chrono::nanoseconds) -> std::optional<std::chrono::nanoseconds> {
+            // Each was due before the repeat that was scheduled with it.
+            in_order = in_order && repeats == ++earlier;
+            return std::nullopt;
+        });
+    std::shared_ptr<Core::Timing::EventType> repeat;
+    repeat = Core::Timing::CreateEvent(
+        "repeat", [&](s64, std::chrono::nanoseconds) -> std::optional<std::chrono::nanoseconds> {
+            if (++repeats < 20) {
+                core_timing.ScheduleEvent(2ms, repeat);
+                core_timing.ScheduleEvent(200us, other);
+            }
+            return std::nullopt;
+        });
+    core_timing.SyncPause(false);
+    core_timing.ScheduleEvent(0ns, repeat);
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while ((repeats < 20 || earlier < 19) && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(1ms);
+    }
+    core_timing.SyncPause(true);
+    CHECK(repeats == 20);
+    CHECK(earlier == 19);
+    CHECK(in_order);
 }
 
 TEST_CASE("CoreTiming[BasicOrder]", "[core]") {
