@@ -308,6 +308,14 @@ bool HasDecoration(const std::vector<u32>& code, spv::Decoration decoration) {
     });
 }
 
+bool HasBuiltIn(const std::vector<u32>& code, spv::BuiltIn built_in) {
+    return std::ranges::any_of(Instructions(code), [&](const Instruction& inst) {
+        return inst.op == spv::Op::OpDecorate && inst.operands.size() > 2 &&
+               inst.operands[1] == static_cast<u32>(spv::Decoration::BuiltIn) &&
+               inst.operands[2] == static_cast<u32>(built_in);
+    });
+}
+
 // Ids decorated with decoration (and, when given, that decoration's operand).
 std::vector<u32> Decorated(const std::vector<u32>& code, spv::Decoration decoration,
                            std::optional<u32> value = std::nullopt) {
