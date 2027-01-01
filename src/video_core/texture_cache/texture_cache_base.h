@@ -373,6 +373,9 @@ public:
     /// @param is_clear True when the render targets are being used for clears
     void UpdateRenderTargets(bool is_clear);
 
+    /// One pass of UpdateRenderTargets.
+    void PrepareRenderTargets(bool is_clear);
+
     /// Whether a bound render target has no image because the device ran out of memory for it
     /// (FindRenderTargetView gave the null view, which only happens when JoinImages could not
     /// allocate the image). A draw or clear into it must be skipped: the null view is no depth
@@ -1545,6 +1548,9 @@ private:
     u32 rt_active_mask = 0;
     std::array<ImageId, 8> rt_image_id{};
     ImageId rt_depth_image_id{};
+    /// SynchronizeAliases took an image back to its own size because an alias's scaled copy got no
+    /// memory. If it is a render target, the others have to follow (UpdateRenderTargets).
+    bool alias_refused_scale = false;
     u64 texture_bindings_serial = 0;
     u64 last_feedback_loop_serial = 0;
     u64 last_feedback_texture_serial = 0;

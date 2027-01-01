@@ -142,6 +142,9 @@ struct ImageBase {
     std::vector<std::pair<u64, u64>> dirty_ranges;
     u64 scale_tick = 0;
     bool has_scaled = false;
+    /// Its scaled copy got no memory, or the host can't scale it: the image stays at its own size
+    /// and never asks again.
+    bool scale_refused = false;
 
     size_t channel = 0;
 
