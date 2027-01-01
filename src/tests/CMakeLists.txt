@@ -53,6 +53,7 @@ add_executable(tests
     core/nup_validation.cpp
     core/nx_archive.cpp
     frontend_common/nx_archive.cpp
+    ../frontend_common/nx_archive.cpp
     input_common/calibration_lifetime.cpp
     input_common/tas_input.cpp
     video_core/ampere_logged_numeric.cpp

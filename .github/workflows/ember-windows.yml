@@ -129,7 +129,7 @@ jobs:
         run: ./tools/windows/install-llvm.ps1
 
       - name: Save LLVM
-        if: github.ref == 'refs/heads/ember' && steps.llvm-cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/ember' || github.ref == 'refs/heads/ember-next') && steps.llvm-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -233,7 +233,7 @@ jobs:
             "-DLICHII_SRC_COMPILE_OPTIONS=$src_flags"
 
       - name: Save dependency downloads
-        if: github.ref == 'refs/heads/ember' && steps.cpm-cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/ember' || github.ref == 'refs/heads/ember-next') && steps.cpm-cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -258,7 +258,7 @@ jobs:
         run: grep -nE -m 60 'error:|FAILED:|undefined symbol|CMake Error' "$RUNNER_TEMP/build.log" || true
 
       - name: Save compiler objects
-        if: always() && github.ref == 'refs/heads/ember' && steps.compiler-cache.outcome == 'success'
+        if: always() && (github.ref == 'refs/heads/ember' || github.ref == 'refs/heads/ember-next') && steps.compiler-cache.outcome == 'success'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -452,7 +452,7 @@ jobs:
           ccache --show-stats
 
       - name: Save downloads and objects
-        if: always() && github.ref == 'refs/heads/ember' && steps.cache.outcome == 'success'
+        if: always() && (github.ref == 'refs/heads/ember' || github.ref == 'refs/heads/ember-next') && steps.cache.outcome == 'success'
         continue-on-error: true
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -461,7 +461,9 @@ jobs:
             .ccache
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+      # Also when one of the programs didn't build: the others still say something, and the job stays failed.
       - name: Run
+        if: ${{ !cancelled() }}
         run: ctest --test-dir build/tests --output-on-failure --no-tests=error --timeout 900 --parallel 4
 
   publish:
