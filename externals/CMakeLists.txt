@@ -142,7 +142,24 @@ if(ENABLE_CUBEB)
     endif()
 endif()
 
-if (NOT YUZU_USE_BUNDLED_SDL3)
+# libusb, before SDL3 so a source-built SDL3 can use it
+if (ENABLE_LIBUSB)
+    add_subdirectory(libusb)
+endif()
+
+# The prebuilt SDL3 lacks the raw Switch 2 rumble path and, on Windows, libusb too.
+# Linux needs the libusb enumeration fix (Lichii #3350).
+if (ENABLE_LIBUSB AND YUZU_USE_BUNDLED_SDL3 AND (MSVC OR LINUX))
+    message(STATUS "Building SDL3 with libusb for Switch 2 controllers")
+    AddJsonPackage(NAME sdl3 FORCE_BUNDLED_PACKAGE ON OPTIONS
+        "SDL_SHARED OFF"
+        "SDL_STATIC ON"
+        "SDL_INSTALL OFF"
+        "SDL_TEST_LIBRARY OFF"
+        "SDL_HIDAPI ON"
+        "SDL_HIDAPI_LIBUSB ON"
+        "SDL_HIDAPI_LIBUSB_SHARED OFF")
+elseif (NOT YUZU_USE_BUNDLED_SDL3)
     if (NOT WIN32)
         # Yuzu itself needs: Atomic Audio Events Joystick Haptic Sensor Threads Timers
         # Since 2.0.18 Atomic+Threads required for HIDAPI/libusb (see https://github.com/libsdl-org/SDL/issues/5095)
@@ -163,7 +180,7 @@ if (NOT YUZU_USE_BUNDLED_SDL3)
         set(SDL_FILE ON)
     endif()
 
-    AddJsonPackage(sdl3)
+    AddJsonPackage(NAME sdl3 OPTIONS "SDL_INSTALL OFF")
 else()
     message(STATUS "Using bundled SDL3")
     AddJsonPackage(sdl3-ci)
@@ -257,11 +274,6 @@ endif()
 
 # Glad
 add_subdirectory(glad)
-
-# libusb
-if (ENABLE_LIBUSB)
-    add_subdirectory(libusb)
-endif()
 
 # VMA
 AddJsonPackage(vulkan-memory-allocator)
