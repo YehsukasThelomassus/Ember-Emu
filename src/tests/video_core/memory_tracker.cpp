@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <memory>
+#include <random>
 #include <stdexcept>
 #include "common/container/unordered_map.h"
 #include <tuple>
@@ -776,4 +778,53 @@ TEST_CASE("MemoryTracker: Deferred page caching applies in order", "[video_core]
 
     deferred.ApplyAll();
     REQUIRE(rasterizer.UpdateCalls() == calls + 3);
+}
+
+TEST_CASE("MemoryTracker: a question within one word agrees with the walk", "[video_core]") {
+    RasterizerInterface rasterizer;
+    std::unique_ptr<MemoryTracker> memory_track(new MemoryTracker(rasterizer));
+    constexpr u64 word = PAGE * 64;
+    // Two words of a manager, and a place whose manager nobody made yet.
+    std::mt19937 random{20270101};
+    memory_track->UnmarkRegionAsCpuModified(c, word * 2);
+    for (u32 step = 0; step < 4000; ++step) {
+        const VAddr page = c + (random() % 128) * PAGE;
+        switch (random() % 5) {
+        case 0:
+            memory_track->MarkRegionAsCpuModified(page, PAGE);
+            break;
+        case 1:
+            memory_track->UnmarkRegionAsCpuModified(page, PAGE);
+            break;
+        case 2:
+            memory_track->MarkRegionAsGpuModified(page, PAGE);
+            break;
+        case 3:
+            memory_track->UnmarkRegionAsGpuModified(page, PAGE);
+            break;
+        default:
+            memory_track->CachedCpuWrite(page, PAGE);
+            break;
+        }
+        const u64 offset = random() % (word * 2 - 1);
+        const u64 size = 1 + random() % (std::min<u64>)(word * 2 - offset, PAGE * 5);
+        bool cpu = false;
+        bool gpu = false;
+        bool clean = true;
+        for (u64 at = offset / PAGE; at <= (offset + size - 1) / PAGE; ++at) {
+            // Two pages that lie in different words take the walk.
+            const auto [cpu_begin, cpu_end] = memory_track->ModifiedCpuRegion(c + at * PAGE, PAGE);
+            const auto [gpu_begin, gpu_end] = memory_track->ModifiedGpuRegion(c + at * PAGE, PAGE);
+            cpu |= cpu_begin < cpu_end;
+            gpu |= gpu_begin < gpu_end;
+            clean &= memory_track->IsRegionSyncClean(c + at * PAGE, PAGE);
+        }
+        REQUIRE(memory_track->IsRegionCpuModified(c + offset, size) == cpu);
+        REQUIRE(memory_track->IsRegionGpuModified(c + offset, size) == gpu);
+        REQUIRE(memory_track->IsRegionSyncClean(c + offset, size) == clean);
+    }
+    constexpr VAddr unknown = c + (u64{64} << 22);
+    CHECK_FALSE(memory_track->IsRegionGpuModified(unknown, 16));
+    CHECK(memory_track->IsRegionCpuModified(unknown, 16));
+    CHECK_FALSE(memory_track->IsRegionSyncClean(unknown, 16));
 }

@@ -50,8 +50,35 @@ public:
         });
     }
 
+    /// Whether the region's pages all have their bits in one word of one manager. Most buffer
+    /// bindings do, and each draw asks about several.
+    [[nodiscard]] static constexpr bool FitsSingleWord(VAddr addr, u64 size) noexcept {
+        if (size == 0) {
+            return false;
+        }
+        const VAddr last = addr + size - 1;
+        return last >= addr && addr / BYTES_PER_WORD == last / BYTES_PER_WORD &&
+               (addr >> HIGHER_PAGE_BITS) < NUM_HIGH_PAGES;
+    }
+
+    /// The region's bits in that word.
+    [[nodiscard]] static constexpr u64 WordMask(VAddr addr, u64 size) noexcept {
+        const u64 first_bit = (addr % BYTES_PER_WORD) / BYTES_PER_PAGE;
+        const u64 last_bit = ((addr + size - 1) % BYTES_PER_WORD) / BYTES_PER_PAGE;
+        const u64 count = last_bit - first_bit + 1;
+        return (count == 64 ? ~u64{0} : (u64{1} << count) - 1) << first_bit;
+    }
+
     /// Returns true if a region has been modified from the CPU
     [[nodiscard]] bool IsRegionCpuModified(VAddr query_cpu_addr, u64 query_size) noexcept {
+        if (FitsSingleWord(query_cpu_addr, query_size)) [[likely]] {
+            if (const Manager* const manager = top_tier[query_cpu_addr >> HIGHER_PAGE_BITS])
+                [[likely]] {
+                const size_t word = (query_cpu_addr & HIGHER_PAGE_MASK) / BYTES_PER_WORD;
+                return (manager->Span(Type::CPU)[word] & WordMask(query_cpu_addr, query_size)) !=
+                       0;
+            }
+        }
         return IteratePages<true>(query_cpu_addr, query_size, [](Manager* manager, u64 offset, size_t size) {
             return manager->IsRegionModified(Type::CPU, offset, size);
         });
@@ -62,6 +89,14 @@ public:
     /// of its forms) finds and changes nothing: it uploads the first and re-tracks both. Missing
     /// managers are created, as the walk creates them (all dirty: not clean).
     [[nodiscard]] bool IsRegionSyncClean(VAddr query_cpu_addr, u64 query_size) noexcept {
+        if (FitsSingleWord(query_cpu_addr, query_size)) [[likely]] {
+            if (const Manager* const manager = top_tier[query_cpu_addr >> HIGHER_PAGE_BITS])
+                [[likely]] {
+                const size_t word = (query_cpu_addr & HIGHER_PAGE_MASK) / BYTES_PER_WORD;
+                return ((manager->Span(Type::CPU)[word] | manager->Span(Type::Untracked)[word]) &
+                        WordMask(query_cpu_addr, query_size)) == 0;
+            }
+        }
         return !IteratePages<true>(query_cpu_addr, query_size,
                                    [](Manager* manager, u64 offset, size_t size) {
                                        return manager->IsRegionModified(Type::CPU, offset, size) ||
@@ -91,6 +126,15 @@ public:
 
     /// Returns true if a region has been modified from the GPU
     [[nodiscard]] bool IsRegionGpuModified(VAddr query_cpu_addr, u64 query_size) noexcept {
+        if (FitsSingleWord(query_cpu_addr, query_size)) [[likely]] {
+            const Manager* const manager = top_tier[query_cpu_addr >> HIGHER_PAGE_BITS];
+            if (manager == nullptr) {
+                return false;
+            }
+            const size_t word = (query_cpu_addr & HIGHER_PAGE_MASK) / BYTES_PER_WORD;
+            return (manager->Span(Type::GPU)[word] & ~manager->Span(Type::Untracked)[word] &
+                    WordMask(query_cpu_addr, query_size)) != 0;
+        }
         return IteratePages<false>(query_cpu_addr, query_size, [](Manager* manager, u64 offset, size_t size) {
             return manager->IsRegionModified(Type::GPU, offset, size);
         });
