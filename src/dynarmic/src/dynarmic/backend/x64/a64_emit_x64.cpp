@@ -629,6 +629,7 @@ A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_in
             }
         }
     }
+    code.shorter_integer_code = conf.shorter_integer_code;
     code.PreludeComplete();
     ClearFastDispatchTable();
 
@@ -642,6 +643,36 @@ A64EmitX64::A64EmitX64(BlockOfCode& code, A64::UserConfig conf, A64::Jit* jit_in
 A64EmitX64::~A64EmitX64() {
     if (state_refs == 2 && state_ref_blocks != 0) {
         LogStateRefs("at the end");
+    }
+}
+
+void A64EmitX64::FoldScaledShifts(IR::Block& block) {
+    for (auto& inst : block.Instructions()) {
+        const auto op = inst.GetOpcode();
+        if ((op != IR::Opcode::Add64 && op != IR::Opcode::Add32) || inst.HasAssociatedPseudoOperation()) {
+            continue;
+        }
+        const IR::Value carry = inst.GetArg(2);
+        if (!carry.IsImmediate() || carry.GetU1()) {
+            continue;
+        }
+        const auto expected = op == IR::Opcode::Add64 ? IR::Opcode::LogicalShiftLeft64 : IR::Opcode::LogicalShiftLeft32;
+        for (size_t index = 0; index < 2; ++index) {
+            const IR::Value other = inst.GetArg(1 - index);
+            const IR::Value candidate = inst.GetArg(index);
+            if (other.IsImmediate() || candidate.IsImmediate()) {
+                continue;
+            }
+            const IR::Inst* const shift = candidate.GetInst();
+            if (shift->GetOpcode() != expected || shift->UseCount() != 1 || shift->HasAssociatedPseudoOperation() ||
+                shift->GetArg(0).IsImmediate() || !shift->GetArg(1).IsImmediate()) {
+                continue;
+            }
+            if (const u8 amount = shift->GetArg(1).GetU8(); amount >= 1 && amount <= 3) {
+                code.folded_scaled_shifts.emplace_back(shift, u8(1u << amount));
+                break;
+            }
+        }
     }
 }
 
@@ -669,6 +700,11 @@ A64EmitX64::BlockDescriptor A64EmitX64::Emit(IR::Block& block, bool chained) noe
     // previous block's, never recorded.
     const bool track_host_flags = flag_branch_mode != 0;
     ctx.track_host_flags = track_host_flags;
+
+    code.folded_scaled_shifts.clear();
+    if (conf.shorter_integer_code) {
+        FoldScaledShifts(block);
+    }
 
     // Start emitting.
     if (!chained) {
@@ -1359,6 +1395,13 @@ void A64EmitX64::EmitA64SetW(A64EmitContext& ctx, IR::Inst* inst) {
     if (args[1].FitsInImmediateS32()) {
         code.mov(addr, args[1].GetImmediateS32());
     } else {
+        if (conf.shorter_integer_code && !args[1].IsLastUse(ctx.reg_alloc)) {
+            const Xbyak::Reg64 source = ctx.reg_alloc.UseGpr(code, args[1]);
+            const Xbyak::Reg64 extended = ctx.reg_alloc.ScratchGpr(code);
+            code.mov(extended.cvt32(), source.cvt32());
+            code.mov(addr, extended);
+            return;
+        }
         // TODO: zext tracking, xmm variant
         const Xbyak::Reg64 to_store = ctx.reg_alloc.UseScratchGpr(code, args[1]);
         code.mov(to_store.cvt32(), to_store.cvt32());

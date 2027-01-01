@@ -56,6 +56,9 @@ public:
 
     void ClearCache() override;
 
+    /// shorter_integer_code: lists the block's shifts whose add applies them (BlockOfCode).
+    void FoldScaledShifts(IR::Block& block);
+
     void InvalidateCacheRanges(const boost::icl::interval_set<u64>& ranges);
 
 //protected:

@@ -511,6 +511,13 @@ void ArmDynarmic64::MakeJit(Common::PageTable* page_table, std::size_t address_s
     }
 #endif
 
+#if defined(ARCHITECTURE_x86_64)
+    // FRITCHII_JIT_SHORT_INTEGER (boot, default 1): shorter x64 code for integer adds, W writes and
+    // zero extensions (Ember, from Lichii #4322); 0 = 6.5's code.
+    const char* const short_integer = std::getenv("FRITCHII_JIT_SHORT_INTEGER");
+    config.shorter_integer_code = short_integer == nullptr || short_integer[0] != '0';
+#endif
+
     // Code cache size
 #if defined(ARCHITECTURE_arm64) || defined(__sun__) || defined(__NetBSD__) || defined(__DragonFly__) || defined(__OpenBSD__)
     config.code_cache_size = std::uint32_t(128_MiB);

@@ -428,6 +428,7 @@ bool SameCodeShape(const UserConfig& a, const UserConfig& b) {
            a.inline_cntpct_spin_ticks == b.inline_cntpct_spin_ticks && a.check_halt_on_memory_access == b.check_halt_on_memory_access &&
            a.enable_cycle_counting == b.enable_cycle_counting && (a.tpidr_el0 == nullptr) == (b.tpidr_el0 == nullptr) &&
            (a.tpidrro_el0 == nullptr) == (b.tpidrro_el0 == nullptr) &&
+           a.shorter_integer_code == b.shorter_integer_code &&
            a.very_verbose_debugging_output == b.very_verbose_debugging_output;
 }
 
