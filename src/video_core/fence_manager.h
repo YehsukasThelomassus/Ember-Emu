@@ -399,7 +399,13 @@ protected:
 
     virtual ~FenceManager() {
         if constexpr (can_async_check) {
-            fence_thread.request_stop();
+            {
+                // Under guard, as the fencing thread reads it before it sleeps: requested between
+                // that read and the sleep, the stop and its notify were lost, and the join never
+                // returned (closing a game, once in a while).
+                std::scoped_lock lock{guard};
+                fence_thread.request_stop();
+            }
             cv.notify_all();
             fence_thread.join();
         }
