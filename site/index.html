@@ -21,6 +21,7 @@
 <header class="bar">
   <a class="brand" href="./"><img src="ember.svg" alt="" width="28" height="28">Ember</a>
   <nav aria-label="Main">
+    <a href="#focus">Features</a>
     <a href="#install">Install</a>
     <a href="#changes">Changes</a>
     <a href="#faq">Questions</a>
@@ -33,12 +34,34 @@
   <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <img class="flame" src="ember.svg" alt="" width="150" height="150">
   <h1>Built for one kind of PC. Yours, if it's red.</h1>
-  <p class="lead">Ember is a Switch and Switch 2 emulator for Windows 11 with AMD Radeon graphics: an unofficial build based on Fritchii 6.5, with a short list of reviewed fixes.</p>
+  <p class="lead">Ember is a Switch and Switch 2 emulator for Windows 11 with AMD Radeon graphics: an unofficial build based on Fritchii 6.5 that sets itself up, plays with mouse and keyboard, and shows you how it really runs.</p>
   <p class="actions">
     <a class="button" href="__DOWNLOAD__">Download for Windows</a>
     <a class="quiet" href="https://github.com/__REPO__/releases">All files and checksums</a>
   </p>
   <p class="fine">__VERSION__ Free, open source, no ads, no tracking.</p>
+</section>
+
+<section aria-labelledby="focus">
+  <h2 id="focus">Three things it cares about</h2>
+  <figure class="shot"><img src="home.png" alt="Ember's home page: one game with a large Play button, and below it cards for mouse and keyboard, performance and Auto Setup." width="1280" height="640"><figcaption>The home page, with made-up games.</figcaption></figure>
+  <div class="focus">
+    <article>
+      <h3>It sets itself up</h3>
+      <p>On the first start, Auto Setup looks at your PC and offers three choices: recommended, best picture, highest frame rate. Pick one and play.</p>
+      <p>Every change of a setting keeps a copy. Settings History shows what changed and brings it back.</p>
+    </article>
+    <article>
+      <h3>Mouse and keyboard, built in</h3>
+      <p>In Ocarina of Time 2.0.0 you look around and aim with the mouse, as in a PC game. Raw mouse input, your own speed, keys you can change.</p>
+      <p>Controllers keep working. It is off until you ask for it.</p>
+    </article>
+    <article>
+      <h3>Numbers you can trust</h3>
+      <p>The Performance Report counts only real play. Menus, loading and a game left alone stay out of the average and the lows.</p>
+      <p>It names the likely cause of a stutter, or says that it doesn't know. Nothing leaves your PC.</p>
+    </article>
+  </div>
 </section>
 
 <section aria-labelledby="fit">
@@ -56,7 +79,7 @@
   <ol class="steps">
     <li><h3>Run the installer</h3><p>Or unpack the zip into a new folder. The zip is under "All files and checksums".</p></li>
     <li><h3>Get past the blue box</h3><p>Windows doesn't know us, so it warns you. Choose <b>More info</b>, then <b>Run anyway</b>. <a href="#signed">Why it does that</a></p></li>
-    <li><h3>Follow the first start</h3><p>Coming from Fritchii, Lichii or Eden? Ember copies your settings and saves if you ask it to. The old folder is never changed.</p></li>
+    <li><h3>Answer one question</h3><p>Auto Setup does the rest. Coming from Fritchii, Lichii or Eden? Ember copies your settings and saves if you ask it to. The old folder is never changed.</p></li>
   </ol>
   <p>You need games and keys from your own console. We don't have them and can't help you find them.</p>
 </section>
@@ -66,7 +89,7 @@
   <ul class="cards">
     <li><h3>Less work in the processor emulation</h3><p>Two common estimate instructions take a short path: 8.6 to 2.7&nbsp;ns and 7.2 to 3.5&nbsp;ns per call.</p><p class="proof">Measured in a synthetic test on a Ryzen 7 5700X3D, with identical results for 18.4 billion inputs. Not measured in games.</p></li>
     <li><h3>Fewer graphics card barriers</h3><p>Games that copy command lists on the graphics card now wait once per batch, not once per copy.</p><p class="proof">Reviewed. In use in Lichii since December 2026. Not measured on AMD.</p></li>
-    <li><h3>A clean exit</h3><p>A game that gets stuck while closing no longer freezes the window for good.</p><p class="proof">Tested by its author on an older Fritchii version.</p></li>
+    <li><h3>Closing works</h3><p>Closing a game while its shaders are being prepared could hang for good. And switching the monitor off could end the game. Both are fixed.</p><p class="proof">Both faults were found and explained on a Radeon RX 6950 XT. The fixes for the hang come from Lichii.</p></li>
     <li><h3>Built for these processors</h3><p>AVX2, tuned for Zen 3, optimized across files and with a recorded profile.</p><p class="proof">Not compared with the official 6.5 package, which was built with a profile of its own.</p></li>
   </ul>
   <p class="note"><b>No frame rate promises.</b> Nobody has compared Ember with Fritchii 6.5 in a game yet. When somebody does, the numbers go here, good or bad.</p>

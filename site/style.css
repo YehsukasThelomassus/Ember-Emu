@@ -55,6 +55,12 @@ main > section { padding-block: clamp(1.75rem, 4vw, 2.75rem); }
 .sparks i:nth-child(7) { left: 92%; animation-delay: 4.5s; width: 4px; height: 4px; }
 @keyframes rise { 8% { opacity: .9; } 70% { opacity: .3; } 100% { transform: translate(28px, -480px); opacity: 0; } }
 
+.shot { margin: 0 0 2rem; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .75rem; box-shadow: 0 1.5rem 4rem -1.5rem var(--glow); }
+.shot figcaption { color: var(--soft); font-size: .95rem; margin-top: .6rem; }
+.focus { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem 2.25rem; }
+.focus h3 { border-top: 3px solid var(--button); padding-top: .9rem; }
+
 .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 2rem; margin: 0 0 1rem; }
 .specs div { border-top: 3px solid var(--button); padding: .8rem 0 1.2rem; }
 .specs dt { color: var(--soft); }

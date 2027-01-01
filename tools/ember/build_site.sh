@@ -14,6 +14,6 @@ if [[ $tag =~ ^ember-v[0-9.]+$ && $setup =~ ^Ember-v[0-9.]+-Setup\.exe$ ]]; then
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 mkdir -p "$out"
-cp "$root/site/style.css" "$root/dist/ember.svg" "$out/"
+cp "$root/site/style.css" "$root/site/home.png" "$root/dist/ember.svg" "$out/"
 sed -e "s|__REPO__|$repo|g" -e "s|__DOWNLOAD__|$download|g" -e "s|__VERSION__|$version|g" "$root/site/index.html" > "$out/index.html"
 if grep -n '__[A-Z]*__' "$out/index.html" | grep -v 'fills in'; then echo "A placeholder is left" >&2; exit 1; fi
