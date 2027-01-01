@@ -676,13 +676,15 @@ TEST_CASE("8x16x16 cooperative HMMA runs each HMMA as two products through share
         RequireVulkanMemoryModel(code);
         RequireHmmaMatrixTypes(code, 16, 8);
         REQUIRE(fixture.program.info.uses_cooperative_matrix);
-        // Per HMMA: B once, then A and C for each half.
-        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_LOAD).size() == 15);
-        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_MUL_ADD).size() == 6);
-        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_STORE).size() == 6);
+        // Per product: B once, then A and C for each half of the rows. A K=16 HMMA is two products,
+        // so that the accumulator rounds to fp16 in between.
+        const size_t products = depth == 16 ? 2 : 1;
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_LOAD).size() == 15 * products);
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_MUL_ADD).size() == 6 * products);
+        REQUIRE(Instructions(code, OP_COOPERATIVE_MATRIX_STORE).size() == 6 * products);
         REQUIRE(Instructions(code, 57).empty());  // OpFunctionCall
         REQUIRE(Instructions(code, 345).empty()); // OpGroupNonUniformShuffle
-        REQUIRE(fixture.program.shared_memory_size == 2 * 384 * 4);
+        REQUIRE(fixture.program.shared_memory_size == 2 * 512 * 4);
     }
 }
 
