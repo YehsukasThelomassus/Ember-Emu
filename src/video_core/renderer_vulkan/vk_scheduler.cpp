@@ -1374,7 +1374,9 @@ void Scheduler::InvalidateState() {
 void Scheduler::EndPendingOperations() {
     // Pause, don't reset: a submission can land between a guest's counter reset and its report,
     // and resetting here would drop the samples counted so far (the report then reads too low).
-    query_cache->CounterClose(VideoCommon::QueryType::ZPassPixelCount64);
+    if (query_cache) {
+        query_cache->CounterClose(VideoCommon::QueryType::ZPassPixelCount64);
+    }
     EndRenderPass();
 }
 
@@ -1388,7 +1390,9 @@ void Scheduler::EndRenderPass()
         fragment_barrier.Reset();
         render_pass_has_stores = false;
 
-        query_cache->CounterClose(VideoCommon::QueryType::StreamingByteCount);
+        if (query_cache) {
+            query_cache->CounterClose(VideoCommon::QueryType::StreamingByteCount);
+        }
 
         // Log render pass end
         if (GPU::Logging::IsActive() &&
@@ -1396,8 +1400,10 @@ void Scheduler::EndRenderPass()
             GPU::Logging::GPULogger::GetInstance().LogRenderPassEnd();
         }
 
-        query_cache->CounterEnable(VideoCommon::QueryType::ZPassPixelCount64, false);
-        query_cache->NotifySegment(false);
+        if (query_cache) {
+            query_cache->CounterEnable(VideoCommon::QueryType::ZPassPixelCount64, false);
+            query_cache->NotifySegment(false);
+        }
 
         Record([num_images = num_renderpass_images,
                        images = renderpass_images,
