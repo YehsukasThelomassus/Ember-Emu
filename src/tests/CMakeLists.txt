@@ -222,8 +222,10 @@ add_test(NAME profile_migration_tests COMMAND profile_migration_tests)
 add_executable(ember_tests
     common/atomic_file.cpp
     common/frame_samples.cpp
+    yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
     yuzu/ember_tuning.cpp
+    ../yuzu/fritchii/ember_mouse_layout.cpp
     ../yuzu/fritchii/ember_plan.cpp
     ../yuzu/fritchii/ember_tuning.cpp)
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
