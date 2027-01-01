@@ -510,6 +510,72 @@
         </property>
        </widget>
       </item>
+      <item>
+       <widget class="QCheckBox" name="checkBoxDualSenseHaptics">
+        <property name="toolTip">
+         <string>Plays the game's HD Rumble through the DualSense's own actuators, left and right apart. Needs one DualSense on a USB cable or Bluetooth; otherwise normal rumble is used.</string>
+        </property>
+        <property name="text">
+         <string>DualSense HD rumble</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="checkBoxFrequencyRumble">
+        <property name="toolTip">
+         <string>For controllers with two rumble motors: low tones go to the heavy motor, high tones to the light one.</string>
+        </property>
+        <property name="text">
+         <string>Frequency-aware rumble</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="triggerRumbleLayout">
+        <item>
+         <widget class="QCheckBox" name="checkBoxTriggerRumble">
+          <property name="toolTip">
+           <string>For controllers with motors in their triggers, such as Xbox controllers: also plays the light part of the rumble there, left and right apart. 20% is a good start.</string>
+          </property>
+          <property name="text">
+           <string>Trigger rumble</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="spinTriggerRumble">
+          <property name="suffix">
+           <string>%</string>
+          </property>
+          <property name="minimum">
+           <number>1</number>
+          </property>
+          <property name="maximum">
+           <number>100</number>
+          </property>
+          <property name="singleStep">
+           <number>5</number>
+          </property>
+          <property name="value">
+           <number>20</number>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacerTriggerRumble">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
      </layout>
     </widget>
    </item>

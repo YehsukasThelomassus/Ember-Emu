@@ -10,6 +10,7 @@
 
 #include "common/common_funcs.h"
 #include "common/common_types.h"
+#include "core/frontend/applets/controller.h"
 #include "core/hle/result.h"
 #include "core/hle/service/am/frontend/applets.h"
 
@@ -23,6 +24,7 @@ enum class NpadStyleSet : u32;
 
 namespace Service::AM::Frontend {
 
+using Core::Frontend::ControllerSupportResult;
 using IdentificationColor = std::array<u8, 4>;
 using ExplainText = std::array<char, 0x81>;
 
@@ -49,11 +51,6 @@ enum class ControllerSupportCaller : u8 {
     System,
 
     MaxControllerSupportCaller,
-};
-
-enum class ControllerSupportResult : u32 {
-    Success = 0,
-    Cancel = 2,
 };
 
 struct ControllerSupportArgPrivate {
@@ -101,6 +98,11 @@ struct ControllerSupportArgNew {
 static_assert(sizeof(ControllerSupportArgNew) == 0x430,
               "ControllerSupportArgNew has incorrect size.");
 
+Core::Frontend::ControllerParameters ConvertToFrontendParameters(
+    const ControllerSupportArgPrivate& private_arg, ControllerSupportArgHeader header,
+    bool enable_text, std::vector<IdentificationColor> identification_colors,
+    std::vector<ExplainText> text);
+
 struct ControllerUpdateFirmwareArg {
     bool enable_force_update{};
     INSERT_PADDING_BYTES(3);
@@ -139,7 +141,7 @@ public:
     void Execute() override;
     Result RequestExit() override;
 
-    void ConfigurationComplete(bool is_success);
+    void ConfigurationComplete(ControllerSupportResult result);
 
 private:
     const Core::Frontend::ControllerApplet& frontend;

@@ -7,8 +7,11 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_set>
 #include "common/container/unordered_map.h"
 
 #include <SDL3/SDL.h>
@@ -22,6 +25,9 @@ union SDL_Event;
 namespace InputCommon {
 
 class SDLJoystick;
+#ifdef HAVE_SWITCH2_BLE
+class Switch2Ble;
+#endif
 
 using ButtonBindings =
     std::array<std::pair<Settings::NativeButton::Values, SDL_GamepadButton>, 20>;
@@ -36,14 +42,18 @@ public:
     /// Unregisters SDL device factories and shut them down.
     ~SDLDriver() override;
 
-    void PumpEvents() const;
+    /// Pumps SDL events and restarts the motion sensors of controllers whose reports stopped.
+    void PumpEvents();
 
     /// Handle SDL_Events for joysticks from SDL_PollEvent
     void HandleGameControllerEvent(const SDL_Event& event);
+    static bool IsDispatchingGamepadInput();
 
     /// Get the nth joystick with the corresponding GUID
     std::shared_ptr<SDLJoystick> GetSDLJoystickBySDLID(SDL_JoystickID sdl_id);
     std::shared_ptr<SDLJoystick> GetSDLJoystickByGamepadID(SDL_JoystickID sdl_id);
+    Common::ParamPackage GetGamepadDevice(SDL_JoystickID id);
+    std::vector<Settings::NativeButton::Values> GetPressedGamepadButtons();
 
     /**
      * Check how many identical joysticks (by guid) were connected before the one with sdl_id and so
@@ -68,10 +78,19 @@ public:
         const PadIdentifier& identifier, const Common::Input::VibrationStatus& vibration) override;
 
     bool IsVibrationEnabled(const PadIdentifier& identifier) override;
+    bool IsVibrationStreamed(const PadIdentifier& identifier) override;
+
+    /// Why the controller does nothing, when it sent no input since it connected and its raw HID
+    /// device can't be opened. Empty otherwise.
+    std::string GetSilenceWarning(const Common::ParamPackage& params);
 
 private:
     void InitJoystick(SDL_JoystickID joystick_id);
     void CloseJoystick(SDL_Joystick* sdl_joystick);
+
+    /// Gives the joystick its number in the list of devices: its port, or the next free number when
+    /// a controller with another GUID but the same name has that one. Ports count per GUID.
+    void LabelJoystick(SDLJoystick& joystick);
 
     /// Needs to be called before SDL_QuitSubSystem.
     void CloseJoysticks();
@@ -116,8 +135,16 @@ private:
     /// Map of GUID of a list of corresponding virtual Joysticks
     ::Common::unordered_map<Common::UUID, std::vector<std::shared_ptr<SDLJoystick>>> joystick_map;
     std::mutex joystick_map_mutex;
+    std::chrono::steady_clock::time_point last_motion_stall_check{};
+    std::chrono::steady_clock::time_point last_joystick_reconcile{};
+    /// SDL ids rejected by the joycon/pro controller passthrough checks, so the reconciliation
+    /// does not reopen them on every pass. Cleared when the device is removed.
+    std::unordered_set<SDL_JoystickID> ignored_joysticks;
 
     std::atomic<bool> initialized = false;
     bool start_thread;
+#ifdef HAVE_SWITCH2_BLE
+    std::unique_ptr<Switch2Ble> switch2_ble;
+#endif
 };
 } // namespace InputCommon

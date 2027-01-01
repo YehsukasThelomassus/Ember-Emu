@@ -10,12 +10,19 @@
 
 namespace Core::HID {
 class HIDCore;
+struct NpadStyleTag;
 }
 
 namespace Core::Frontend {
 
 using BorderColor = std::array<u8, 4>;
 using ExplainText = std::array<char, 0x81>;
+
+enum class ControllerSupportResult : u32 {
+    Success = 0,
+    Cancel = 1,
+    NotSupportedNpadStyle = 2,
+};
 
 struct ControllerParameters {
     s8 min_players{};
@@ -29,14 +36,24 @@ struct ControllerParameters {
     bool allow_pro_controller{};
     bool allow_handheld{};
     bool allow_dual_joycons{};
+    bool allow_joycon_2_pair{};
     bool allow_left_joycon{};
     bool allow_right_joycon{};
+    bool require_left_joycon_2{};
+    bool require_right_joycon_2{};
     bool allow_gamecube_controller{};
+
+    bool AllowsJoyDual() const {
+        return allow_dual_joycons || allow_joycon_2_pair;
+    }
+
+    bool AllowsJoyLeft(HID::NpadStyleTag active) const;
+    bool AllowsJoyRight(HID::NpadStyleTag active) const;
 };
 
 class ControllerApplet : public Applet {
 public:
-    using ReconfigureCallback = std::function<void(bool)>;
+    using ReconfigureCallback = std::function<void(ControllerSupportResult)>;
 
     virtual ~ControllerApplet();
 

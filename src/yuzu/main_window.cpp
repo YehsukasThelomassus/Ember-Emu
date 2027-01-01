@@ -67,6 +67,7 @@
 #include "configuration/configure_tas.h"
 
 #include "util/clickable_label.h"
+#include "util/controller_auto_assign.h"
 #include "util/controller_navigation.h"
 #include "util/export_log.h"
 #include "util/profiling_mode.h"
@@ -732,6 +733,14 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         !launched_with_game && !emulation_running && !boot_in_progress && EmberSetup::Due();
     if (ember_setup) {
         ShowEmberSetup(true);
+    } else if (!launched_with_game && !emulation_running && !boot_in_progress) {
+        // Later launches: has AMD Software got a setting since that holds Ember back?
+        QTimer::singleShot(3000, this, [this] {
+            EmberSetup::WatchDriver(
+                this, vk_device_records,
+                [this] { return !emulation_running && !boot_in_progress; },
+                [this] { ShowEmberSetup(false); }, [this] { config->SaveAllValues(); });
+        });
     }
 
     // Once per major version, before a game boots: clear the old shader caches? (Not when started
@@ -1145,6 +1154,9 @@ void MainWindow::ShowEmberSetup(bool first) {
         ApplyHardwareDefaults();
         EmberSetup::Apply(*answer.plan);
         EmberMouse::Choose(answer.mouse_and_keyboard);
+        if (!answer.mouse_and_keyboard) {
+            (void)GiveController(QtCommon::system->HIDCore(), *input_subsystem);
+        }
         EmberAdaptive::StartOver();
         FritchiiOcclusionOffer::NoteCards(vk_device_records); // the setting it reads moved
         UpdateStatusButtons();
@@ -6324,6 +6336,12 @@ void MainWindow::UpdateInputDrivers() {
     if (!input_subsystem)
         return;
     input_subsystem->PumpEvents();
+    // Once a second: a controller that took the place of the saved one works for Player 1 too.
+    if (const auto now = std::chrono::steady_clock::now();
+        now - last_controller_look >= std::chrono::seconds{1}) {
+        last_controller_look = now;
+        AutoAssignController(QtCommon::system->HIDCore(), *input_subsystem);
+    }
 }
 
 void MainWindow::HideMouseCursor() {

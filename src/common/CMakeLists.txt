@@ -28,6 +28,7 @@ add_library(
     assert.cpp
     assert.h
     atomic_ops.h
+    atomic_ref.h
     bit_field.h
     bit_util.h
     bounded_threadsafe_queue.h
@@ -147,6 +148,9 @@ add_library(
     settings_common.cpp
     settings_common.h
     settings_enums.h
+    sdl_audio_mutex.cpp
+    sdl_audio_mutex.h
+    joycon2link_optical.h
     settings_input.cpp
     settings_input.h
     settings_setting.h

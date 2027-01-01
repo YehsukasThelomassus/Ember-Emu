@@ -215,6 +215,10 @@ public:
                                           const std::string& filepath,
                                           Service::AM::FrontendAppletParameters& params);
 
+    /// The kernel and the graphics without a program: for tests, and for playing back what a GPU got.
+    [[nodiscard]] SystemResultStatus InitializeForGpuReplay(Frontend::EmuWindow& emu_window,
+                                                            u64 program_id);
+
     /**
      * Indicates if the emulated system is powered on (all subsystems initialized and able to run an
      * application).

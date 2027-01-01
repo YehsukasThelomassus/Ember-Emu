@@ -6,6 +6,8 @@
 #include <memory>
 #include <QDialog>
 
+#include "common/common_types.h"
+
 class QGroupBox;
 class QSpinBox;
 
@@ -32,6 +34,8 @@ private:
     void RetranslateUI();
     void VibrateController(Core::HID::ControllerTriggerType type, std::size_t player_index);
     void StopVibrations();
+    /// The trigger rumble as the dialog shows it, 0 for off.
+    u8 ShownTriggerRumble() const;
 
     std::unique_ptr<Ui::ConfigureVibration> ui;
 

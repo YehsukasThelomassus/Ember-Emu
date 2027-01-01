@@ -532,6 +532,7 @@ private:
     void UpdateStatusButtons();
     void UpdateUISettings();
     void UpdateInputDrivers();
+    std::chrono::steady_clock::time_point last_controller_look{};
     void HideMouseCursor();
     void ShowMouseCursor();
     void OpenURL(const QUrl& url);

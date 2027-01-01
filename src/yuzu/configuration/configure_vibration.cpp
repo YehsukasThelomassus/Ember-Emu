@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <QCheckBox>
+#include <QSpinBox>
+
 #include "common/settings.h"
 #include "hid_core/frontend/emulated_controller.h"
 #include "hid_core/hid_core.h"
@@ -39,8 +42,23 @@ ConfigureVibration::ConfigureVibration(QWidget* parent, Core::HID::HIDCore& hid_
 
     ui->checkBoxAccurateVibration->setChecked(
         Settings::values.enable_accurate_vibrations.GetValue());
+    ui->checkBoxDualSenseHaptics->setChecked(Settings::values.enable_dualsense_haptics.GetValue());
+    ui->checkBoxFrequencyRumble->setChecked(Settings::values.rumble_frequency_mapping.GetValue());
+    const u8 trigger_rumble = Settings::values.trigger_rumble_strength.GetValue();
+    ui->checkBoxTriggerRumble->setChecked(trigger_rumble > 0);
+    if (trigger_rumble > 0) {
+        ui->spinTriggerRumble->setValue(trigger_rumble);
+    }
+    ui->spinTriggerRumble->setEnabled(trigger_rumble > 0);
+    connect(ui->checkBoxTriggerRumble, &QCheckBox::toggled, ui->spinTriggerRumble,
+            &QSpinBox::setEnabled);
 
     if (!Settings::IsConfiguringGlobal()) {
+        // These three have one value for all games.
+        ui->checkBoxDualSenseHaptics->setDisabled(true);
+        ui->checkBoxFrequencyRumble->setDisabled(true);
+        ui->checkBoxTriggerRumble->setDisabled(true);
+        ui->spinTriggerRumble->setDisabled(true);
         ui->checkBoxAccurateVibration->setDisabled(true);
     }
 
@@ -66,6 +84,14 @@ void ConfigureVibration::ApplyConfiguration() {
 
     Settings::values.enable_accurate_vibrations.SetValue(
         ui->checkBoxAccurateVibration->isChecked());
+    Settings::values.enable_dualsense_haptics.SetValue(ui->checkBoxDualSenseHaptics->isChecked());
+    Settings::values.rumble_frequency_mapping.SetValue(ui->checkBoxFrequencyRumble->isChecked());
+    Settings::values.trigger_rumble_strength.SetValue(ShownTriggerRumble());
+}
+
+u8 ConfigureVibration::ShownTriggerRumble() const {
+    return ui->checkBoxTriggerRumble->isChecked() ? static_cast<u8>(ui->spinTriggerRumble->value())
+                                                  : u8{0};
 }
 
 void ConfigureVibration::changeEvent(QEvent* event) {
@@ -108,6 +134,8 @@ void ConfigureVibration::VibrateController(Core::HID::ControllerTriggerType type
     const int old_vibration_strength = player.vibration_strength;
     player.vibration_enabled = true;
     player.vibration_strength = vibration_strength;
+    const u8 old_trigger_rumble = Settings::values.trigger_rumble_strength.GetValue();
+    Settings::values.trigger_rumble_strength.SetValue(ShownTriggerRumble());
 
     const Core::HID::VibrationValue vibration{
         .low_amplitude = 1.0f,
@@ -121,6 +149,7 @@ void ConfigureVibration::VibrateController(Core::HID::ControllerTriggerType type
     // Restore previous values
     player.vibration_enabled = old_vibration_enabled;
     player.vibration_strength = old_vibration_strength;
+    Settings::values.trigger_rumble_strength.SetValue(old_trigger_rumble);
 }
 
 void ConfigureVibration::StopVibrations() {

@@ -206,6 +206,8 @@ add_executable(yuzu
     set_play_time_dialog.h
     util/clickable_label.cpp
     util/clickable_label.h
+    util/controller_auto_assign.cpp
+    util/controller_auto_assign.h
     util/controller_navigation.cpp
     util/controller_navigation.h
     fritchii/cache_cleanup.cpp
@@ -216,6 +218,10 @@ add_executable(yuzu
     fritchii/ember_mouse.h
     fritchii/ember_mouse_layout.cpp
     fritchii/ember_mouse_layout.h
+    fritchii/ember_adrenalin.cpp
+    fritchii/ember_adrenalin.h
+    fritchii/ember_adrenalin_read.cpp
+    fritchii/ember_adrenalin_read.h
     fritchii/ember_plan.cpp
     fritchii/ember_plan.h
     fritchii/ember_history.cpp
@@ -426,6 +432,10 @@ elseif(WIN32)
 endif()
 
 target_link_libraries(yuzu PRIVATE nlohmann_json::nlohmann_json)
+if (WIN32)
+    # AMD's headers for asking Adrenalin about its settings (fritchii/ember_adrenalin_read.cpp)
+    target_include_directories(yuzu SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/externals/adlx")
+endif()
 target_link_libraries(yuzu PRIVATE common core input_common frontend_common network video_core qt_common)
 target_link_libraries(yuzu PRIVATE Boost::headers Qt6::Widgets Qt6::Charts Qt6::Concurrent Qt6::Network)
 # Unpacks NVIDIA's files from the Streamline release (nvidia_dlss_panel.cpp).
