@@ -18,8 +18,11 @@
 #include "common/common_funcs.h"
 #include "common/fs/path_util.h"
 #include "common/hex_util.h"
+#include "common/mouse_play.h"
+#include "common/scope_exit.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/file_sys/oot_mouse_camera.h"
 #include "core/file_sys/patch_manager.h"
 #include "core/file_sys/registered_cache.h"
 #include "core/file_sys/vfs/vfs_real.h"
@@ -160,6 +163,17 @@ public:
         file.flush();
         REQUIRE(file.good());
         return path;
+    }
+
+    // Writes <load>/<Ocarina>/<mod>/cheats/<file_name>.
+    void AddCheatFile(std::string_view mod, std::string_view file_name, std::string_view text) {
+        const auto cheats =
+            root / "load" / fmt::format("{:016X}", OcarinaTitleId) / std::string{mod} / "cheats";
+        std::filesystem::create_directories(cheats);
+        std::ofstream file{cheats / std::string{file_name}, std::ios::binary};
+        file << text;
+        file.flush();
+        REQUIRE(file.good());
     }
 
 private:
@@ -1023,6 +1037,123 @@ TEST_CASE("Dark's standalone Dynamic FPS mod is skipped and hidden for the built
         REQUIRE(WordAt(patched) == NopInstruction);
         REQUIRE(std::equal(DynamicCall.begin(), DynamicCall.end(), patched.begin() + CallOffset));
         REQUIRE(listed(context.Manager(), "Other mod"));
+    }
+}
+
+TEST_CASE("Mouse camera built-in goes in only where it is wanted and has the place to itself",
+          "[patch_manager]") {
+    namespace Camera = FileSys::OotMouseCamera;
+    using Common::MousePlay::CameraPatch;
+    constexpr size_t Code = sizeof(Loader::NSOHeader);
+    constexpr std::string_view Name = "Mouse camera (built-in)";
+    PatchManagerTestContext context;
+    const bool previous = Settings::values.mouse_play.GetValue();
+    SCOPE_EXIT {
+        Settings::values.mouse_play.SetValue(previous);
+        Common::MousePlay::SetPatch(CameraPatch::None);
+    };
+    Settings::values.mouse_play.SetValue(true);
+
+    auto nso = MakeOcarinaMain();
+    std::memcpy(nso.data() + Code + Camera::HookOffset, &Camera::HookOriginal, sizeof(u32));
+    const auto patch = [&](const std::vector<u8>& main) {
+        return context.Manager().PatchNSO(main, "main");
+    };
+    const auto at = [](const std::vector<u8>& main, size_t offset, const auto& bytes) {
+        return std::equal(bytes.begin(), bytes.end(), main.begin() + Code + offset);
+    };
+    const auto in = [&](const std::vector<u8>& main) {
+        return at(main, Camera::HookOffset, Camera::Hook) &&
+               at(main, Camera::RoutineOffset, Camera::Routine) &&
+               at(main, Camera::CaveOffset, Camera::Cave);
+    };
+    // None of its bytes: a part of it alone would crash the game.
+    const auto out = [&](const std::vector<u8>& main) {
+        u32 word;
+        std::memcpy(&word, main.data() + Code + Camera::HookOffset, sizeof(word));
+        return word != 0x94D883C4 && !at(main, Camera::CaveOffset, Camera::Cave);
+    };
+
+    SECTION("On: whole, and the rest of main is as without it") {
+        const auto with = patch(nso);
+        REQUIRE(in(with));
+        REQUIRE(Common::MousePlay::GetPatch() == CameraPatch::BuiltIn);
+        REQUIRE(Common::MousePlay::WhyNoPatch().empty());
+        Settings::values.mouse_play.SetValue(false);
+        auto expected = patch(nso);
+        REQUIRE(out(expected));
+        REQUIRE(Common::MousePlay::GetPatch() == CameraPatch::None);
+        std::ranges::copy(Camera::Hook, expected.begin() + Code + Camera::HookOffset);
+        std::ranges::copy(Camera::Routine, expected.begin() + Code + Camera::RoutineOffset);
+        std::ranges::copy(Camera::Cave, expected.begin() + Code + Camera::CaveOffset);
+        REQUIRE(with == expected);
+    }
+    SECTION("The off switch wins over the setting") {
+        SetTestEnv("FRITCHII_EMBER_MOUSE", "0");
+        const auto main = patch(nso);
+        SetTestEnv("FRITCHII_EMBER_MOUSE", "");
+        REQUIRE(out(main));
+    }
+    SECTION("Another game version") {
+        auto other = nso;
+        other[offsetof(Loader::NSOHeader, build_id)] ^= 1;
+        REQUIRE(out(patch(other)));
+        REQUIRE(Common::MousePlay::WhyNoPatch() == "it needs game version 2.0.0");
+    }
+    SECTION("Something else where its bytes go") {
+        for (const size_t offset : {Camera::HookOffset, Camera::RoutineOffset + 280, Camera::CaveOffset}) {
+            auto other = nso;
+            other[Code + offset] ^= 1;
+            REQUIRE(out(patch(other)));
+            REQUIRE(Common::MousePlay::GetPatch() == CameraPatch::None);
+        }
+    }
+    SECTION("Switched off in Add-Ons") {
+        Settings::values.disabled_addons[OcarinaTitleId] = {std::string{Name}};
+        REQUIRE(out(patch(nso)));
+        REQUIRE(Common::MousePlay::WhyNoPatch() == "it is switched off in Add-Ons");
+    }
+    SECTION("A mod that uses the same place is kept, and named") {
+        const std::array<u8, 4> word{1, 2, 3, 4};
+        context.AddModFile("Cheat Menu", fmt::format("{}.ips", OcarinaBuildIdHex),
+                           MakeIps(true, static_cast<u32>(Code + Camera::CaveOffset + 8), word));
+        const auto main = patch(nso);
+        REQUIRE(out(main));
+        REQUIRE(at(main, Camera::CaveOffset + 8, word));
+        REQUIRE(Common::MousePlay::WhyNoPatch() ==
+                "the mod \"Cheat Menu\" uses the same place in the game");
+    }
+    SECTION("The same patch as a mod: the mod's is used, also while the setting is off") {
+        // One record after the other, as in the published file.
+        const auto file = fmt::format("{}.ips", OcarinaBuildIdHex);
+        std::vector<u8> ips{'I', 'P', 'S', '3', '2'};
+        const auto add = [&ips](size_t offset, std::span<const u8> bytes) {
+            const auto one = MakeIps(true, static_cast<u32>(Code + offset), bytes);
+            ips.insert(ips.end(), one.begin() + 5, one.end() - 4);
+        };
+        add(Camera::HookOffset, Camera::Hook);
+        add(Camera::RoutineOffset, Camera::Routine);
+        add(Camera::CaveOffset, Camera::Cave);
+        ips.insert(ips.end(), {'E', 'E', 'O', 'F'});
+        context.AddModFile("MouseCamera-Native", file, ips);
+        for (const bool on : {true, false}) {
+            Settings::values.mouse_play.SetValue(on);
+            REQUIRE(in(patch(nso)));
+            REQUIRE(Common::MousePlay::GetPatch() != CameraPatch::None);
+        }
+        REQUIRE(Common::MousePlay::GetPatch() == CameraPatch::Mod);
+    }
+    SECTION("A cheat that writes there") {
+        const std::string cheat = "[Somewhere else]\n04000000 00001000 D503201F\n"
+                                  "[In the way]\n04000000 03C46BF8 D503201F\n";
+        context.AddCheatFile("Cheats", "E0F3CCFAF50065AE.txt", cheat);
+        REQUIRE(out(patch(nso)));
+        REQUIRE(Common::MousePlay::WhyNoPatch() == "a cheat uses the same place in the game");
+    }
+    SECTION("A cheat elsewhere is no reason") {
+        context.AddCheatFile("Cheats", "E0F3CCFAF50065AE.txt",
+                             "[Somewhere else]\n04000000 00001000 D503201F\n");
+        REQUIRE(in(patch(nso)));
     }
 }
 
