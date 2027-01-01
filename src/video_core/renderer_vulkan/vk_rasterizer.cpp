@@ -11143,7 +11143,7 @@ bool AccelerateDMA::DmaBufferImageCopy(const Tegra::DMA::ImageCopy& copy_info,
             if (!IsD24S8DmaLayout(bpp * copy_info.length_x, bpp * buffer_operand.pitch,
                                   bpp * image_operand.params.origin.x.Value()) ||
                 buffer_operand.address % 4 != 0 || image->OutOfMemory() ||
-                level >= image->HostMipLevels() ||
+                level >= static_cast<u32>(image->info.resources.levels) ||
                 copy.image_extent.height > copy.buffer_image_height ||
                 u64{copy.buffer_row_length} * copy.image_extent.height * 4 > size ||
                 u64{static_cast<u32>(copy.image_offset.x)} + copy.image_extent.width >

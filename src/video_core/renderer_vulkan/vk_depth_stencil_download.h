@@ -9,6 +9,7 @@
 #include <vulkan/vulkan_core.h>
 
 #include "common/alignment.h"
+#include "common/common_types.h"
 
 namespace Vulkan {
 

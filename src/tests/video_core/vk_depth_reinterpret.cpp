@@ -32,7 +32,7 @@ constexpr u32 HEIGHT = 10;
 struct Harness {
     Harness()
         : allocator(*test.device), scheduler(*test.device, tracker),
-          staging(*test.device, allocator, scheduler, nullptr, 8),
+          staging(*test.device, allocator, scheduler, 8),
           descriptors(*test.device, scheduler),
           blit(*test.device, scheduler, tracker, descriptors), render_passes(*test.device),
           queue(*test.device, Vulkan::UpdateDescriptorQueue::COMPUTE_FRAME_PAYLOAD_SIZE),

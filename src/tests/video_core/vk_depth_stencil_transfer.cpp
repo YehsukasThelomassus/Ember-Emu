@@ -346,7 +346,7 @@ struct Harness {
     Vulkan::MemoryAllocator allocator{*test.device};
     Vulkan::StateTracker tracker;
     Vulkan::Scheduler scheduler{*test.device, tracker};
-    Vulkan::StagingBufferPool staging{*test.device, allocator, scheduler, nullptr, 8};
+    Vulkan::StagingBufferPool staging{*test.device, allocator, scheduler, 8};
     Vulkan::DescriptorPool descriptors{*test.device, scheduler};
     Vulkan::BlitImageHelper blit{*test.device, scheduler, tracker, descriptors};
     Vulkan::RenderPassCache render_passes{*test.device};
