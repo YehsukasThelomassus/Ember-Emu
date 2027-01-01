@@ -172,6 +172,12 @@ else()
             $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
     endif()
 
+    # clang-cl reads a plain -Wall as -Weverything: hundreds of megabytes of build log.
+    if (MSVC)
+        set(WARN_ALL "/clang:-Wall")
+    else()
+        set(WARN_ALL "-Wall")
+    endif()
     if (ENABLE_WERROR)
         add_compile_options(
             $<$<COMPILE_LANGUAGE:C,CXX>:-Werror=all>
@@ -181,7 +187,7 @@ else()
             $<$<COMPILE_LANGUAGE:C,CXX>:-Werror=unused>)
     else()
         add_compile_options(
-            $<$<COMPILE_LANGUAGE:C,CXX>:-Wall>
+            $<$<COMPILE_LANGUAGE:C,CXX>:${WARN_ALL}>
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wextra>
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wmissing-declarations>
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wshadow>
