@@ -557,3 +557,39 @@ TEST_CASE("sysmix does not report successful disengage after backend stop failur
     stream.Pump();
     REQUIRE(stream.GetCounters().admitted_blocks == 0);
 }
+
+TEST_CASE("sysmix fills the host's queue again after it ran dry", "[sysmix]") {
+    Context context;
+    Cursor(context, 0, 6 * 240);
+    SysmixOutput stream{context.system, *context.process, context.sink, 1, Context::Base,
+                        Context::Size, 0x24};
+    REQUIRE(stream.Open(5, 2, 48000, 2048, 0, 0).IsSuccess());
+    REQUIRE(stream.SetEngaged(true).IsSuccess());
+    const auto play = [&context] {
+        std::array<s16, 480> output{};
+        context.sink.last->ProcessAudioOutAndRender(output, 240);
+    };
+    // The first block is not late, whatever the guest has ready.
+    stream.Tick();
+    REQUIRE(context.sink.last->GetQueueSize() == 1);
+    // One block a period while the host has audio left.
+    stream.Tick();
+    REQUIRE(context.sink.last->GetQueueSize() == 2);
+    play();
+    play();
+    REQUIRE_FALSE(context.sink.last->HasPendingAudio());
+    // Ran dry: up to the limit at once.
+    stream.Tick();
+    REQUIRE(context.sink.last->GetQueueSize() == 3);
+    REQUIRE(stream.GetCounters().accepted_frames == 5 * 240);
+    play();
+    play();
+    play();
+    // Dry again with one whole block left: that one, and no padded ones after it.
+    stream.Tick();
+    REQUIRE(context.sink.last->GetQueueSize() == 1);
+    REQUIRE(stream.GetCounters().accepted_frames == 6 * 240);
+    stream.Tick();
+    REQUIRE(context.sink.last->GetQueueSize() == 1);
+    REQUIRE(stream.GetCounters().faults == 0);
+}

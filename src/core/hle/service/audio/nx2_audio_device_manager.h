@@ -39,7 +39,7 @@ struct Nx2SysmixStreams {
             std::unique_lock lock{mutex, std::try_to_lock};
             if (lock) {
                 for (auto& [id, stream] : streams) {
-                    stream->Pump();
+                    stream->Tick();
                 }
             }
             const auto interval = std::chrono::nanoseconds{std::chrono::milliseconds{5}};

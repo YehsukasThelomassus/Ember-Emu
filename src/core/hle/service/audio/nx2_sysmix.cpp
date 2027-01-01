@@ -115,6 +115,19 @@ struct SysmixOutput::Impl {
         }
     }
 
+    /// Whether the host's queue is still being filled again and the guest has a whole block for it.
+    bool WantsAnotherBlock() {
+        if (!refilling || !open || !engaged || faulted || !host) {
+            return false;
+        }
+        if (host->GetQueueSize() >= host->SysmixQueueLimit()) {
+            refilling = false;
+            return false;
+        }
+        u32 read{}, write{}, filled{};
+        return ReadOccupancy(read, write, filled) && filled >= BlockFrames;
+    }
+
     Core::System& system;
     Kernel::KScopedAutoObject<Kernel::KProcess> process;
     AudioCore::Sink::Sink& sink;
@@ -140,6 +153,7 @@ struct SysmixOutput::Impl {
     bool open{};
     bool engaged{};
     bool faulted{};
+    bool refilling{}; ///< The host ran out of audio and its queue is not full again yet
     std::array<u8, BlockFrames * 2 * sizeof(f32)> input{};
     std::array<s16, BlockFrames * 2> output{};
     SysmixOutputCounters counters{};
@@ -236,6 +250,7 @@ Result SysmixOutput::Open(u32 sample_type, u32 channels, u32 rate, u32 frames, u
     p.engaged = false;
     p.gain = 1.0f;
     p.counters = {};
+    p.refilling = false;
     p.state_event->Signal(p.system.Kernel());
     p.Notify(static_cast<u32>((write + slots - read) % slots));
     LOG_INFO(Service_Audio,
@@ -498,6 +513,31 @@ void SysmixOutput::Pump() {
                  p.id, p.counters.copied_frames, p.counters.accepted_frames,
                  p.counters.nonzero_frames, p.counters.admitted_blocks, p.counters.backpressure,
                  p.host->GetQueueSize());
+    }
+}
+
+// The host plays a block in the time of one period, so with one block a period its queue stayed as
+// short as a late frame had left it, and every later one was heard. The idea is from Eglantine
+// 01384ff759 by snowstormxd. The guest's ring holds the extra blocks; none are made up.
+void SysmixOutput::Tick() {
+    auto& p = *impl;
+    u32 extra{};
+    {
+        std::unique_lock lock{p.mutex, std::try_to_lock};
+        if (lock && p.open && p.engaged && !p.faulted && !p.input_stream && p.host) {
+            p.refilling |= p.counters.admitted_blocks != 0 && !p.host->HasPendingAudio();
+            extra = p.refilling ? p.host->SysmixQueueLimit() : 0;
+        }
+    }
+    Pump();
+    for (; extra != 0; --extra) {
+        {
+            std::unique_lock lock{p.mutex, std::try_to_lock};
+            if (!lock || !p.WantsAnotherBlock()) {
+                return;
+            }
+        }
+        Pump();
     }
 }
 

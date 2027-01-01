@@ -49,7 +49,10 @@ public:
     Result SetGain(f32 gain, s64 ramp_ns);
     f32 GetGain() const;
     u32 GetState() const;
+    /// Moves one block between the guest's ring and the host.
     void Pump();
+    /// One 5 ms period: a block, and after the host's queue ran dry as many more as fill it again.
+    void Tick();
     Kernel::KReadableEvent* GetStateEvent();
     Kernel::KReadableEvent* GetDataEvent();
     SysmixOutputCounters GetCounters() const;
