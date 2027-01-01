@@ -1,5 +1,7 @@
 # What Ember changes
 
+Everything we looked at, taken or not, is in the [upstream registry](UPSTREAM_REGISTRY.md).
+
 Base: Fritchii 6.5, commit [`61fa4fdda8`](https://github.com/Frizti/Fritchii/commit/61fa4fdda878f80337f538ead46ec6289e751a9c).
 Each change is a commit of its own, so `git revert <commit>` takes out exactly that one. To list them:
 `git log --oneline 61fa4fdda878f80337f538ead46ec6289e751a9c..HEAD`.
@@ -25,6 +27,10 @@ frame-rate measurement in a game yet.
 | Vertex buffers kept between draws are marked as used | Vertex part of [Lichii #4152](https://github.com/zortos293/Lichii/pull/4152), st0vE | Correctness | Code review; no failing case seen. `EDEN_NX2_MARK_KEPT_VERTEX=0` turns it off | Fritchii has it |
 | Clock reads without the second fence | Eglantine f9654baf39, kraibse, via [Lichii #4407](https://github.com/zortos293/Lichii/pull/4407); the recompiler half is Ember's | Less work per clock read | Synthetic: 56 → 36 ticks | as above |
 | 64-bit vector results are reused by the next whole-register read | [Lichii #3696](https://github.com/zortos293/Lichii/pull/3696), NNHeadPOV | Less work in recompiled code | Synthetic: 30.4 → 23.3 ticks a pair, same result | as above |
+| Fewer allocations in the shader translator | Part of [Lichii #4399](https://github.com/zortos293/Lichii/pull/4399), zortos293 | A little less work per new shader | Verified: identical SPIR-V for generated programs. Synthetic: 9% fewer allocations, a small time gain at best | as above |
+| Shorter x64 code for adds, register writes and zero extensions | Part of [Lichii #4322](https://github.com/zortos293/Lichii/pull/4322), zortos293 | Less work in recompiled game code | Verified: 147 recompiler tests, and 400 random blocks end in the same state. Synthetic: 3–7% fewer ticks in four loops, none in a fifth. `FRITCHII_JIT_SHORT_INTEGER=0` turns it off | as above |
+| A full disk can't replace the driver's pipeline cache with a cut one | Part of Eglantine c8fa293d78, PastaLaPate | Otherwise every pipeline is compiled again at the next start | A small test program shows the missed error | Fritchii has it |
+| The game's state is bound again after the applet capture layer | [Eden #4861](https://git.eden-emu.dev/eden-emu/eden/pulls/4861), John | Correctness, only with the window hidden | Code review; no failing case seen | Fritchii has it |
 | Even frame cadence for variable refresh displays, **off by default** | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | Smoother pacing, for a few ms of delay | Only its author's numbers. `FRITCHII_VRR_CADENCE=1` turns it on | Fritchii has it |
 | Compile options for `src/` only; LLVM 21–23 catch block workaround | Lichii's CMake files and [#3864](https://github.com/zortos293/Lichii/pull/3864), zortos293 | ThinLTO and PGO, and a compiler bug that crashes exception handling | Lichii's release builds use both | The compiler is LLVM 24 or newer (workaround) |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
@@ -42,6 +48,9 @@ three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarel
   started by hand.
 - A shader worker that a draw is waiting for runs at normal priority until it is done (idea from Fritchii #62). Synthetic, with every
   logical processor busy: 2.5 s → 58 ms; no gain otherwise. `FRITCHII_HELD_BUILD_BOOST=0` turns it off.
+- The shader translator keeps the values of its control flow pass per block. 6.5 has this, switched off; Lichii always does it.
+  Verified: identical SPIR-V for generated programs. Synthetic: 12–18% less translation time. `EDEN_NX2_SSA_BLOCK_VALUES=0`
+  turns it off.
 - On AMD too, a depth pre-pass draw whose shader isn't ready is skipped, not waited for: an object can appear a little later.
   Code review only. `FRITCHII_ASYNC_REDRAWN_DEPTH=0` turns it off.
 - Auto Setup and Adaptive Tuning. The decisions have unit tests; the tuning thresholds are chosen, not measured.
@@ -58,10 +67,12 @@ repository, a package or an import. The build stops if it finds one.
 
 ## Looked at and left out
 
+The most important ones. The [registry](UPSTREAM_REGISTRY.md) has all of them, with exact commits.
+
 | Change | Reason |
 | --- | --- |
 | Lichii [#3677](https://github.com/zortos293/Lichii/pull/3677), [#3683](https://github.com/zortos293/Lichii/pull/3683) (recompiler) | Build on Lichii options that 6.5 doesn't have |
-| Lichii [#4407](https://github.com/zortos293/Lichii/pull/4407) (faster render thread) | Open, measured on NVIDIA, and most of it needs Lichii's own render thread |
+| Lichii [#4407](https://github.com/zortos293/Lichii/pull/4407) (faster render thread) | Merged on December 31, 2026 as `d3705ab600`. Measured on NVIDIA, and most of it needs Lichii's own render thread. Only its clock reads are in Ember |
 | Lichii [#3405](https://github.com/zortos293/Lichii/pull/3405) (render thread on AMD's Windows driver) | Open, and 6.5 has a third GPU thread of its own there |
 | Fritchii [#75](https://github.com/Frizti/Fritchii/pull/75) (Direct NVN) | A second renderer of 39,000 lines, with open issues |
 | Fritchii [#62](https://github.com/Frizti/Fritchii/pull/62) (fewer shader hitches), the rest of it | Written for an older version, doesn't apply to 6.5 as a whole |

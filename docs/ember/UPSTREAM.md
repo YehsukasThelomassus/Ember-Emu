@@ -26,6 +26,7 @@ The script lists new commits in the files we change. It changes nothing.
 2. `git cherry-pick -x <commit>`: this keeps the author and the origin.
 3. Check that it doesn't rely on an option or a commit that Ember lacks.
 4. Run the tests, and add a row to [PATCHES.md](PATCHES.md).
+5. Taken or not, add a row to the [registry](UPSTREAM_REGISTRY.md), so that nobody looks at it twice.
 
 ## Moving to a new Fritchii release
 
@@ -41,5 +42,8 @@ Lichii moves faster, but its render thread leaves out AMD's own Windows driver (
 when one of these is settled:
 
 - [#3405](https://github.com/zortos293/Lichii/pull/3405): render thread on AMD's Windows driver
-- [#4407](https://github.com/zortos293/Lichii/pull/4407): faster render thread
 - [#3393](https://github.com/zortos293/Lichii/issues/3393): FSR drops out on an RX 6950 XT
+
+[#4407](https://github.com/zortos293/Lichii/pull/4407), a faster render thread, was merged on December 31, 2026. Until #3405
+is merged too, AMD's Windows driver gets little of it. What Ember would have to bring along is at the end of the
+[registry](UPSTREAM_REGISTRY.md).
