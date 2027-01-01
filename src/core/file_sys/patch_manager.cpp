@@ -1247,6 +1247,57 @@ constexpr std::array SHADOW_STEPS_RECORDS{
     BuiltinPatchRecord{.module_offset = 0x3C46DCC, .bytes = SHADOW_STEPS_RETURN, .checked = true, .original = 0},
 };
 
+// The item menu above 60 fps (Lichii #3899, zortos293): it shows a sharp copy of the scene from
+// frame 1 of its animation, under a blurred copy that fades, and closing plays that back from frame
+// 10. The steps of a 60 fps frame are whole and end on 1 and 0, but shorter ones stop between them:
+// the sharp copy was hidden already and the scene black until the world was drawn again. The on/off
+// curves of the menus' layout animations (type 0 in w11, evaluator main+0x154FEC0) now read the next
+// whole frame, which a whole one already is; the others keep the exact one (s8).
+//   cbnz w11, +8 ; frintp s8, s8 ; stp x16, x15, [sp] ; b 0x154ff4c
+constexpr size_t MENU_BLACK_HOOK_OFFSET = 0x154FF48;
+constexpr size_t MENU_BLACK_STUB_OFFSET = 0x177F1E4; // a 28-byte gap between the game's functions
+constexpr std::array<u8, 4> MENU_BLACK_HOOK{0xA7, 0xBC, 0x08, 0x14}; // b 0x177f1e4
+constexpr std::array<u8, 16> MENU_BLACK_STUB{
+    0x4B, 0x00, 0x00, 0x35, 0x08, 0xC1, 0x24, 0x1E,
+    0xF0, 0x3F, 0x00, 0xA9, 0x57, 0x43, 0xF7, 0x17,
+};
+constexpr std::array MENU_BLACK_RECORDS{
+    BuiltinPatchRecord{.module_offset = MENU_BLACK_HOOK_OFFSET,
+                       .bytes = MENU_BLACK_HOOK,
+                       .checked = true,
+                       .original = 0xA9003FF0}, // stp x16, x15, [sp]
+    BuiltinPatchRecord{.module_offset = MENU_BLACK_STUB_OFFSET,
+                       .bytes = std::span<const u8>{MENU_BLACK_STUB}.subspan(0, 4),
+                       .checked = true,
+                       .original = 0},
+    BuiltinPatchRecord{.module_offset = MENU_BLACK_STUB_OFFSET + 4,
+                       .bytes = std::span<const u8>{MENU_BLACK_STUB}.subspan(4, 4),
+                       .checked = true,
+                       .original = 0},
+    BuiltinPatchRecord{.module_offset = MENU_BLACK_STUB_OFFSET + 8,
+                       .bytes = std::span<const u8>{MENU_BLACK_STUB}.subspan(8, 4),
+                       .checked = true,
+                       .original = 0},
+    BuiltinPatchRecord{.module_offset = MENU_BLACK_STUB_OFFSET + 12,
+                       .bytes = std::span<const u8>{MENU_BLACK_STUB}.subspan(12, 4),
+                       .checked = true,
+                       .original = 0},
+};
+static_assert(InstructionAt(MENU_BLACK_HOOK, 0) ==
+                  EncodeBl(MENU_BLACK_HOOK_OFFSET, MENU_BLACK_STUB_OFFSET) - 0x80000000U &&
+              InstructionAt(MENU_BLACK_STUB, 8) == 0xA9003FF0 &&
+              InstructionAt(MENU_BLACK_STUB, 12) ==
+                  EncodeBl(MENU_BLACK_STUB_OFFSET + 12, MENU_BLACK_HOOK_OFFSET + 4) - 0x80000000U);
+static_assert([] {
+    for (const OotFixStub& stub : HR_FIX_SLOT_STUBS) {
+        if (stub.offset < MENU_BLACK_STUB_OFFSET + MENU_BLACK_STUB.size() &&
+            MENU_BLACK_STUB_OFFSET < stub.offset + stub.bytes.size()) {
+            return false;
+        }
+    }
+    return true;
+}());
+
 // Texture heap tidy-up at most once a second: the game keeps its textures' storage in one heap and
 // tidies it in rounds on a thread of its own (aglTextureDataMgr::Compaction). The texture data
 // manager's per-frame step (main+0x777240, under its lock) asks for a new round at every frame no
@@ -1435,6 +1486,15 @@ constexpr std::array BUILTIN_PATCHES{
         // the town wall 4,000-10,000 -> 30-90 per 600 frames, frames 20.5-26 -> 18.4-18.8 ms,
         // shadows unchanged in the screenshot. FRITCHII_NO_SHADOW_STEPS=1 turns it off.
         .disable_env = "FRITCHII_NO_SHADOW_STEPS",
+    },
+    // On its own, so that a mod on one of its words leaves out only this.
+    BuiltinPatch{
+        .name = "Item menu closing without a black flash (built-in)",
+        .title_id = 0x0400486024DEC000,
+        .module = "main",
+        .build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348",
+        .records = MENU_BLACK_RECORDS,
+        .disable_env = "FRITCHII_EMBER_NO_MENU_BLACK",
     },
     // Applies to everyone at any frame rate. FRITCHII_NO_TEX_COMPACT_GAP=1 turns it off (the game
     // asks for a round at every frame, as before), =0 applies it even when Add-Ons has it off.

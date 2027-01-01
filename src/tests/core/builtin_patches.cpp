@@ -932,6 +932,44 @@ TEST_CASE("High refresh fixes built-in hooks its sites in both modes", "[patch_m
     }
 }
 
+TEST_CASE("The item menu's on/off curves read whole frames", "[patch_manager]") {
+    constexpr size_t Hook = sizeof(Loader::NSOHeader) + 0x154FF48;
+    constexpr size_t Stub = sizeof(Loader::NSOHeader) + 0x177F1E4;
+    constexpr u32 Store = 0xA9003FF0; // stp x16, x15, [sp]
+    const auto word_at = [](const std::vector<u8>& nso, size_t offset) {
+        u32 word;
+        std::memcpy(&word, nso.data() + offset, sizeof(word));
+        return word;
+    };
+    PatchManagerTestContext context;
+    auto nso = MakeOcarinaMain();
+    std::memcpy(nso.data() + Hook, &Store, sizeof(Store));
+
+    SECTION("Applied") {
+        const auto patched = context.Manager().PatchNSO(nso, "main");
+        REQUIRE(word_at(patched, Hook) == 0x1408BCA7);      // b 0x177f1e4
+        REQUIRE(word_at(patched, Stub) == 0x3500004B);      // cbnz w11, +8
+        REQUIRE(word_at(patched, Stub + 4) == 0x1E24C108);  // frintp s8, s8
+        REQUIRE(word_at(patched, Stub + 8) == Store);
+        REQUIRE(word_at(patched, Stub + 12) == 0x17F74357); // b 0x154ff4c
+    }
+    SECTION("Its switch, another word at the hook or a used stub word: left out") {
+        SECTION("switch") {
+            SetTestEnv("FRITCHII_EMBER_NO_MENU_BLACK", "1");
+        }
+        SECTION("hook") {
+            std::memcpy(nso.data() + Hook, &NopInstruction, sizeof(u32));
+        }
+        SECTION("stub") {
+            nso[Stub + 12] = 1;
+        }
+        const auto patched = context.Manager().PatchNSO(nso, "main");
+        SetTestEnv("FRITCHII_EMBER_NO_MENU_BLACK", "");
+        REQUIRE(word_at(patched, Hook) == word_at(nso, Hook));
+        REQUIRE(word_at(patched, Stub) == 0);
+    }
+}
+
 TEST_CASE("Texture heap tidy-up built-in gaps the compaction asks", "[patch_manager]") {
     constexpr size_t Code = sizeof(Loader::NSOHeader);
     constexpr size_t Hook = Code + 0x777278;
