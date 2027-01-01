@@ -194,9 +194,8 @@ void MainWindow::SetUpFritchiiUi() {
                    .text = [] { return EmberAdaptive::StatusText(); },
                    .open =
                        [this] {
-                           if (EmberAdaptive::ShowWindow(this,
-                                                         emulation_running || boot_in_progress)) {
-                               UpdateOotFpsButton();
+                           if (EmberReport::ShowWindow(this,
+                                                       emulation_running || boot_in_progress)) {
                                OnSaveConfig();
                            }
                        }},
