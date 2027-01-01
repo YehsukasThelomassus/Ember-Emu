@@ -315,13 +315,38 @@ add_executable(yuzu
 # ever named it.
 if (WIN32)
     target_sources(yuzu PRIVATE
+        fritchii/ember_mouse_desktop.h
+        fritchii/ember_mouse_desktop_win.cpp
         fritchii/ember_mouse_input.cpp
         fritchii/ember_mouse_input.h
         fritchii/ember_mouse_overlay.cpp
-        fritchii/ember_mouse_overlay.h)
+        fritchii/ember_mouse_overlay.h
+        fritchii/ember_mouse_texts.cpp)
     target_link_libraries(yuzu PRIVATE winmm)
 endif()
 set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
+
+# The same feature on Linux, with X11 windows (ember_mouse_desktop.h).
+if (UNIX AND NOT APPLE AND NOT ANDROID)
+    find_package(PkgConfig QUIET)
+    if (PKG_CONFIG_FOUND)
+        pkg_check_modules(EMBER_XCB IMPORTED_TARGET xcb xcb-xinput xcb-shape)
+    endif()
+    if (EMBER_XCB_FOUND)
+        target_sources(yuzu PRIVATE
+            fritchii/ember_mouse_desktop.h
+            fritchii/ember_mouse_desktop_x11.cpp
+            fritchii/ember_mouse_input.cpp
+            fritchii/ember_mouse_input.h
+            fritchii/ember_mouse_overlay.h
+            fritchii/ember_mouse_overlay_x11.cpp
+            fritchii/ember_mouse_texts.cpp)
+        target_compile_definitions(yuzu PRIVATE EMBER_MOUSE_X11)
+        target_link_libraries(yuzu PRIVATE PkgConfig::EMBER_XCB)
+    else()
+        message(WARNING "Mouse and keyboard play needs xcb, xcb-xinput and xcb-shape; built without it")
+    endif()
+endif()
 
 # Tells a player whose processor has no AVX2 before any code that needs it runs, so this one file is
 # built for every x86-64 processor (it comes after the build's own -march, the last one counts).

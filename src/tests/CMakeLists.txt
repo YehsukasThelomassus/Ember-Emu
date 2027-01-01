@@ -341,6 +341,23 @@ add_executable(ember_tests
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME ember_tests COMMAND ember_tests)
 
+# Mouse and keyboard play on X11. Needs a server: xvfb-run -a ember_mouse_x11_tests (skipped without).
+if (UNIX AND NOT APPLE AND NOT ANDROID)
+    find_package(PkgConfig QUIET)
+    if (PKG_CONFIG_FOUND)
+        pkg_check_modules(EMBER_XCB_TEST IMPORTED_TARGET xcb xcb-xinput xcb-xtest)
+    endif()
+    if (EMBER_XCB_TEST_FOUND)
+        add_executable(ember_mouse_x11_tests
+            yuzu/ember_mouse_x11.cpp
+            ../yuzu/fritchii/ember_mouse_desktop_x11.cpp)
+        target_link_libraries(ember_mouse_x11_tests PRIVATE common Catch2::Catch2WithMain
+                              PkgConfig::EMBER_XCB_TEST)
+        add_test(NAME ember_mouse_x11_tests COMMAND ember_mouse_x11_tests)
+        set_tests_properties(ember_mouse_x11_tests PROPERTIES SKIP_RETURN_CODE 4)
+    endif()
+endif()
+
 if (WIN32)
     target_sources(tests PRIVATE video_core/vulkan_win32_surface.cpp)
 endif()

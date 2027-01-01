@@ -9,33 +9,33 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <thread>
 
-#include <windows.h>
-
 #include "common/mouse_play.h"
+#include "yuzu/fritchii/ember_mouse_desktop.h"
 #include "yuzu/fritchii/ember_mouse_overlay.h"
 
-// The mouse while Ocarina of Time is played with mouse and keyboard: Windows' side of
-// common/mouse_play.h. Ported from mc_run() of the ZeldaMouse helper (helper/mouse_capture.h, MIT:
+// The mouse while Ocarina of Time is played with mouse and keyboard: between the system
+// (ember_mouse_desktop.h) and common/mouse_play.h. Ported from mc_run() of the ZeldaMouse helper (helper/mouse_capture.h, MIT:
 // LICENSES/MIT-MouseCamera.txt). Inside the emulator it needs no window search, no injected input
-// and no change of Windows' pointer settings: it reads the mouse's own counts (raw input) while the
-// game's window is in front, and holds the resting pointer in the middle of the picture.
+// and no change of the system's pointer settings: it reads the mouse's own counts while the game's
+// window is in front, and holds the resting pointer in the middle of the picture.
 //
-// Nothing here is installed in Windows or outlives the program: no hooks, no driver, no service.
 // The keys looked at are the few below, only while the game has the mouse, and are never kept.
 namespace Ember {
 
 class MouseInput {
 public:
-    /// The letters of the layout as virtual keys: they move with the keyboard's language.
+    /// The letters of the layout as the system's key codes (KeyCodeAt).
     struct Keys {
-        int w = 'W', a = 'A', s = 'S', d = 'D', f = 'F', k = 'K';
+        int w, a, s, d, f, k;
     };
     /// What the window side knows.
     struct Host {
-        HWND picture{};      ///< the render window
-        HWND list{};         ///< the main window while no game runs, else empty
+        WindowId picture{};  ///< the render window
+        WindowId list{};     ///< the main window while no game runs, else empty
         double aspect{};     ///< height / width, 0 = Stretch
         bool allowed{};      ///< the game runs with the mouse camera; no pause, menu or dialog
         bool second_a{};     ///< F is a second key for A (the recommended layout)
@@ -62,15 +62,14 @@ public:
     void ToggleFree();
     void NewGame();
     /// One line near the top of the picture.
-    void Say(const std::string& text, DWORD ms);
+    void Say(const std::string& text, u32 ms);
 
 private:
     void Run();
     void Look(u32 now);
     void Capture(bool on);
-    void ReadRaw(LPARAM l);
+    void Moved(int dx, int dy);
     [[nodiscard]] Common::MousePlay::Input ReadKeys(const Host& now_host, u32 now);
-    [[nodiscard]] bool InMenu(HWND top) const;
 
     const Keys keys;
     const Events events;
@@ -81,21 +80,21 @@ private:
     std::mutex mutex;
     Host host;
     std::optional<std::pair<int, bool>> feel;
+    std::optional<std::pair<std::string, u32>> say;
     std::atomic<bool> stop{}, toggle{}, new_game{};
 
     // The input thread's own.
-    HWND raw_window{};
-    bool active{}, freed{}, have_rect{}, registered{};
-    RECT rect{};
-    HWND rect_of{}, list{};
+    Desktop* desktop{};
+    bool active{}, freed{}, have_rect{};
+    Common::MousePlay::Rect rect{};
+    WindowId rect_of{}, list{};
     u32 rect_time{};
     int dpi{96};
     double moved_x{}, moved_y{}; ///< game pixels since the last step
-    bool invert{}, have_absolute{}, attack_was{}, attack_is_click{}, aim_was{};
+    bool invert{}, attack_was{}, attack_is_click{}, aim_was{};
     double aim_speed{1};
     Common::MouseAim::Trigger trigger;
-    LONG absolute_x{}, absolute_y{};
-    u32 left_seen{};
+    u32 left_seen{}, used{};
     std::thread thread;
 };
 

@@ -5,26 +5,16 @@
 
 #include "yuzu/fritchii/ember_mouse_input.h"
 
-#include <optional>
+#include <chrono>
+#include <utility>
 
-#include <mmsystem.h>
+#include "common/thread.h"
 
 namespace Ember {
 
 using namespace Common::MousePlay;
 
-namespace {
-
-bool Down(int key) {
-    return GetAsyncKeyState(key) < 0;
-}
-
-/// The physical button for the left click (GetAsyncKeyState does not know swapped buttons).
-int LeftButton() {
-    return GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
-}
-
-} // Anonymous namespace
+using Key = Desktop::Key;
 
 MouseInput::MouseInput(Keys keys_, const MouseOverlay::Keys& names, int level,
                        bool acceleration, Events events_)
@@ -32,8 +22,10 @@ MouseInput::MouseInput(Keys keys_, const MouseOverlay::Keys& names, int level,
     helper.level = level;
     helper.mc_accel = acceleration;
     helper.message = [this](const std::string& text, int bars, u32 ms) {
-        RECT r = rect;
-        if (list ? GetWindowRect(list, &r) : have_rect) overlay.Message(text, bars, ms, r);
+        const auto place = list        ? desktop->Place(list)
+                           : have_rect ? std::optional{rect}
+                                       : std::nullopt;
+        if (place) overlay.Message(text, bars, ms, *place);
     };
     helper.save = [this] { events.changed(helper.level, helper.mc_accel); };
     helper.close_emulator = [this](bool ask) { events.close(ask); };
@@ -63,86 +55,31 @@ void MouseInput::NewGame() {
     new_game = true;
 }
 
-void MouseInput::Say(const std::string& text, DWORD ms) {
-    HWND picture;
-    double aspect;
-    {
-        std::scoped_lock lock{mutex};
-        picture = host.picture;
-        aspect = host.aspect;
-    }
-    RECT r;
-    if (!picture || !GetWindowRect(picture, &r) || r.right - r.left < 64) return;
-    Rect fit;
-    mc_fit_aspect({r.left, r.top, r.right, r.bottom}, aspect, fit);
-    overlay.Message(text, -1, ms, {fit.left, fit.top, fit.right, fit.bottom});
-}
-
-/// A menu of the window, or the window being moved or resized by its frame.
-bool MouseInput::InMenu(HWND top) const {
-    GUITHREADINFO info{};
-    info.cbSize = sizeof(info);
-    return GetGUIThreadInfo(GetWindowThreadProcessId(top, nullptr), &info) &&
-           (info.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE));
+void MouseInput::Say(const std::string& text, u32 ms) {
+    std::scoped_lock lock{mutex};
+    say = {text, ms};
 }
 
 void MouseInput::Capture(bool on) {
-    RAWINPUTDEVICE mouse{.usUsagePage = 1, .usUsage = 2, .dwFlags = 0, .hwndTarget = raw_window};
     if (on == active) {
-        if (on) { // Windows drops the clip by itself, for example when another window was in front
-            const LONG x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
-            const RECT middle{x, y, x + 1, y + 1};
-            RECT clip;
-            if (!GetClipCursor(&clip) || !EqualRect(&clip, &middle)) ClipCursor(&middle);
-        }
+        if (on) desktop->Hold(rect);
         return;
     }
     active = on;
     SetCaptured(on);
     if (on) {
-        // No RIDEV_INPUTSINK: Windows itself ends it when another program is in front.
-        registered = RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
-        have_absolute = false;
         moved_x = moved_y = 0;
         StopPointer();
-        Capture(true);
+        desktop->Hold(rect);
     } else {
-        ClipCursor(nullptr);
-        if (registered) {
-            mouse.dwFlags = RIDEV_REMOVE;
-            mouse.hwndTarget = nullptr;
-            RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
-            registered = false;
-        }
+        desktop->Hold(std::nullopt);
         StopPointer();
         SetOverride(std::nullopt);
     }
     events.captured(on);
 }
 
-void MouseInput::ReadRaw(LPARAM l) {
-    RAWINPUT raw;
-    UINT size = sizeof(raw);
-    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &raw, &size,
-                        sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1) ||
-        raw.header.dwType != RIM_TYPEMOUSE || !active) {
-        return;
-    }
-    const RAWMOUSE& m = raw.data.mouse;
-    LONG dx = m.lLastX, dy = m.lLastY;
-    if (m.usFlags & MOUSE_MOVE_ABSOLUTE) { // tablets, remote desktops and virtual machines
-        const bool desktop = m.usFlags & MOUSE_VIRTUAL_DESKTOP;
-        const LONG x = MulDiv(dx, GetSystemMetrics(desktop ? SM_CXVIRTUALSCREEN : SM_CXSCREEN), 65535);
-        const LONG y = MulDiv(dy, GetSystemMetrics(desktop ? SM_CYVIRTUALSCREEN : SM_CYSCREEN), 65535);
-        dx = have_absolute ? x - absolute_x : 0;
-        dy = have_absolute ? y - absolute_y : 0;
-        absolute_x = x;
-        absolute_y = y;
-        have_absolute = true;
-    }
-    if (dx == 0 && dy == 0) {
-        return;
-    }
+void MouseInput::Moved(int dx, int dy) {
     auto [x, y] = mover.Move(dx, dy, helper.level, helper.mc_accel, rect.right - rect.left, dpi);
     if (invert) y = -y;
     moved_x += x;
@@ -157,32 +94,33 @@ Input MouseInput::ReadKeys(const Host& h, u32 now) {
     Input in;
     in.active = true;
     in.now = now;
-    in.alt = Down(VK_MENU);
-    in.ctrl = Down(VK_CONTROL);
-    in.shift = Down(VK_SHIFT);
+    in.alt = desktop->Down(Key::Alt);
+    in.ctrl = desktop->Down(Key::Ctrl);
+    in.shift = desktop->Down(Key::Shift);
     in.pad = pad.pad;
     if (h.keys_are_game) { // the keyboard: one button may have a second key, and Alt+Tab is no Tab
-        if (h.second_a && Down(keys.f)) in.pad |= PadA;
+        if (h.second_a && desktop->DownAt(keys.f)) in.pad |= PadA;
         if (in.alt) in.pad = 0;
     } else {
         in.shift |= ShiftOnPad(pad);
     }
     // Y from the left click means A in conversations; Y from a controller stays Y.
-    if (Down(LeftButton())) left_seen = now ? now : 1;
+    if (desktop->Down(Key::Click)) left_seen = now ? now : 1;
     if (pad.attack && !attack_was) attack_is_click = left_seen && now - left_seen < 150;
     attack_was = pad.attack;
     in.click = pad.attack && attack_is_click;
     in.aim_held = pad.aim;
-    in.esc = Down(VK_ESCAPE);
-    in.up = Down(VK_UP);
-    in.right = Down(VK_RIGHT);
-    in.down = Down(VK_DOWN);
-    in.left = Down(VK_LEFT);
-    in.enter = Down(VK_RETURN);
-    in.speed_key = Down(VK_F13) || Down(VK_PRIOR);
-    in.accel_key = Down(VK_F14) || Down(VK_NEXT);
-    in.help_key = Down(keys.k);
-    in.letters = Down(keys.w) || Down(keys.a) || Down(keys.s) || Down(keys.d);
+    in.esc = desktop->Down(Key::Esc);
+    in.up = desktop->Down(Key::Up);
+    in.right = desktop->Down(Key::Right);
+    in.down = desktop->Down(Key::Down);
+    in.left = desktop->Down(Key::Left);
+    in.enter = desktop->Down(Key::Enter);
+    in.speed_key = desktop->Down(Key::Faster);
+    in.accel_key = desktop->Down(Key::Slower);
+    in.help_key = desktop->DownAt(keys.k);
+    in.letters = desktop->DownAt(keys.w) || desktop->DownAt(keys.a) || desktop->DownAt(keys.s) ||
+                 desktop->DownAt(keys.d);
     in.pad_used = pad.used;
     in.pad_packet = pad.packet;
     in.keys_are_game = h.keys_are_game;
@@ -193,6 +131,7 @@ Input MouseInput::ReadKeys(const Host& h, u32 now) {
 /// Who is in front, and where the picture is.
 void MouseInput::Look(u32 now) {
     Host h;
+    std::optional<std::pair<std::string, u32>> told;
     {
         std::scoped_lock lock{mutex};
         h = host;
@@ -201,69 +140,59 @@ void MouseInput::Look(u32 now) {
             helper.mc_accel = feel->second;
             feel.reset();
         }
+        told = std::exchange(say, std::nullopt);
     }
     invert = h.invert;
     aim_speed = h.aim_speed;
-    const HWND front = GetForegroundWindow(), root = front ? GetAncestor(front, GA_ROOT) : nullptr;
-    const HWND top = h.picture ? GetAncestor(h.picture, GA_ROOT) : nullptr;
-    const bool focused = top && root == top && !IsIconic(top);
-    if (focused && (top != rect_of || now - rect_time > 200)) {
-        RECT r;
-        have_rect = GetWindowRect(h.picture, &r) && r.right - r.left >= 64 && r.bottom - r.top >= 36;
+    // The picture without its black bars.
+    const auto picture = [&]() -> std::optional<Rect> {
+        const auto r = desktop->Place(h.picture);
+        if (!r || r->right - r->left < 64 || r->bottom - r->top < 36) return std::nullopt;
+        Rect fit;
+        mc_fit_aspect(*r, h.aspect, fit);
+        return fit;
+    };
+    if (told) {
+        if (const auto r = picture()) overlay.Message(told->first, -1, told->second, *r);
+    }
+    const bool focused = desktop->InFront(h.picture);
+    if (focused && (h.picture != rect_of || now - rect_time > 200)) {
+        const auto r = picture();
+        have_rect = r.has_value();
         if (have_rect) {
-            Rect fit;
-            mc_fit_aspect({r.left, r.top, r.right, r.bottom}, h.aspect, fit);
-            rect = {fit.left, fit.top, fit.right, fit.bottom};
-            dpi = static_cast<int>(GetDpiForWindow(top));
+            rect = *r;
+            dpi = desktop->Dpi(h.picture);
         }
-        rect_of = top;
+        rect_of = h.picture;
         rect_time = now;
     }
-    if (!focused) rect_of = nullptr;
-    POINT pt{};
-    const bool over = have_rect && GetCursorPos(&pt) && PtInRect(&rect, pt);
+    if (!focused) rect_of = 0;
+    const auto pt = have_rect ? desktop->Pointer() : std::nullopt;
+    const bool over = pt && pt->x >= rect.left && pt->x < rect.right && pt->y >= rect.top &&
+                      pt->y < rect.bottom;
+    const bool in_menu = focused && desktop->InMenu(h.picture);
     if (toggle.exchange(false)) {
         freed = active;
-    } else if (freed && focused && h.allowed && over && Down(LeftButton()) && !InMenu(top)) {
+    } else if (freed && focused && h.allowed && over && desktop->Down(Key::Click) && !in_menu) {
         freed = false; // a click on the picture takes the mouse again
     }
     Capture(capture_step(active, {.focused = focused,
                                   .have_rect = have_rect,
-                                  .allowed = h.allowed && !(focused && InMenu(top)),
+                                  .allowed = h.allowed && !in_menu,
                                   .pointer_in_picture = over,
                                   .freed = freed}));
     list = h.list;
-    helper.list_step(Down(VK_ESCAPE), h.list && root == h.list && h.talk_keys, now);
+    helper.list_step(desktop->Down(Key::Esc), h.talk_keys && desktop->InFront(h.list), now);
 }
 
 void MouseInput::Run() {
-    SetThreadDescription(GetCurrentThread(), L"EmberMouse");
-    // The emulator keeps every core busy. This loop mostly sleeps, so it may come first when due.
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-    timeBeginPeriod(1);
-    const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                                                TIMER_ALL_ACCESS);
-    raw_window = CreateWindowExW(0, L"Message", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr,
-                                 GetModuleHandleW(nullptr), nullptr);
-    LARGE_INTEGER frequency, last{};
-    QueryPerformanceFrequency(&frequency);
+    Common::SetCurrentThreadName("EmberMouse");
+    Desktop system{[this](int dx, int dy) { Moved(dx, dy); }};
+    desktop = &system;
+    auto last = std::chrono::steady_clock::now();
     while (!stop) {
-        // While the game has the mouse: twice in a millisecond, and with every movement.
-        LARGE_INTEGER due;
-        due.QuadPart = -5000;
-        if (!active) {
-            Sleep(20);
-        } else if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {
-            MsgWaitForMultipleObjects(1, &timer, FALSE, 5, QS_RAWINPUT);
-        } else {
-            MsgWaitForMultipleObjects(0, nullptr, FALSE, 1, QS_RAWINPUT);
-        }
-        MSG m;
-        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
-            if (m.message == WM_INPUT) ReadRaw(m.lParam);
-            DispatchMessageW(&m);
-        }
-        const u32 now = GetTickCount();
+        system.Wait(active);
+        const u32 now = Milliseconds();
         if (new_game.exchange(false)) {
             helper.NewGame();
             freed = false;
@@ -272,11 +201,9 @@ void MouseInput::Run() {
         helper.ctx_step(ctx ? &*ctx : nullptr, now);
         Look(now);
 
-        LARGE_INTEGER q;
-        QueryPerformanceCounter(&q);
-        const double dt = static_cast<double>(q.QuadPart - last.QuadPart) /
-                          static_cast<double>(frequency.QuadPart);
-        last = q;
+        const auto at = std::chrono::steady_clock::now();
+        const double dt = std::chrono::duration<double>(at - last).count();
+        last = at;
         if (!active) {
             helper.zm_tick({.now = now});
             overlay.Show({});
@@ -305,16 +232,16 @@ void MouseInput::Run() {
                              .replace = in.talk_keys,
                              .let_go = shot.release,
                              .no_attack = no_attack});
+        if (in.dx != 0 || in.dy != 0 || in.pad_used || in.click || in.letters || in.esc) used = now;
         overlay.Show({.active = true,
                       .help = helper.ui_help,
                       .strip = !helper.ui_played,
-                      .picture = rect});
+                      .picture = rect,
+                      .used = used});
     }
     Capture(false);
-    helper.zm_tick({.now = GetTickCount()});
-    if (raw_window) DestroyWindow(raw_window);
-    if (timer) CloseHandle(timer);
-    timeEndPeriod(1);
+    helper.zm_tick({.now = Milliseconds()});
+    desktop = nullptr;
 }
 
 } // namespace Ember

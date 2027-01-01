@@ -83,27 +83,6 @@ int Line(HDC d, const std::wstring& line, int x, int y, int h, bool draw) {
 
 } // Anonymous namespace
 
-void MouseOverlay::FillTexts(const Keys& keys) {
-    const std::wstring help = keys.help.substr(1, keys.help.size() - 2);
-    strip = keys.move + L" or [Arrows] choose   " + keys.talk +
-            L" or [Enter] confirm   [Esc] back   [Tab] menu   " + keys.help + L" all keys";
-    title = L"All keys  -  " + help + L" closes this";
-    rows = {
-        {keys.move, L"Move"},            {L"[Mouse]", L"Camera"},
-        {keys.talk, L"Talk, confirm"},   {L"[Left click]", L"Attack, continue talk"},
-        {L"[Shift]", L"Dash, roll"},     {L"[Right click]", L"Use item, hold to aim"},
-        {L"[Space]", L"Jump, continue talk"}, {L"[Side rear]", L"Target, shield (hold)"},
-        {keys.quick, L"Quick select"},   {L"[Side front]", L"Back, put away"},
-        {L"[1]", L"Accessory"},          {L"[Wheel click]", L"Reset camera"},
-        {L"[2]", L"Ocarina, song keys"}, {L"[Page Up]", L"Camera faster (hold)"},
-        {L"[3]", L"Navi"},               {L"[Page Down]", L"Slower (hold), tap: acceleration"},
-        {L"[4]", L"Boots"},              {L"[Esc]", L"Menu, or back in menus"},
-        {keys.map, L"Map"},              {L"[Tab]", L"Menu"},
-        {keys.hide, L"Hide"},            {L"[Ctrl][F9]", L"Free the mouse, or take it"},
-        {L"[Arrows][Enter]", L"Choose in menus"}, {L"[Shift][Esc]", L"Quit the game, then Esc"},
-    };
-}
-
 MouseOverlay::MouseOverlay(const Keys& keys) {
     FillTexts(keys);
     const HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -117,7 +96,7 @@ MouseOverlay::~MouseOverlay() {
     thread.join();
 }
 
-void MouseOverlay::Message(const std::string& utf8, int bars_, DWORD ms, const RECT& picture) {
+void MouseOverlay::Message(const std::string& utf8, int bars_, u32 ms, const Rect& picture) {
     std::wstring wide(utf8.size(), L'\0');
     wide.resize(static_cast<size_t>(MultiByteToWideChar(CP_UTF8, 0, utf8.data(),
                                                         static_cast<int>(utf8.size()), wide.data(),
@@ -181,7 +160,7 @@ void MouseOverlay::Draw(HDC d, const RECT& c, int kind) {
 
 void MouseOverlay::PlaceMessage() {
     const HWND h = windows[0];
-    RECT r;
+    Rect r;
     std::wstring t;
     {
         std::scoped_lock lock{mutex};
@@ -212,7 +191,7 @@ void MouseOverlay::Place(int kind, bool show, BYTE alpha) {
         if (IsWindowVisible(h)) ShowWindow(h, SW_HIDE);
         return;
     }
-    RECT r;
+    Rect r;
     {
         std::scoped_lock lock{mutex};
         r = state.picture;

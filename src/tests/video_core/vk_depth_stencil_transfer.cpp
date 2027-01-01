@@ -181,18 +181,28 @@ struct Harness {
         // AMD's Windows driver offers D24S8 to "yuzu Emulator" alone and copies it as floats.
         float_host = host == VK_FORMAT_D32_SFLOAT_S8_UINT ||
                      test.device->GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY;
-        if (!float_host && host != VK_FORMAT_D24_UNORM_S8_UINT) {
-            SKIP("No D24S8 or D32S8 depth buffers");
+        if (!HasStencil()) {
+            float_host |= host == VK_FORMAT_D32_SFLOAT;
+        }
+        if (!float_host && host != VK_FORMAT_D24_UNORM_S8_UINT &&
+            host != VK_FORMAT_X8_D24_UNORM_PACK32) {
+            SKIP("No 24-bit or float depth buffers");
         }
         for (u32 i = 0; i < Texels(); ++i) {
             const u32 depth = Wide() ? std::bit_cast<u32>(static_cast<float>(i + 1) / 1024.0f)
                                      : (i + 1) * 0x3001;
-            expected.push_back({depth, static_cast<u8>(i * 7 + 3)});
+            expected.push_back({depth, static_cast<u8>(HasStencil() ? i * 7 + 3 : 0)});
         }
     }
 
     u32 Texels() const {
         return Width * Height * layers;
+    }
+    bool HasStencil() const {
+        return format != PixelFormat::X8_D24_UNORM;
+    }
+    VkImageAspectFlags Aspects() const {
+        return VK_IMAGE_ASPECT_DEPTH_BIT | (HasStencil() ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
     }
     /// Whether a guest texel has 8 bytes: a float, then the stencil in the low byte of a word.
     bool Wide() const {
@@ -237,6 +247,7 @@ struct Harness {
         }
         scheduler.RequestOutsideRenderPassOperationContext();
         scheduler.Record([buffer = map.buffer, handle = image->Handle(), layer_count = layers,
+                          aspects = Aspects(), planes = HasStencil() ? 2u : 1u,
                           copies = std::array{Plane(VK_IMAGE_ASPECT_DEPTH_BIT, map.offset),
                                               Plane(VK_IMAGE_ASPECT_STENCIL_BIT,
                                                     map.offset + Texels() * 4)}](
@@ -251,12 +262,12 @@ struct Harness {
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .image = handle,
-                .subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1,
-                                     0, layer_count},
+                .subresourceRange = {aspects, 0, 1, 0, layer_count},
             };
             cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, to_general);
-            cmdbuf.CopyBufferToImage(buffer, handle, VK_IMAGE_LAYOUT_GENERAL, copies);
+            cmdbuf.CopyBufferToImage(buffer, handle, VK_IMAGE_LAYOUT_GENERAL,
+                                     Vulkan::vk::Span<VkBufferImageCopy>(copies.data(), planes));
             cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
                                    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, AllBarrier);
         });
@@ -267,13 +278,15 @@ struct Harness {
         const auto map = staging.Request(Texels() * 8, Vulkan::MemoryUsage::Download);
         scheduler.RequestOutsideRenderPassOperationContext();
         scheduler.Record([buffer = map.buffer, handle = image->Handle(),
+                          planes = HasStencil() ? 2u : 1u,
                           copies = std::array{Plane(VK_IMAGE_ASPECT_DEPTH_BIT, map.offset),
                                               Plane(VK_IMAGE_ASPECT_STENCIL_BIT,
                                                     map.offset + Texels() * 4)}](
                              Vulkan::vk::CommandBuffer cmdbuf) {
             cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, AllBarrier);
-            cmdbuf.CopyImageToBuffer(handle, VK_IMAGE_LAYOUT_GENERAL, buffer, copies);
+            cmdbuf.CopyImageToBuffer(handle, VK_IMAGE_LAYOUT_GENERAL, buffer,
+                                     Vulkan::vk::Span<VkBufferImageCopy>(copies.data(), planes));
             cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
                                    AllBarrier);
         });
@@ -281,7 +294,7 @@ struct Harness {
         std::vector<Texel> texels(Texels());
         for (u32 i = 0; i < Texels(); ++i) {
             std::memcpy(&texels[i].depth, map.mapped_span.data() + i * 4, 4);
-            texels[i].stencil = map.mapped_span[Texels() * 4 + i];
+            texels[i].stencil = HasStencil() ? map.mapped_span[Texels() * 4 + i] : u8{0};
             if (!Wide() && !float_host) {
                 texels[i].depth &= 0xFFFFFF;
             }
@@ -410,7 +423,7 @@ TEST_CASE("The scratch of a depth and stencil transfer keeps its parts aligned a
 TEST_CASE("A depth and stencil download writes the guest's texels",
           "[video_core][vulkan][depth_stencil_transfer]") {
     const auto format = GENERATE(PixelFormat::D32_FLOAT_S8_UINT, PixelFormat::S8_UINT_D24_UNORM,
-                                 PixelFormat::D24_UNORM_S8_UINT);
+                                 PixelFormat::D24_UNORM_S8_UINT, PixelFormat::X8_D24_UNORM);
     const u32 layers = GENERATE(1u, 3u);
     // D24S8 downloads still need their scratch.
     const bool without_memory =
@@ -443,7 +456,7 @@ TEST_CASE("A depth and stencil download writes the guest's texels",
 TEST_CASE("A depth and stencil upload reads the guest's texels",
           "[video_core][vulkan][depth_stencil_transfer]") {
     const auto format = GENERATE(PixelFormat::D32_FLOAT_S8_UINT, PixelFormat::S8_UINT_D24_UNORM,
-                                 PixelFormat::D24_UNORM_S8_UINT);
+                                 PixelFormat::D24_UNORM_S8_UINT, PixelFormat::X8_D24_UNORM);
     const u32 layers = GENERATE(1u, 3u);
     // Without a scratch D24S8 goes in as it is.
     const bool without_memory =

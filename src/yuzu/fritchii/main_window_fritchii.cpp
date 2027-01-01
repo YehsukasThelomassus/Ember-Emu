@@ -212,7 +212,7 @@ void MainWindow::SetUpFritchiiUi() {
         .help_menu = ui->menu_Help,
         // What Ember looks after, one click away.
         .cards = {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(EMBER_MOUSE_X11)
                   {.icon = QStringLiteral("mouse"),
                    .title = tr("Mouse and keyboard"),
                    .text = [] { return EmberMouse::StatusText(); },

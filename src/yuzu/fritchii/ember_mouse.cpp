@@ -5,7 +5,7 @@
 
 #include "common/settings.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(EMBER_MOUSE_X11)
 
 #include <algorithm>
 #include <array>
@@ -13,6 +13,10 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include <QApplication>
 #include <QCheckBox>
@@ -37,7 +41,9 @@
 #include "core/core.h"
 #include "hid_core/hid_core.h"
 #include "input_common/main.h"
+#include "qt_common/gui_settings.h"
 #include "qt_common/qt_common.h"
+#include "yuzu/fritchii/ember_mouse_desktop.h"
 #include "yuzu/fritchii/ember_mouse_input.h"
 #include "yuzu/fritchii/ember_mouse_layout.h"
 
@@ -51,16 +57,6 @@ using Ember::MouseOverlay;
 
 constexpr u64 OcarinaOfTime = 0x0400486024DEC000ULL;
 
-/// What a key at a place on the keyboard is called by Windows and by Qt here.
-int KeyAt(int place) {
-    const HKL layout = GetKeyboardLayout(0);
-    const UINT key = MapVirtualKeyExW(static_cast<UINT>(place), MAPVK_VSC_TO_VK_EX, layout);
-    if ((key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z')) {
-        return static_cast<int>(key);
-    }
-    return static_cast<int>(MapVirtualKeyExW(key, MAPVK_VK_TO_CHAR, layout) & 0xFFFF);
-}
-
 int QtKeyAt(int place) {
     switch (place) {
     case Ember::PlaceShift:
@@ -70,18 +66,13 @@ int QtKeyAt(int place) {
     case Ember::PlaceSpace:
         return Qt::Key_Space;
     default:
-        return KeyAt(place);
+        return Ember::CharacterAt(place);
     }
 }
 
 /// "[W]" as it stands on this keyboard.
 std::wstring Cap(int place) {
-    return L"[" + std::wstring{static_cast<wchar_t>(KeyAt(place))} + L"]";
-}
-
-int VirtualKeyAt(int place) {
-    return static_cast<int>(
-        MapVirtualKeyExW(static_cast<UINT>(place), MAPVK_VSC_TO_VK_EX, GetKeyboardLayout(0)));
+    return L"[" + std::wstring{static_cast<wchar_t>(Ember::CharacterAt(place))} + L"]";
 }
 
 MouseOverlay::Keys KeyNames() {
@@ -101,9 +92,24 @@ bool SwitchedOff() {
 
 /// The standalone helper, by the names of its two windows, if it serves a program with this name.
 bool HelperRunning() {
+#ifdef _WIN32
     static const bool serves = Ember::HelperServes(
         QFileInfo(QCoreApplication::applicationFilePath()).fileName().toStdString());
     return serves && (FindWindowW(L"ZeldaMouseMessage", nullptr) || FindWindowW(L"ZeldaMouseOverlay", nullptr));
+#else
+    return false; // it exists for Windows only
+#endif
+}
+
+/// Whether this program's windows are ones the system side can work with. On Linux that is X11,
+/// which every desktop and Steam's gaming mode offer; the program uses native Wayland windows
+/// unless it is told otherwise.
+bool WindowsServe() {
+#ifdef _WIN32
+    return true;
+#else
+    return QGuiApplication::platformName() == QStringLiteral("xcb");
+#endif
 }
 
 Ember::BindingsBackup Backup() {
@@ -151,7 +157,7 @@ public:
 
     void Tick() {
         const auto& values = Settings::values;
-        if (!values.mouse_play.GetValue() || SwitchedOff()) {
+        if (!values.mouse_play.GetValue() || SwitchedOff() || !WindowsServe()) {
             Stop();
             return;
         }
@@ -176,8 +182,8 @@ public:
         const bool free = QApplication::activeModalWidget() == nullptr &&
                           QApplication::activePopupWidget() == nullptr;
         input->SetHost({
-            .picture = ocarina && render->isVisible() ? reinterpret_cast<HWND>(render->winId()) : nullptr,
-            .list = !in_game && free && !helper_seen ? reinterpret_cast<HWND>(window->winId()) : nullptr,
+            .picture = ocarina && render->isVisible() ? static_cast<Ember::WindowId>(render->winId()) : 0,
+            .list = !in_game && free && !helper_seen ? static_cast<Ember::WindowId>(window->winId()) : 0,
             .aspect = mc_aspect(static_cast<int>(values.aspect_ratio.GetValue())),
             .allowed = Connected() && hooks.running() && free,
             .second_a = second_a,
@@ -233,9 +239,9 @@ private:
         // Both turn the camera by themselves; together they would do it twice.
         Settings::values.mouse_panning = false;
         input = std::make_unique<MouseInput>(
-            MouseInput::Keys{.w = VirtualKeyAt(Ember::PlaceW), .a = VirtualKeyAt(Ember::PlaceA),
-                             .s = VirtualKeyAt(Ember::PlaceS), .d = VirtualKeyAt(Ember::PlaceD),
-                             .f = VirtualKeyAt(Ember::PlaceF), .k = VirtualKeyAt(Ember::PlaceK)},
+            MouseInput::Keys{.w = Ember::KeyCodeAt(Ember::PlaceW), .a = Ember::KeyCodeAt(Ember::PlaceA),
+                             .s = Ember::KeyCodeAt(Ember::PlaceS), .d = Ember::KeyCodeAt(Ember::PlaceD),
+                             .f = Ember::KeyCodeAt(Ember::PlaceF), .k = Ember::KeyCodeAt(Ember::PlaceK)},
             KeyNames(), Settings::values.mouse_play_speed.GetValue() - 1,
             Settings::values.mouse_play_acceleration.GetValue(),
             MouseInput::Events{
@@ -457,8 +463,8 @@ void ShowWindow(QWidget* parent) {
     layout->setSpacing(12);
     layout->addWidget(Label(QObject::tr("Mouse and Keyboard"), "FritchiiDialogTitle"));
     layout->addWidget(Label(QObject::tr("For Ocarina of Time, version 2.0.0. The mouse turns the "
-                                        "camera, and aims while the item button is held. Windows' "
-                                        "own mouse settings stay as they are."),
+                                        "camera, and aims while the item button is held. The "
+                                        "system's own mouse settings stay as they are."),
                             "FritchiiLead"));
 
     auto* on = new QCheckBox(QObject::tr("Play with the mouse"));
@@ -534,6 +540,14 @@ void ShowWindow(QWidget* parent) {
         refresh();
         const bool later = value && playing && GetPatch() == CameraPatch::None;
         note->setText(QObject::tr("It starts with the next start of the game."));
+#ifdef EMBER_MOUSE_X11
+        if (value && !WindowsServe()) {
+            GraphicsBackend::SetForceX11(true);
+            note->setText(QObject::tr("Close and start Ember once more: its windows have to use X11 for this."));
+            note->show();
+            return;
+        }
+#endif
         note->setVisible(later);
     });
     if (SwitchedOff()) {
@@ -639,6 +653,9 @@ void Choose(bool mouse_and_keyboard) {
         Restore();
     }
     on.SetValue(mouse_and_keyboard);
+#ifdef EMBER_MOUSE_X11
+    if (mouse_and_keyboard && !WindowsServe()) GraphicsBackend::SetForceX11(true); // from the next start on
+#endif
     if (g_session) g_session->Refresh();
 }
 
