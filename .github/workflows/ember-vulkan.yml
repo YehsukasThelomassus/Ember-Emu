@@ -6,20 +6,9 @@
 # about AMD's driver, which only a Radeon can test.
 name: ember-vulkan
 
+# By hand only for now: Windows on a real Radeon comes first.
 on:
-  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [ember-next]
-    paths:
-      - "src/video_core/**"
-      - "src/shader_recompiler/**"
-      - "src/common/**"
-      - "src/tests/**"
-      - "CMakeLists.txt"
-      - "cpmfile.json"
-      - "externals/**"
-      - ".github/workflows/ember-vulkan.yml"
 
 permissions:
   contents: read
