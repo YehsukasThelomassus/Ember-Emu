@@ -3201,6 +3201,11 @@ height (Tools > Ember Adaptive Tuning: suggest, automatic, off). Results: config
 log: "Ember Adaptive Tuning: ...". FRITCHII_EMBER_TUNING=0 decides and asks nothing; with the
 performance report and View > 1% Low off too, nothing is measured.
 
+Mouse and keyboard (Ember): for Ocarina of Time 2.0.0, off by default (Tools > Mouse and Keyboard,
+settings mouse_play and mouse_play_*). Old bindings: config/ember-bindings.txt and
+ember-bindings-older.txt. Log: "Mouse and keyboard: ...". FRITCHII_EMBER_MOUSE=0 turns all of it
+off: no camera patch, no input thread, no messages.
+
 Preparing shaders: the extensions change files the stamp hashes, but no prepared pipeline (every
 new SPIR-V path runs only for a variant made during play, never stored on disk; any other module
 is byte-identical; vk_graphics_pipeline.cpp gained draw-time code only). Nx2ShaderStamp.cmake maps
