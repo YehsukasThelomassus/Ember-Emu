@@ -115,6 +115,7 @@ add_library(video_core STATIC
     macro_memo.h
     macro_turing.h
     fence_manager.h
+    front_sleep.h
     fritchii_e_split.cpp
     fritchii_e_split.h
     fritchii_e_split_thread.cpp

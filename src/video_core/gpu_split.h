@@ -24,6 +24,7 @@
 #include "common/common_types.h"
 #include "video_core/fritchii_e_split_thread.h"
 #include "video_core/engines/engine_interface.h"
+#include "video_core/front_sleep.h"
 #include "video_core/fritchii_front_split.h"
 #include "video_core/nx2_debug_control.h"
 #include "video_core/split_write_tracker.h"
@@ -2191,12 +2192,16 @@ private:
     /// Whether the front's wait for `target` is over: R played it, or with `on_engine` E ran it
     /// and R played the newest render op before it that writes game memory (a report).
     [[nodiscard]] bool Reached(u64 target, bool on_engine, std::memory_order order) const;
-    /// After the back stored `consumed`: wakes a front sleeping in Backoff.
+    /// After the back stored `consumed` or R raised `played`: wakes a front sleeping in Backoff
+    /// once what it waits for is at most `Lead` ring words away. Every packet woke it before, a
+    /// system call each on the busiest thread, only for the front to sleep again (Lichii #4118).
     void NotifyFront() {
-        if (front_waiting.load(std::memory_order_seq_cst)) {
-            front_wake.fetch_add(1, std::memory_order_seq_cst);
-            front_wake.notify_one();
-        }
+        front_sleep.Notify([this](const FrontSleep::For& wait) {
+            // True whenever the wait is over: Reached only gets easier for an earlier target, also
+            // with a guest write op (GuestWriteOpMark) between the two.
+            const u64 target = wait.target - (std::min)(wait.target, FrontSleep::Lead);
+            return Reached(target, wait.on_engine, std::memory_order_seq_cst);
+        });
     }
 
     /// The back's store of `consumed` (and the front's wake). With one follower on, clamped to
@@ -2948,8 +2953,7 @@ private:
     alignas(128) std::atomic<bool> back_waiting{};
     std::atomic<u32> wake{};
     /// The front sleeps in Backoff (ported: instead of yielding).
-    alignas(128) std::atomic<bool> front_waiting{};
-    std::atomic<u32> front_wake{};
+    alignas(128) FrontSleep front_sleep;
     std::jthread back_thread;
 };
 

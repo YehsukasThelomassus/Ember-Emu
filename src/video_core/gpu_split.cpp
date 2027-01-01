@@ -582,7 +582,7 @@ void GpuSplit::Stop() {
     lent_until.store(0, std::memory_order_relaxed);
     back_idle_at.store(~u64{0}, std::memory_order_relaxed);
     back_waiting.store(false, std::memory_order_relaxed);
-    front_waiting.store(false, std::memory_order_relaxed);
+    front_sleep.Reset();
     // Run-ahead's positions are ring positions too; queued chunks' bytes are in guest memory.
     Runahead::Reset();
 }
@@ -2065,14 +2065,13 @@ void GpuSplit::Backoff(u32 spins, u64 target, bool on_engine) {
         return;
     }
     // A long wait sleeps until the back stores a new position (a port of the original front_wake): the
-    // back checks front_waiting after each store, the front checks the position after setting it.
-    front_waiting.store(true, std::memory_order_seq_cst);
-    const u32 seen = front_wake.load(std::memory_order_seq_cst);
-    // E's `consumed` store and R's `played` raise both wake the front (RaisePlayed).
-    if (!Reached(target, on_engine, std::memory_order_seq_cst)) {
-        front_wake.wait(seen, std::memory_order_seq_cst);
-    }
-    front_waiting.store(false, std::memory_order_relaxed);
+    // back looks for a sleeping front after each store, the front checks the position once it is
+    // known to sleep. E's `consumed` store and R's `played` raise both look (RaisePlayed), and
+    // leave the wake out until the position is near `target` (NotifyFront).
+    front_sleep.Sleep({target, false, on_engine}, [this](const FrontSleep::For& wait) {
+        return !back_running.load(std::memory_order_seq_cst) ||
+               Reached(wait.target, wait.on_engine, std::memory_order_seq_cst);
+    });
 }
 
 void GpuSplit::SwitchEngine(Tegra::Engines::EngineInterface* engine) {
@@ -5221,8 +5220,7 @@ void GpuSplit::BackLoop(std::stop_token stop_token) {
         }
     }
     back_running.store(false, std::memory_order_seq_cst);
-    front_wake.fetch_add(1, std::memory_order_seq_cst);
-    front_wake.notify_all();
+    front_sleep.WakeAll();
 }
 
 } // namespace VideoCommon
