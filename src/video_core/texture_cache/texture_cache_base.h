@@ -535,6 +535,9 @@ public:
     /// Moves the image to the young end of the LRU (EDEN_NX2_EXP90: once a frame per image).
     void TouchImageLru(ImageBase& image) noexcept;
 
+    /// FRITCHII_EMBER_TEXT_PROBE: a sampled image the GPU drew (common/text_probe.h).
+    void ProbeText(const ImageBase& image) noexcept;
+
     /// EDEN_NX2_EXP32 (texture binding memo, after the original BINDMEMO): what the
     /// graphics texture bindings of a draw are resolved against. With the same state, the same
     /// handles and the same guest TIC/TSC entries, VisitImageView and GetSamplerId give the same

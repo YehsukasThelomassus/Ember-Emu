@@ -28,6 +28,7 @@
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "common/slot_vector.h"
+#include "common/text_probe.h"
 #include "video_core/buffer_cache/mem_read_log.h"
 #include "video_core/compute_skip_hook.h"
 #include "video_core/control/channel_state.h"
@@ -3585,6 +3586,7 @@ void TextureCache<P>::TouchTextureMemoView(ImageViewId view) noexcept {
     }
     ImageBase& image = slot_images[image_view.image_id];
     CheckCrossFrameUse(image, false, false); // as PrepareImage(id, false, false) would
+    ProbeText(image);
     TouchImageLru(image);
 }
 
@@ -9500,6 +9502,9 @@ void TextureCache<P>::PrepareImage(ImageId image_id, bool is_modification, bool 
     if (image.lost_contents != 0) [[unlikely]] {
         NoteLostContents(image, is_modification, invalidate);
     }
+    if (!is_modification) {
+        ProbeText(image);
+    }
     if (is_modification) {
         if constexpr (requires { &Image::BackTilesWhole; }) {
             if (True(image.flags & ImageFlagBits::SparseTiles) && image.SparseTilesShareZeroBlock()) {
@@ -9539,6 +9544,17 @@ void TextureCache<P>::PrepareImage(ImageId image_id, bool is_modification, bool 
         MarkModification(image);
     }
     TouchImageLru(image);
+}
+
+template <class P>
+void TextureCache<P>::ProbeText(const ImageBase& image) noexcept {
+    if (!Common::TextProbe::On()) [[likely]] {
+        return;
+    }
+    if (True(image.flags & ImageFlagBits::GpuModified) && image.info.type == ImageType::e2D) {
+        Common::TextProbe::Sampled(image.gpu_addr, image.info.size.width, image.info.size.height,
+                                   static_cast<u32>(image.info.format));
+    }
 }
 
 template <class P>

@@ -116,6 +116,8 @@ add_library(
     memory_detect.h
     mouse_play.cpp
     mouse_play.h
+    text_probe.cpp
+    text_probe.h
     multi_level_page_table.cpp
     multi_level_page_table.h
     overflow.h

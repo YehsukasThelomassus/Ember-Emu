@@ -8716,6 +8716,12 @@ a button or stick used in the last 10 s, no pause, no loading screen. A sound te
 Adaptive Tuning leaves out time without input in the same way. Ember looks only at whether anything is held, not at
 which button, and stores nothing about it. Needs Adaptive Tuning, the performance report or View > 1% Low on.
 
+### FRITCHII_EMBER_TEXT_PROBE
+
+Boot, default 0. 1 logs which render targets shaped like a line or box of text are sampled ("Text probe: +" and "-", with
+size, format and a number per address), whether the player camera runs, and presses of A, B, X and Y. For finding out how
+to tell a text box such as "You got ..." from play. Only sizes and buttons, never a picture. Changes nothing in the game.
+
 ### FRITCHII_EMBER_REPORT
 
 Boot, default 1. 0 keeps no session for Tools > Performance Report (also the checkbox there, UISettings ember_report).

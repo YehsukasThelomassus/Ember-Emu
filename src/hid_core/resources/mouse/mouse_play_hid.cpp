@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cstring>
 
 #include "common/mouse_play.h"
+#include "common/text_probe.h"
 #include "core/core.h"
 #include "core/file_sys/oot_mouse_camera.h"
 #include "core/hle/kernel/k_process.h"
@@ -19,6 +21,13 @@ using namespace Common::MousePlay;
 
 void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogStickState& left,
                    Core::HID::AnalogStickState& right) {
+    if (Common::TextProbe::On()) [[unlikely]] {
+        using enum Core::HID::NpadButton;
+        const auto bit = [&](Core::HID::NpadButton button, u32 to) {
+            return True(buttons.raw & button) ? to : 0U;
+        };
+        Common::TextProbe::Buttons(bit(A, 1) | bit(B, 2) | bit(X, 4) | bit(Y, 8));
+    }
     if (!Connected()) {
         return;
     }
@@ -75,6 +84,15 @@ void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogS
 }
 
 void ReadGame(Core::System& system) {
+    if (Common::TextProbe::On()) [[unlikely]] { // also with the helper program or a controller
+        Kernel::KProcess* const process = system.ApplicationProcess();
+        const u64 code = process != nullptr ? process->GetOotMainCodeAddress() : 0;
+        Ctx ctx{};
+        const bool found = code != 0 &&
+                           process->GetMemory().ReadBlock(code + CtxOffset, &ctx, sizeof(ctx)) &&
+                           std::memcmp(ctx.tag, "ZCX1", 4) == 0;
+        Common::TextProbe::Step(found, ctx.frames);
+    }
     if (!Connected()) {
         return;
     }
