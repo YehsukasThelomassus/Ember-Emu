@@ -93,6 +93,10 @@ public:
         collected.clear();
     }
 
+    [[nodiscard]] bool Empty() const noexcept {
+        return batches.empty();
+    }
+
 private:
     struct Batch {
         void* tracker;

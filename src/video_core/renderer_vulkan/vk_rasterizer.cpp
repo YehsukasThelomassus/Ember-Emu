@@ -7657,11 +7657,20 @@ void RasterizerVulkan::PrepareRegionWrite(DAddr addr, u64 size, VideoCommon::Cac
 }
 
 void RasterizerVulkan::InvalidateRegion(DAddr addr, u64 size, VideoCommon::CacheType which) {
+    InvalidateRegionImpl(addr, size, which, true);
+}
+
+void RasterizerVulkan::ReleaseRegion(DAddr addr, u64 size) {
+    InvalidateRegionImpl(addr, size, VideoCommon::CacheType::All, false);
+}
+
+void RasterizerVulkan::InvalidateRegionImpl(DAddr addr, u64 size, VideoCommon::CacheType which,
+                                            bool keep_protected) {
     if (addr == 0 || size == 0) {
         return;
     }
     VideoCommon::ComputeSkipHook::NoteWrite(addr, size); // FRITCHII_ASYNC_COMPUTE_SKIP
-    ONEF_LEND(Invalidation, InvalidateRegion(addr, size, which))
+    ONEF_LEND(Invalidation, InvalidateRegionImpl(addr, size, which, keep_protected))
     if (True(which & VideoCommon::CacheType::TextureCache)) {
         std::scoped_lock lock{texture_cache.mutex};
         texture_cache.WriteMemory(addr, size);
@@ -7669,7 +7678,8 @@ void RasterizerVulkan::InvalidateRegion(DAddr addr, u64 size, VideoCommon::Cache
     if ((True(which & VideoCommon::CacheType::BufferCache))) {
         std::scoped_lock lock{buffer_cache.mutex};
         MemStage::FillPlay seam{mem_stage, MemStage::Site::Invalidation};
-        buffer_cache.WriteMemory(addr, size);
+        // An engine's or the emulator's own write: the page stays protected (EXP108, as Lichii).
+        buffer_cache.WriteMemory(addr, size, true, keep_protected);
         mem_stage.NoteCpuMark(addr, size); // step 7's verify (re-review N4)
     }
     if ((True(which & VideoCommon::CacheType::QueryCache))) {
@@ -7897,12 +7907,18 @@ bool RasterizerVulkan::OnCPUWrite(DAddr addr, u64 size) {
             gpu_modified = buffer_cache.OnCPUWrite(addr, size);
             if (defer) {
                 VideoCommon::t_deferred_page_caching = nullptr;
+                if (!deferred.Empty()) {
+                    // An unmap waits for these: applied to a page without its guest address they
+                    // would do nothing and leave the page protected for good (Lichii).
+                    device_memory.BeginDeferredCachedUpdates();
+                }
             }
         }
         // Step 7's verify: a game core's trapped store marked the tracker directly.
         mem_stage.NoteCpuMark(addr, size);
-        if (defer) {
+        if (defer && !deferred.Empty()) {
             deferred.ApplyAll();
+            device_memory.EndDeferredCachedUpdates();
         }
         if (gpu_modified) {
             return true;
@@ -10865,7 +10881,7 @@ void RasterizerVulkan::AccelerateInlineToMemoryImpl(GPUVAddr address, size_t cop
         buffer_cache.Nx2NoteListHostWrite(*cpu_addr, copy_size);
         uploaded = buffer_cache.InlineMemory(*cpu_addr, copy_size, memory);
         if (!uploaded && !defer) {
-            buffer_cache.WriteMemory(*cpu_addr, copy_size);
+            buffer_cache.WriteMemory(*cpu_addr, copy_size, true, true); // EXP108
         }
     }
     VideoCommon::Nx2Profile::AddFine(uploaded ? Fine::InlineInPlace : Fine::InlineNotUploaded, 1);

@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <atomic>
+#include <chrono>
 #include <exception>
 #include <limits>
 #include <random>
+#include <thread>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -40,7 +43,12 @@ public:
     VideoCore::RasterizerDownloadArea GetFlushArea(DAddr addr, u64 size) override {
         return {addr, addr + size, false};
     }
-    void InvalidateRegion(DAddr, u64, VideoCommon::CacheType) override {}
+    void InvalidateRegion(DAddr, u64, VideoCommon::CacheType) override {
+        ++invalidated;
+    }
+    void ReleaseRegion(DAddr, u64) override {
+        ++released;
+    }
     void OnCacheInvalidation(DAddr, u64) override {}
     bool OnCPUWrite(DAddr, u64) override {
         return false;
@@ -58,6 +66,9 @@ public:
         std::terminate();
     }
     void AccelerateInlineToMemory(GPUVAddr, size_t, std::span<const u8>) override {}
+
+    std::atomic<int> invalidated{};
+    std::atomic<int> released{};
 };
 
 } // namespace
@@ -191,4 +202,28 @@ TEST_CASE("MaxContinuousRange from the mapping runs matches the page walk", "[me
         check(address_space_end - back, back);
         check(address_space_end - back, back + 1);
     }
+}
+
+// After Lichii's test of the same name (Zortos); ours also asks how the caches were told.
+TEST_CASE("Device unmaps wait for deferred page count changes", "[memory_manager]") {
+    Core::DeviceMemory physical;
+    Tegra::MaxwellDeviceMemoryManager device_memory{physical};
+    NullRasterizer rasterizer;
+    device_memory.BindInterface(&rasterizer);
+
+    device_memory.BeginDeferredCachedUpdates();
+    std::atomic<bool> unmapped{};
+    std::thread unmapper{[&] {
+        device_memory.Unmap(0x10000, 0x1000);
+        unmapped = true;
+    }};
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK_FALSE(unmapped);
+    device_memory.EndDeferredCachedUpdates();
+    unmapper.join();
+    REQUIRE(unmapped);
+    // Pages losing their memory are released, not merely invalidated: an invalidation may leave
+    // them write-protected.
+    REQUIRE(rasterizer.released == 1);
+    REQUIRE(rasterizer.invalidated == 0);
 }

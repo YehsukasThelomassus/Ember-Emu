@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <thread>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -371,7 +372,12 @@ template <typename Traits>
 void DeviceMemoryManager<Traits>::Unmap(DAddr address, size_t size) {
     size_t start_page_d = address >> Memory::YUZU_PAGEBITS;
     size_t num_pages = Common::AlignUp(size, Memory::YUZU_PAGESIZE) >> Memory::YUZU_PAGEBITS;
-    device_inter->InvalidateRegion(address, size);
+    device_inter->ReleaseRegion(address, size);
+    // EXP109: a write on another thread that untracked these pages may still have their
+    // protection to change, which needs their guest address.
+    while (deferred_cached_updates.load(std::memory_order_acquire) != 0) {
+        std::this_thread::yield();
+    }
     // FRITCHII_FENCE_COPY_UNLOCKED: a fence download the fencing thread is writing here without
     // the buffer cache's lock ends before the backing is erased (with the lock held for the whole
     // pop, the invalidation above waited for it).

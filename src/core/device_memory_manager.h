@@ -169,6 +169,15 @@ public:
     /// Traps the next guest CPU read of these pages, to learn which GPU writes the CPU reads.
     void ArmReadTraps(DAddr addr, size_t size);
 
+    /// EXP109: page count changes a thread has still to apply (RasterizerVulkan::OnCPUWrite, begun
+    /// under the buffer cache's lock). Unmap waits until none is left.
+    void BeginDeferredCachedUpdates() {
+        deferred_cached_updates.fetch_add(1, std::memory_order_relaxed);
+    }
+    void EndDeferredCachedUpdates() {
+        deferred_cached_updates.fetch_sub(1, std::memory_order_release);
+    }
+
     /// EXP89 (lingering protection, fable52_answer_after88 1.3): once a frame, from the
     /// rasterizer's TickFrame. Raises the lingering frame and really uncaches the pages that
     /// lingered more than EXP89 frames (all of them with EXP89 = 0).
@@ -337,6 +346,9 @@ private:
     std::unique_ptr<CachedPages> cached_pages;
     Common::RangeMutex counter_guard;
     std::mutex mapping_guard;
+
+    /// Threads between BeginDeferredCachedUpdates and EndDeferredCachedUpdates.
+    std::atomic<u32> deferred_cached_updates{0};
 
     // EXP89 lingering protection: device page number -> lingering frame it was noted in. Pages
     // here have a cached count of 0 but are still protected. Dropped without calls when the

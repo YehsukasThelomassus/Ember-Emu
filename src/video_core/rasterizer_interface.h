@@ -247,6 +247,12 @@ public:
     virtual void InvalidateRegion(DAddr addr, u64 size,
                                   VideoCommon::CacheType which = VideoCommon::CacheType::All) = 0;
 
+    /// As InvalidateRegion for device pages about to lose their memory: no cache may keep them
+    /// write-protected, since their guest address is forgotten next.
+    virtual void ReleaseRegion(DAddr addr, u64 size) {
+        InvalidateRegion(addr, size);
+    }
+
     /// Called before guest memory in the region is overwritten, ahead of InvalidateRegion
     virtual void PrepareRegionWrite([[maybe_unused]] DAddr addr, [[maybe_unused]] u64 size,
                                     [[maybe_unused]] VideoCommon::CacheType which) {}

@@ -153,6 +153,9 @@ public:
                                                                     bool buffer_clean);
     bool HasPendingQueries(DAddr addr, u64 size) override;
     bool HasCachedReports(DAddr addr, u64 size) override;
+    void ReleaseRegion(DAddr addr, u64 size) override;
+    void InvalidateRegionImpl(DAddr addr, u64 size, VideoCommon::CacheType which,
+                              bool keep_protected);
     void InvalidateRegion(DAddr addr, u64 size,
                           VideoCommon::CacheType which = VideoCommon::CacheType::All) override;
     void PrepareRegionWrite(DAddr addr, u64 size, VideoCommon::CacheType which) override;
