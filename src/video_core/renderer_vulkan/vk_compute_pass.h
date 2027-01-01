@@ -93,8 +93,10 @@ class DepthStencilPackPass final : public ComputePass {
 public:
     DepthStencilPackPass(const Device& device, Scheduler& scheduler,
                          DescriptorPool& descriptor_pool, ComputePassDescriptorQueue& queue);
+    /// Joins a depth and a stencil plane into D24S8 texels in the depth plane's place. With `split`
+    /// the other way around.
     void Pack(VkBuffer buffer, VkDeviceSize depth_offset, VkDeviceSize stencil_offset,
-              VkDeviceSize texels, bool float_depth, bool stencil_low);
+              VkDeviceSize texels, bool float_depth, bool stencil_low, bool split = false);
 
 private:
     Scheduler& scheduler;

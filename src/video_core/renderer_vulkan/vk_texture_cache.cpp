@@ -4228,7 +4228,7 @@ void Image::UploadMemory(VkBuffer buffer, VkDeviceSize offset,
     const VkImageAspectFlags vk_aspect_mask = aspect_mask;
     // Marked initialized only once the copy is recorded: capturing the copies can run out of memory.
     const bool was_initialized = initialized;
-    if (HasInterleavedDepthStencil()) {
+    if (HasInterleavedDepthStencil() || CanPackDepthStencil()) {
         UploadDepthStencil(buffer, offset, copies, was_initialized);
     } else {
         auto vk_copies = TransformBufferImageCopies(copies, offset, aspect_mask);
@@ -4323,6 +4323,13 @@ VkFormat Image::PackedDepthStencilHostFormat() const {
     }
     const auto format =
         MaxwellToVK::SurfaceFormat(runtime->device, FormatType::Optimal, false, info.format).format;
+    // AMD's Windows driver knows programs named "yuzu Emulator" (Ember's name towards drivers, kept
+    // from yuzu) and offers D24S8 to them alone. The picture is D32S8 all the same, and a copy to a
+    // buffer hands out its floats, not the 24-bit values Vulkan promises (RX 6950 XT, 26.12.1).
+    if (format == VK_FORMAT_D24_UNORM_S8_UINT &&
+        runtime->device.GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY) {
+        return VK_FORMAT_D32_SFLOAT_S8_UINT;
+    }
     return format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT
                ? format
                : VK_FORMAT_UNDEFINED;
@@ -4366,7 +4373,9 @@ void Image::UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
                                bool was_initialized) {
     // Vulkan takes depth and stencil as separate planes: gather the guest's texels without their
     // padding, split them on the GPU, then copy both planes into the image.
-    constexpr VkDeviceSize guest_texel_size = 8;
+    const VkFormat packed_format = PackedDepthStencilHostFormat();
+    const bool packed = packed_format != VK_FORMAT_UNDEFINED;
+    const VkDeviceSize guest_texel_size = packed ? 4 : 8;
     const auto guest_copies = TransformBufferImageCopies(copies, 0, VK_IMAGE_ASPECT_DEPTH_BIT);
     const auto alignment = (std::max)(runtime->device.GetStorageBufferAlignment(), VkDeviceSize{4});
     const auto [planes, guest_offsets, size] =
@@ -4374,8 +4383,15 @@ void Image::UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
     const auto available = runtime->TryInterleaveScratch(size);
     if (!available) {
         boost::container::small_vector<VkBufferImageCopy, 16> columns;
-        for (const auto& copy : guest_copies) {
-            AppendD32S8Columns(copy, offset, columns);
+        if (packed) {
+            // Nothing copies 24 bits out of 32: the words go in as they are, as they always did.
+            for (const auto& copy : TransformBufferImageCopies(copies, offset, aspect_mask)) {
+                columns.push_back(copy);
+            }
+        } else {
+            for (const auto& copy : guest_copies) {
+                AppendD32S8Columns(copy, offset, columns);
+            }
         }
         scheduler->Record([buffer, image = *original_image, aspect = aspect_mask, was_initialized,
                            columns = std::move(columns)](vk::CommandBuffer cmdbuf) {
@@ -4416,11 +4432,18 @@ void Image::UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
         cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT,
                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, gathered);
     });
-    auto& pass = runtime->DepthStencilInterleave();
     for (size_t i = 0; i < planes.size(); ++i) {
-        pass.Convert(scratch.buffer, scratch.offset + guest_offsets[i],
-                     scratch.offset + planes[i].copies[0].bufferOffset,
-                     scratch.offset + planes[i].copies[1].bufferOffset, planes[i].texels, true);
+        const VkDeviceSize depth = scratch.offset + planes[i].copies[0].bufferOffset;
+        const VkDeviceSize stencil = scratch.offset + planes[i].copies[1].bufferOffset;
+        if (packed) {
+            runtime->DepthStencilPack().Pack(scratch.buffer, depth, stencil, planes[i].texels,
+                                             packed_format == VK_FORMAT_D32_SFLOAT_S8_UINT,
+                                             info.format == PixelFormat::S8_UINT_D24_UNORM, true);
+        } else {
+            runtime->DepthStencilInterleave().Convert(scratch.buffer,
+                                                      scratch.offset + guest_offsets[i], depth,
+                                                      stencil, planes[i].texels, true);
+        }
     }
     scheduler->Record([src = scratch.buffer, image = *original_image, aspect = aspect_mask,
                        was_initialized,
@@ -4753,13 +4776,9 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
                              false);
             }
         } else if (converts) {
-            auto& pack = runtime->depth_stencil_pack_pass;
-            if (!pack) {
-                pack.emplace(runtime->device, *scheduler, runtime->descriptor_pool,
-                             runtime->compute_pass_descriptor_queue);
-            }
+            auto& pack = runtime->DepthStencilPack();
             for (const auto& plane : planes) {
-                pack->Pack(scratch.buffer, scratch.offset + plane.copies[0].bufferOffset,
+                pack.Pack(scratch.buffer, scratch.offset + plane.copies[0].bufferOffset,
                            scratch.offset + plane.copies[1].bufferOffset, plane.texels,
                            packed_format == VK_FORMAT_D32_SFLOAT_S8_UINT,
                            info.format == PixelFormat::S8_UINT_D24_UNORM);

@@ -178,7 +178,9 @@ struct Harness {
         const VkFormat host = Vulkan::MaxwellToVK::SurfaceFormat(
                                   *test.device, Vulkan::FormatType::Optimal, false, format)
                                   .format;
-        float_host = host == VK_FORMAT_D32_SFLOAT_S8_UINT;
+        // AMD's Windows driver offers D24S8 to "yuzu Emulator" alone and copies it as floats.
+        float_host = host == VK_FORMAT_D32_SFLOAT_S8_UINT ||
+                     test.device->GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY;
         if (!float_host && host != VK_FORMAT_D24_UNORM_S8_UINT) {
             SKIP("No D24S8 or D32S8 depth buffers");
         }
@@ -440,10 +442,12 @@ TEST_CASE("A depth and stencil download writes the guest's texels",
 
 TEST_CASE("A depth and stencil upload reads the guest's texels",
           "[video_core][vulkan][depth_stencil_transfer]") {
-    // TODO: D24S8 uploads still copy the guest's packed words as they are.
-    const auto format = PixelFormat::D32_FLOAT_S8_UINT;
+    const auto format = GENERATE(PixelFormat::D32_FLOAT_S8_UINT, PixelFormat::S8_UINT_D24_UNORM,
+                                 PixelFormat::D24_UNORM_S8_UINT);
     const u32 layers = GENERATE(1u, 3u);
-    const bool without_memory = GENERATE(false, true);
+    // Without a scratch D24S8 goes in as it is.
+    const bool without_memory =
+        format == PixelFormat::D32_FLOAT_S8_UINT ? GENERATE(false, true) : false;
     CAPTURE(static_cast<u32>(format), layers, without_memory);
     const auto h = std::make_unique<Harness>(format, layers);
     const auto copies = VideoCommon::FullDownloadCopies(h->info);

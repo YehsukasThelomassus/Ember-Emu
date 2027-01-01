@@ -447,6 +447,14 @@ public:
         return *depth_stencil_interleave_pass;
     }
 
+    [[nodiscard]] DepthStencilPackPass& DepthStencilPack() {
+        if (!depth_stencil_pack_pass) {
+            depth_stencil_pack_pass.emplace(device, scheduler, descriptor_pool,
+                                            compute_pass_descriptor_queue);
+        }
+        return *depth_stencil_pack_pass;
+    }
+
     /// A scratch buffer for DepthStencilInterleave, whose pass is then built. Nothing when the
     /// device has no memory for either, or the pool can't hold it (FitsStagingPool): the image is
     /// copied by columns (AppendD32S8Columns).
