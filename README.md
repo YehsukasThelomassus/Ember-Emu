@@ -119,6 +119,10 @@ Ember is almost entirely other people's work:
 - The **Eden** and **yuzu** projects and everyone who contributed to them.
 - The authors of each change we took over, named in [PATCHES.md](docs/ember/PATCHES.md).
 - *Dynamic FPS* by Dark.
+- **exgde**, for the [mouse camera and keyboard play](https://github.com/exgde/oot-lichii-keyboard-mouse) that Ember's
+  mouse support is [built on](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) ([MIT](LICENSES/MIT-MouseCamera.txt)),
+  and the authors of [windows-pointer-linux](https://github.com/junaga/windows-pointer-linux) for the pointer acceleration
+  ([BSD](LICENSES/BSD-3-Clause-WindowsPointer.txt)).
 
 Ember is free software under the [GNU GPL, version 3 or later](LICENSE.txt), with
 [Frizti's additional terms](LICENSES/Fritchii-Additional-Terms.txt) for the shader precompile system. It is not affiliated
