@@ -43,6 +43,17 @@ TEST_CASE("Native pending draws into persistent targets wait", "[video_core][asy
     REQUIRE_FALSE(Vulkan::CanDiscardPendingDraw(false, false, 6, 6, true, false));
 }
 
+TEST_CASE("Pending draws that exist for their data wait for their pipeline",
+          "[video_core][async_draw]") {
+    REQUIRE(Vulkan::DrawExistsForItsData(false, false));
+    REQUIRE(Vulkan::DrawExistsForItsData(true, true));
+    REQUIRE_FALSE(Vulkan::DrawExistsForItsData(true, false));
+    REQUIRE_FALSE(Vulkan::CanDiscardPendingDraw(false, false, 1024, 1024, false, true, true));
+    REQUIRE(Vulkan::CanDiscardPendingDraw(false, false, 1024, 1024, false, true, false));
+    REQUIRE_FALSE(Vulkan::CanDiscardPendingDraw(true, true, 0, 0, true, true, true));
+    REQUIRE(Vulkan::CanDiscardPendingDraw(true, true, 0, 0, true, true, false));
+}
+
 TEST_CASE("Render targets are recurring only after two cleared frames",
           "[video_core][async_draw]") {
     using VideoCommon::ClassifyClearedTarget;

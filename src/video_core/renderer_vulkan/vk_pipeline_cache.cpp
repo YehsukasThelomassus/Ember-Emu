@@ -10500,9 +10500,13 @@ bool PipelineCache::DrawMayBeSkipped() const {
             redrawn_depth = true;
         }
     }
-    const bool skip = CanDiscardPendingDraw(native, maxwell3d->regs.zeta_enable != 0,
-                                            draw_state.draw_element_count,
-                                            draw_state.draw_element_count, mode != 0, recurring);
+    const bool data_draw =
+        DrawExistsForItsData(maxwell3d->regs.rasterize_enable != 0,
+                             maxwell3d->regs.transform_feedback_enabled != 0);
+    const bool skip =
+        CanDiscardPendingDraw(native, maxwell3d->regs.zeta_enable != 0,
+                              draw_state.draw_element_count, draw_state.draw_element_count,
+                              mode != 0, recurring, data_draw);
     discard_decision = DiscardDecision{.serial = lookup_serial, .skip = skip, .targets = targets};
     if (skip && redrawn) {
         ++discard_stats.skipped_redrawn;
