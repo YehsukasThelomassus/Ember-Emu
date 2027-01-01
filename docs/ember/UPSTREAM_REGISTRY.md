@@ -41,6 +41,7 @@ the code. Numbers marked *theirs* come from the author. Under 3% counts as no re
 | [Fritchii #57](https://github.com/Frizti/Fritchii/pull/57): end a stuck process | `d31ba4d968` in Ember | Arizona-dev; 6.5 port by mattbrocklehurst | adapted | nothing | all | low | Review | the cause of the hang is known |
 | [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79): Auto filter, even frame cadence | `845fa62131`, `584d58430a` | kakavasha729, commits by Claude | adapted: cadence is off by default | variable refresh display | AMD | none while off | Review | a cadence test on a VRR display |
 | [Fritchii #62](https://github.com/Frizti/Fritchii/pull/62): fewer shader hitches | `d2985bf10` | ServerOmega | adapted: a held draw builds its own pipeline. The capped wait can lose draws for good | nothing | all | low | Synthetic: 102.9 → 9.8 ms behind 30 builds | #62 is rebased on 6.5 |
+| [Lichii #4006](https://github.com/zortos293/Lichii/pull/4006): scale images with a draw from the other image | `94ce7a0a2e` | Zortos, danieljesus | adopted, with its test | nothing | AMD above 1x resolution; multisampled images on every card | low | Review: 6.5 reads and writes the same image there. *Theirs*: test run on an RX 6650 XT and an RTX 5080 | the base has it |
 
 ## Looked at in parts
 
@@ -102,6 +103,8 @@ table of bound buffers is tied to Lichii's split.
 | [Eden #4736](https://git.eden-emu.dev/eden-emu/eden/pulls/4736): order of occlusion results | `8aeb5cdd3d` | xbzk | check against 6.5's own reports | all | medium | Not assessed in depth. Fixes flicker in one game (theirs) | objects flicker by occlusion |
 | [Lichii #2659](https://github.com/zortos293/Lichii/pull/2659): Z24 stored as D32 | `767b18da6a` | Zortos | fidelity check | AMD, Windows | medium: depth values change | Review | depth problems on AMD |
 | [Lichii #3830](https://github.com/zortos293/Lichii/pull/3830), [#3849](https://github.com/zortos293/Lichii/pull/3849): driver crashes | `f24214b7c1`, `3672b6acc4` | Zortos | port by hand; changes shaders | RDNA 3 and 4 | medium | Conflicts with 6.5 | someone with such a card reports a crash |
+| [Lichii #3627](https://github.com/zortos293/Lichii/pull/3627): alpha to coverage follows its register | `ab509d6f51` | Daniel Jesús Martín Flores | a port by hand | all | low | 6.5's table has the same double entry. Its author saw no effect in any game. `EDEN_NX2_A2C_REFRESH=1` records it at every draw | edges of leaves or fences look wrong |
+| [Lichii #2742](https://github.com/zortos293/Lichii/pull/2742): blend enables follow the target's format | `9bcfae2985` | Zortos | #2738 | all | low | Conflicts with 6.5. Not checked whether 6.5 has the fault | a report points to it |
 
 ## Present in 6.5
 
@@ -115,6 +118,7 @@ table of bound buffers is tied to Lichii's split.
 | Eglantine: no fused ASTC transcode on AMD's Windows driver | `64e83d53c3` | PastaLaPate | 6.5 has no fused pass, so no fault. **Lichii has one (off by default): keep it off on AMD** |
 | [Fritchii #29](https://github.com/Frizti/Fritchii/pull/29), [#61](https://github.com/Frizti/Fritchii/pull/61) | – | see there | #61 is off by default |
 | [Lichii #2866](https://github.com/zortos293/Lichii/pull/2866): wait on the newest query only | `60afd4c0ea` | NoobOFN | 6.5 does it on AMD. The change adds Intel |
+| [Lichii #2745](https://github.com/zortos293/Lichii/pull/2745): memory kept free for a scene change | `b539d213fa` | Komar | 6.5 keeps 2.5 GiB free on cards with a budget of 10 GiB or more |
 
 ## Left out
 
@@ -130,15 +134,16 @@ table of bound buffers is tied to Lichii's split.
 | [Lichii #2886](https://github.com/zortos293/Lichii/pull/2886), [#4105](https://github.com/zortos293/Lichii/pull/4105), [#2536](https://github.com/zortos293/Lichii/pull/2536) | `4aa0ca5d9a`, `640d7a5bf6`, `9701b9ca2d` | Zortos; Liam McFadden | 6.5 lacks the code they change |
 | [Lichii #3246](https://github.com/zortos293/Lichii/pull/3246), [#3229](https://github.com/zortos293/Lichii/pull/3229), [#2466](https://github.com/zortos293/Lichii/pull/2466): performance series | `cc549b0d15`, `53e049bf50`, `489f2f877c` | Zortos | Built on Lichii's own structures |
 | [Lichii #2492](https://github.com/zortos293/Lichii/pull/2492), [#2738](https://github.com/zortos293/Lichii/pull/2738): render passes | `1deca9395b`, `3f14d7d3a1` | Daniel Jesús Martín Flores; Zortos | Built on Lichii's own structures |
+| [Lichii #3578](https://github.com/zortos293/Lichii/pull/3578), [Lichii #4126](https://github.com/zortos293/Lichii/pull/4126), [Lichii #4003](https://github.com/zortos293/Lichii/pull/4003) | `34cf627b24`, `0832b7e371`, `227ceba35a` | wangdage; Zortos | They repair parts that 6.5 doesn't have: buffer arena, replay allocations, mesh output arenas |
 
 ## Seen, not assessed
 
 These conflict with 6.5 as they are. Nobody has checked what they would bring.
 
-- Lichii, buffers and memory: [#2556](https://github.com/zortos293/Lichii/pull/2556) `265799b3fc`, [#2483](https://github.com/zortos293/Lichii/pull/2483) `3f77c820c8`, [#2465](https://github.com/zortos293/Lichii/pull/2465) `79fe2c9494`, [#2745](https://github.com/zortos293/Lichii/pull/2745) `b539d213fa`, [#3578](https://github.com/zortos293/Lichii/pull/3578) `34cf627b24`, [#4126](https://github.com/zortos293/Lichii/pull/4126) `0832b7e371`
-- Lichii, mesh fallback: [#4003](https://github.com/zortos293/Lichii/pull/4003) `227ceba35a`, [#2826](https://github.com/zortos293/Lichii/pull/2826) `5473dd0982`
+- Lichii, buffers and memory: [#2556](https://github.com/zortos293/Lichii/pull/2556) `265799b3fc`, [#2483](https://github.com/zortos293/Lichii/pull/2483) `3f77c820c8`, [#2465](https://github.com/zortos293/Lichii/pull/2465) `79fe2c9494`
+- Lichii, mesh fallback: [#2826](https://github.com/zortos293/Lichii/pull/2826) `5473dd0982`
 - Lichii, ASTC on the processor: [#3722](https://github.com/zortos293/Lichii/pull/3722) `09433cc48f`, [#3723](https://github.com/zortos293/Lichii/pull/3723) `ba5107024c`
-- Lichii, rendering fixes: [#4006](https://github.com/zortos293/Lichii/pull/4006) `94ce7a0a2e` (black squares on AMD), [#3627](https://github.com/zortos293/Lichii/pull/3627) `ab509d6f51`, [#2742](https://github.com/zortos293/Lichii/pull/2742) `9bcfae2985`, [#4040](https://github.com/zortos293/Lichii/pull/4040) `dffae9ccf7`
+- Lichii, clock: [#4040](https://github.com/zortos293/Lichii/pull/4040) `dffae9ccf7` (GPU time stamps when the clock setting changes in the game)
 - Eglantine, only for its Direct NVN renderer: `937a9412bf` (mesh shaders through compute on AMD), `2ff0c143c9` (geometry stages on AMD), `f58ef08dcb` (fast-linked pipelines)
 - Eglantine, only for Mario Kart World or small cards: `a42d785a85`, `b7ffbfc99f`
 - Eden, leaks and textures: [#4845](https://git.eden-emu.dev/eden-emu/eden/pulls/4845) `80b718a6da`, [#4823](https://git.eden-emu.dev/eden-emu/eden/pulls/4823) `9d741186ac`, [#4546](https://git.eden-emu.dev/eden-emu/eden/pulls/4546) `467ab6441a`

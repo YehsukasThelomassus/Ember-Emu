@@ -25,7 +25,11 @@ with AVX2.
 - Settings are saved in one step, so a crash can't leave a damaged settings file.
 - The processor emulation does less work for reciprocal and square root estimates, for long runs of register copies and
   for long conditional blocks. One division instruction no longer raises false errors.
+- New shaders are translated with less work, and common integer code of the game becomes shorter x64 code.
 - Fewer GPU barriers in games that copy command lists on the GPU.
+- Above 1x resolution, depth images with stencil are scaled from the right picture on AMD. Before, what a game had drawn
+  there could get lost, seen as black squares in some games.
+- A full disk can no longer replace the driver's pipeline cache with a damaged one.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
 - Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
   while closing for another reason, the window no longer freezes with it.
