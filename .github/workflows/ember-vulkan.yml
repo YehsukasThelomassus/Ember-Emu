@@ -18,6 +18,7 @@ on:
       - "src/tests/**"
       - "CMakeLists.txt"
       - "cpmfile.json"
+      - "externals/**"
       - ".github/workflows/ember-vulkan.yml"
 
 permissions:
@@ -64,37 +65,9 @@ jobs:
         with:
           path: |
             .cache/cpm
-            .cache/tzdb
             .ccache
           key: ember-vulkan-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ember-vulkan-v1-
-
-      # CMake gives this server about 30 seconds, which was too short for it once. Same file, same pinned
-      # checksum, more patience, and the server's answer in the log.
-      - name: Fetch the time zone data
-        run: |
-          set -euo pipefail
-          read -r url sha < <(python3 - <<'P'
-          import json
-          p = json.load(open("cpmfile.json"))["tzdb"]
-          file = p["artifact"].replace("%VERSION%", p["version"])
-          print(f"https://{p['git_host']}/{p['repo']}/releases/download/{p['version']}/{file}", p["hash"])
-          P
-          )
-          mkdir -p .cache/tzdb && cd .cache/tzdb
-          if ! echo "$sha  data.tar.gz" | sha512sum --check --status 2>/dev/null; then
-            for wait in 15 30 60 120 180 0; do
-              code=$(curl -sSL --max-time 120 -o data.tar.gz -w '%{http_code}' "$url" || true)
-              echo "The server answered $code"
-              [ "$code" = 200 ] && break
-              sleep "$wait"
-            done
-            echo "$sha  data.tar.gz" | sha512sum --check
-          fi
-          rm -rf "$RUNNER_TEMP/tz" && mkdir "$RUNNER_TEMP/tz" && tar -xzf data.tar.gz -C "$RUNNER_TEMP/tz"
-          dir=$(find "$RUNNER_TEMP/tz" -type d -name zoneinfo | head -1)
-          test -n "$dir"
-          echo "TZDB_DIR=$(dirname "$dir")" >> "$GITHUB_ENV"
 
       - name: Configure
         run: |
@@ -113,7 +86,6 @@ jobs:
             -DVulkanHeaders_FORCE_BUNDLED=ON \
             -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
             -DENABLE_UPDATE_CHECKER=ON \
-            -DYUZU_TZDB_PATH="$TZDB_DIR" \
             -DUSE_CCACHE=ON
 
       - name: Build
@@ -130,7 +102,6 @@ jobs:
         with:
           path: |
             .cache/cpm
-            .cache/tzdb
             .ccache
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
