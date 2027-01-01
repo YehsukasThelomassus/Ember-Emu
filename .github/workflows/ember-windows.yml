@@ -328,6 +328,10 @@ jobs:
         shell: pwsh
         run: ./tools/ember/smoke-test.ps1 -Zip "out/$env:ZIP_NAME" -Exe $env:MAIN_EXE -Out "$env:RUNNER_TEMP/smoke"
 
+      - name: Install, update and uninstall once
+        shell: pwsh
+        run: ./tools/ember/installer-test.ps1 -Setup "out/$env:SETUP_NAME" -Zip "out/$env:ZIP_NAME" -Exe $env:MAIN_EXE -Out "$env:RUNNER_TEMP/smoke"
+
       - name: Upload the smoke test's screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
