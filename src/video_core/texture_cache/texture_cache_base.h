@@ -1941,9 +1941,10 @@ private:
     u64 modification_tick = 0;
     u64 frame_tick = 0;
 
+    std::vector<std::unique_ptr<AsyncDecodeContext>> async_decodes;
+    // After async_decodes, whose buffers it writes: destroyed first, which waits for the running job.
     Common::ThreadWorker texture_decode_worker{1, "TextureDecoder", {},
                                                Common::ThreadPlacement::Efficiency};
-    std::vector<std::unique_ptr<AsyncDecodeContext>> async_decodes;
     /// Guest memory images were uploaded from since the last cold hint (device address, size).
     std::vector<std::pair<DAddr, u64>> uploaded_ranges;
 

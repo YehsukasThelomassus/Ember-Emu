@@ -5627,7 +5627,7 @@ void PipelineCache::NoteUnboundPointerSlots(const ComputePipelineCacheKey& key,
 
 ComputePipeline* PipelineCache::CurrentComputePipeline() {
 
-    const ShaderInfo* const shader{ComputeShader()};
+    const auto shader{ComputeShader()};
     if (!shader) {
         return nullptr;
     }
@@ -5647,11 +5647,11 @@ ComputePipeline* PipelineCache::CurrentComputePipeline() {
             // pipeline cache; its disk cache records are there already.
             const EvictedCompute learned{std::move(evicted->second)};
             evicted_compute.erase(evicted);
-            entry = CreateComputePipeline(key, shader, learned.mapped_pointers, false);
+            entry = CreateComputePipeline(key, shader.get(), learned.mapped_pointers, false);
             entry.rebuilds = (std::max)(entry.rebuilds, learned.rebuilds);
             ++compute_rebuilt_after_evict;
         } else {
-            entry = CreateComputePipeline(key, shader);
+            entry = CreateComputePipeline(key, shader.get());
         }
     } else if (entry.pending) {
         // A rebuild (below) compiles on a worker; switch once it is built (ported:
@@ -5677,7 +5677,7 @@ ComputePipeline* PipelineCache::CurrentComputePipeline() {
         ++precompiled_stats.failed;
         const u32 rebuilds = entry.rebuilds;
         retired_compute_pipelines.emplace_back(scheduler.CurrentTick(), std::move(entry.pipeline));
-        entry = CreateComputePipeline(key, shader, entry.mapped_pointers);
+        entry = CreateComputePipeline(key, shader.get(), entry.mapped_pointers);
         entry.rebuilds = rebuilds;
     } else if (!entry.unbound_pointer_slots.empty() && entry.rebuilds < MaxComputeRebuilds &&
                StaleUnboundPointerSlot(entry, &filled_slot, &filled_address)) {
@@ -5694,7 +5694,7 @@ ComputePipeline* PipelineCache::CurrentComputePipeline() {
                  entry.pipeline && entry.pipeline->IsPrecompiled() ? "prepared" : "translated",
                  FormatPointerSlot(filled_slot), filled_address, entry.rebuilds + 1,
                  MaxComputeRebuilds, compute_slot_rebuilds);
-        auto rebuilt{CreateComputePipeline(key, shader, entry.mapped_pointers)};
+        auto rebuilt{CreateComputePipeline(key, shader.get(), entry.mapped_pointers)};
         if (rebuilt.pipeline) {
             rebuilt.rebuilds = entry.rebuilds + 1;
             if (entry.pipeline && !entry.pipeline->BuildFailed()) {
@@ -5729,7 +5729,7 @@ ComputePipeline* PipelineCache::OneFollowerComputePipeline() {
     // CurrentComputePipeline's hit path only. Everything that translates, creates, rebuilds or
     // retires (a retire stamps the scheduler's tick, which posted packets R has not recorded yet
     // would outlive) is left to the lent call: this returns before any of it is touched.
-    const ShaderInfo* const shader{KnownComputeShader()};
+    const auto shader{KnownComputeShader()};
     if (!shader) {
         return nullptr;
     }
@@ -5759,7 +5759,7 @@ ComputePipeline* PipelineCache::OneFollowerComputePipeline() {
     // From here as CurrentComputePipeline: ComputeShader's checks and hooks (they may throw:
     // the dispatch is then rejected or replaced on E, as a lent one's exception is rethrown on
     // E), then the entry's use.
-    ComputeShaderKnownChecks(shader);
+    ComputeShaderKnownChecks(shader.get());
     entry.last_use_frame = frame_count;
     entry.dispatched = true;
     return entry.pipeline.get();

@@ -64,7 +64,9 @@ class ShaderCache : public VideoCommon::ChannelSetupCaches<VideoCommon::ChannelI
     struct Entry {
         VAddr addr_start;
         VAddr addr_end;
-        ShaderInfo* data;
+        /// Shared: the thread recording a draw or dispatch may still read a program that another
+        /// thread removes because the game wrote over it.
+        std::shared_ptr<const ShaderInfo> data;
 
         bool is_memory_marked = true;
 
@@ -117,12 +119,12 @@ protected:
 
     /// @brief Returns information about the current compute shader
     /// @return Pointer to a valid shader, nullptr on error
-    const ShaderInfo* ComputeShader();
+    std::shared_ptr<const ShaderInfo> ComputeShader();
 
     /// One follower (FRITCHII_ONEF_OP_DISPATCH, E): the current compute shader when it is known
     /// already (no translation, no hook, nothing written); nullptr otherwise. Then
     /// ComputeShaderKnownChecks runs ComputeShader's checks and hooks for it, exactly once.
-    [[nodiscard]] const ShaderInfo* KnownComputeShader() const;
+    [[nodiscard]] std::shared_ptr<const ShaderInfo> KnownComputeShader() const;
     /// ComputeShader's work for a shader KnownComputeShader found: the trap guards and the OoT
     /// network, DLSS contract and game DLSS hooks (they throw as ComputeShader's do).
     void ComputeShaderKnownChecks(const ShaderInfo* shader);
@@ -134,9 +136,8 @@ protected:
                                    const std::array<u64, NUM_PROGRAMS>& unique_hashes,
                                    bool snapshot = false);
 
-    std::array<const ShaderInfo*, NUM_PROGRAMS> shader_infos{};
-    /// vertex_attribute_mask of shader_infos, copied so the lookup of every draw doesn't read a
-    /// ShaderInfo that an invalidation may have removed since.
+    std::array<std::shared_ptr<const ShaderInfo>, NUM_PROGRAMS> shader_infos{};
+    /// vertex_attribute_mask of shader_infos, copied so the lookup of every draw reads one line.
     std::array<u64, NUM_PROGRAMS> vertex_attribute_masks{};
     bool last_shaders_valid = false;
 
@@ -147,7 +148,7 @@ private:
     /// @note Doesn't check for ranges, the given address has to be the start of the shader
     /// @param addr Start address of the shader, this doesn't cache for region
     /// @return Pointer to a valid shader, nullptr when nothing is found
-    ShaderInfo* TryGet(VAddr addr) const;
+    std::shared_ptr<const ShaderInfo> TryGet(VAddr addr) const;
 
     /// ComputeShader's hooks once its shader is known (the OoT network bypass, the DLSS contract
     /// trace, the game's DLSS): they may throw FireEmblemUpscale::DispatchReplaced.
@@ -157,7 +158,7 @@ private:
     /// @param data Shader to store in the cache
     /// @param addr Start address of the shader that will be registered
     /// @param size Size in bytes of the shader
-    void Register(std::unique_ptr<ShaderInfo> data, VAddr addr, size_t size);
+    void Register(std::shared_ptr<const ShaderInfo> data, VAddr addr, size_t size);
 
     /// @brief Invalidate pages in a given region
     /// @pre invalidation_mutex is locked
@@ -185,10 +186,10 @@ private:
 
     /// @brief Creates a new entry in the lookup cache and returns its pointer
     /// @pre lookup_mutex is locked
-    Entry* NewEntry(VAddr addr, VAddr addr_end, ShaderInfo* data);
+    Entry* NewEntry(VAddr addr, VAddr addr_end, std::shared_ptr<const ShaderInfo> data);
 
     /// @brief Create a new shader entry and register it
-    const ShaderInfo* MakeShaderInfo(GenericEnvironment& env, VAddr cpu_addr);
+    std::shared_ptr<const ShaderInfo> MakeShaderInfo(GenericEnvironment& env, VAddr cpu_addr);
 
     /// Rethrows the error a native program at this address was rejected with, if any.
     void RethrowIfRejected(VAddr addr);
@@ -206,7 +207,6 @@ private:
 
     ::Common::unordered_map<u64, std::unique_ptr<Entry>> lookup_cache;
     ::Common::unordered_map<u64, std::vector<Entry*>> invalidation_cache;
-    std::vector<std::unique_ptr<ShaderInfo>> storage;
     std::vector<Entry*> marked_for_removal;
 
     /// Native programs the lowering rejected, by address, so each draw or dispatch rethrows the

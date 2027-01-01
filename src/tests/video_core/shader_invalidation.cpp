@@ -23,7 +23,7 @@ struct ShaderCacheTestAccess {
         data->unique_hash = hash;
         cache.Register(std::move(data), address, size);
     }
-    static const ShaderInfo* Find(const ShaderCache& cache, VAddr address) {
+    static std::shared_ptr<const ShaderInfo> Find(const ShaderCache& cache, VAddr address) {
         return cache.TryGet(address);
     }
     static void RegisterNative(ShaderCache& cache, VAddr address, u64 hash, u64 key) {
@@ -54,6 +54,21 @@ struct ShaderCacheTestAccess {
 } // namespace VideoCommon
 
 using VideoCommon::ShaderCacheTestAccess;
+
+TEST_CASE("A program that is being read outlives its removal", "[shader_invalidation]") {
+    Core::DeviceMemory memory;
+    Tegra::MaxwellDeviceMemoryManager device_memory{memory};
+    auto cache = ShaderCacheTestAccess::Create(device_memory);
+    constexpr VAddr address = 0x100000;
+    ShaderCacheTestAccess::Register(*cache, address, 0x100, 42);
+    // As a dispatch holds it while the game writes over the program on another thread.
+    const auto held = ShaderCacheTestAccess::Find(*cache, address);
+    REQUIRE(held);
+    cache->InvalidateRegion(address, 0x100);
+    CHECK_FALSE(ShaderCacheTestAccess::Find(*cache, address));
+    CHECK(held->unique_hash == 42);
+    CHECK(held.use_count() == 1);
+}
 
 TEST_CASE("Shader batch invalidation matches sequential cache contents", "[shader_invalidation]") {
     Core::DeviceMemory memory;
