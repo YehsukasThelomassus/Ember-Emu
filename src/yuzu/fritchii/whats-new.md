@@ -8,6 +8,7 @@ Ember is an unofficial build based on Fritchii 6.5, tuned for Windows 11 PCs wit
 - Ember needs a processor with AVX2 (every AMD Ryzen has it).
 
 ### New in Ember
+- **Mouse and keyboard for Ocarina of Time 2.0.0**: look around and aim with the mouse, as in a PC game. Turn it on in Tools > Mouse and Keyboard.
 - **Auto Setup** picks settings for your PC on the first start. Run it again any time from the home page.
 - **Performance Report** shows how your last sessions really ran, menus and breaks left out, and compares two of them.
 - **Settings History** keeps a copy whenever your settings change, says what changed, and brings any of them back.
