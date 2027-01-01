@@ -89,6 +89,7 @@ add_executable(tests
     video_core/query_flush_race.cpp
     video_core/front_sleep.cpp
     video_core/pending_target.cpp
+    video_core/nx2_mapping_trim.cpp
     video_core/pipeline_optimization.cpp
     video_core/spirv_atomic_retry.cpp
     video_core/spirv_fragment_shuffle.cpp

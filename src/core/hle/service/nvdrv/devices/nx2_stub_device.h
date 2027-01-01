@@ -482,24 +482,37 @@ private:
     // Drops [gpu_address, +size) from the recorded mappings, keeping the parts outside it.
     void TrimMappings(u64 gpu_address, u64 size) {
         const u64 end = gpu_address + size;
-        std::vector<Mapping> kept;
-        kept.reserve(mappings.size() + 1);
-        for (const auto& m : mappings) {
+        // In place: a copy of the whole table for each map and unmap was most of their cost.
+        auto kept = mappings.begin();
+        for (auto it = mappings.begin(); it != mappings.end(); ++it) {
+            const Mapping m = *it;
             const u64 m_end = m.gpu_address + m.size;
             if (m_end <= gpu_address || m.gpu_address >= end) {
-                kept.push_back(m);
+                if (kept != it) {
+                    *kept = m;
+                }
+                ++kept;
                 continue;
             }
-            if (m.gpu_address < gpu_address) {
-                kept.push_back({m.gpu_address, m.cpu_address, gpu_address - m.gpu_address,
-                                m.handle, m.offset});
+            const Mapping head{m.gpu_address, m.cpu_address, gpu_address - m.gpu_address, m.handle,
+                               m.offset};
+            const u64 skip = end - m.gpu_address;
+            const Mapping tail{end, m.cpu_address + skip, m_end - end, m.handle, m.offset + skip};
+            const bool has_head = m.gpu_address < gpu_address;
+            const bool has_tail = m_end > end;
+            if (has_head && has_tail) {
+                // The range is inside this mapping, and mappings do not overlap: nothing else to do.
+                *it = head;
+                mappings.insert(std::next(it), tail);
+                return;
             }
-            if (m_end > end) {
-                kept.push_back({end, m.cpu_address + (end - m.gpu_address), m_end - end,
-                                m.handle, m.offset + (end - m.gpu_address)});
+            if (has_head) {
+                *kept++ = head;
+            } else if (has_tail) {
+                *kept++ = tail;
             }
         }
-        mappings = std::move(kept);
+        mappings.erase(kept, mappings.end());
     }
 
     std::mutex mutex;
