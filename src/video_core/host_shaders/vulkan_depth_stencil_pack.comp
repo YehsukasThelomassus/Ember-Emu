@@ -16,6 +16,7 @@ layout(push_constant) uniform CopyParameters {
     uint float_depth;
     uint stencil_low;
     uint split;
+    uint no_stencil;
 } copy;
 
 uint EncodeD24(float depth) {
@@ -52,7 +53,9 @@ void Split(uint group, uint first) {
                                                            : depth;
         stencil_word |= stencil << (8u * lane);
     }
-    stencil_words[group] = stencil_word;
+    if (copy.no_stencil == 0u) {
+        stencil_words[group] = stencil_word;
+    }
 }
 
 void main() {
@@ -65,7 +68,7 @@ void main() {
         Split(group, first);
         return;
     }
-    uint stencil_word = stencil_words[group];
+    uint stencil_word = copy.no_stencil != 0u ? 0u : stencil_words[group];
     for (uint lane = 0u; lane < min(4u, copy.texels - first); ++lane) {
         uint index = first + lane;
         uint word = depth_words[index];

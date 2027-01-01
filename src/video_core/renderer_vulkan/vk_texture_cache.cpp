@@ -4317,17 +4317,25 @@ void Image::ClearToZero(bool current) {
 }
 
 VkFormat Image::PackedDepthStencilHostFormat() const {
-    if (info.num_samples != 1 || (info.format != PixelFormat::S8_UINT_D24_UNORM &&
-                                  info.format != PixelFormat::D24_UNORM_S8_UINT)) {
+    const bool has_stencil = info.format == PixelFormat::S8_UINT_D24_UNORM ||
+                             info.format == PixelFormat::D24_UNORM_S8_UINT;
+    if (info.num_samples != 1 || (!has_stencil && info.format != PixelFormat::X8_D24_UNORM)) {
         return VK_FORMAT_UNDEFINED;
     }
     const auto format =
         MaxwellToVK::SurfaceFormat(runtime->device, FormatType::Optimal, false, info.format).format;
     // AMD's Windows driver knows programs named "yuzu Emulator" (Ember's name towards drivers, kept
-    // from yuzu) and offers D24S8 to them alone. The picture is D32S8 all the same, and a copy to a
-    // buffer hands out its floats, not the 24-bit values Vulkan promises (RX 6950 XT, 26.12.1).
-    if (format == VK_FORMAT_D24_UNORM_S8_UINT &&
-        runtime->device.GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY) {
+    // from yuzu) and offers the 24-bit formats to them alone. The picture holds floats all the same,
+    // and a copy to a buffer hands them out, not the 24-bit values Vulkan promises (RX 6950 XT,
+    // 26.12.1).
+    const bool floats = runtime->device.GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY;
+    if (!has_stencil) {
+        // A host's own X8D24 needs nothing.
+        return format == VK_FORMAT_D32_SFLOAT || (format == VK_FORMAT_X8_D24_UNORM_PACK32 && floats)
+                   ? VK_FORMAT_D32_SFLOAT
+                   : VK_FORMAT_UNDEFINED;
+    }
+    if (format == VK_FORMAT_D24_UNORM_S8_UINT && floats) {
         return VK_FORMAT_D32_SFLOAT_S8_UINT;
     }
     return format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D32_SFLOAT_S8_UINT
@@ -4406,8 +4414,10 @@ void Image::UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
         AppendD24S8DownloadScatter(guest_copies[i], scratch.offset + guest_offsets[i], offset,
                                    gathers, guest_texel_size);
         for (auto copy : planes[i].copies) {
-            copy.bufferOffset += scratch.offset;
-            plane_copies.push_back(copy);
+            if ((copy.imageSubresource.aspectMask & aspect_mask) != 0) {
+                copy.bufferOffset += scratch.offset;
+                plane_copies.push_back(copy);
+            }
         }
     }
     // The helper lists the copies of a download.
@@ -4437,8 +4447,9 @@ void Image::UploadDepthStencil(VkBuffer buffer, VkDeviceSize offset,
         const VkDeviceSize stencil = scratch.offset + planes[i].copies[1].bufferOffset;
         if (packed) {
             runtime->DepthStencilPack().Pack(scratch.buffer, depth, stencil, planes[i].texels,
-                                             packed_format == VK_FORMAT_D32_SFLOAT_S8_UINT,
-                                             info.format == PixelFormat::S8_UINT_D24_UNORM, true);
+                                             packed_format != VK_FORMAT_D24_UNORM_S8_UINT,
+                                             info.format == PixelFormat::S8_UINT_D24_UNORM, true,
+                                             packed_format != VK_FORMAT_D32_SFLOAT);
         } else {
             runtime->DepthStencilInterleave().Convert(scratch.buffer,
                                                       scratch.offset + guest_offsets[i], depth,
@@ -4663,8 +4674,10 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
             auto& regions = vk_copies.emplace_back();
             for (const auto& plane : planes) {
                 for (auto copy : plane.copies) {
-                    copy.bufferOffset += scratch.offset;
-                    regions.push_back(copy);
+                    if ((copy.imageSubresource.aspectMask & aspect_mask) != 0) {
+                        copy.bufferOffset += scratch.offset;
+                        regions.push_back(copy);
+                    }
                 }
             }
         } else if (interleaved) {
@@ -4780,8 +4793,9 @@ void Image::DownloadMemory(std::span<VkBuffer> buffers_span, std::span<size_t> o
             for (const auto& plane : planes) {
                 pack.Pack(scratch.buffer, scratch.offset + plane.copies[0].bufferOffset,
                            scratch.offset + plane.copies[1].bufferOffset, plane.texels,
-                           packed_format == VK_FORMAT_D32_SFLOAT_S8_UINT,
-                           info.format == PixelFormat::S8_UINT_D24_UNORM);
+                          packed_format != VK_FORMAT_D24_UNORM_S8_UINT,
+                          info.format == PixelFormat::S8_UINT_D24_UNORM, false,
+                          packed_format != VK_FORMAT_D32_SFLOAT);
             }
         }
         if (converts) {
