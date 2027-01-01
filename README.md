@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center">A Nintendo Switch and Switch 2 emulator for Windows PCs with AMD Radeon graphics.<br>
 An unofficial build based on Fritchii 6.5.</p>
 <p align="center">
-<a href="../../releases/latest"><b>Download</b></a> ·
+<a href="../../releases"><b>Releases</b></a> ·
 <a href="https://yehsukasthelomassus.github.io/Ember-Emu/">Website</a> ·
 <a href="#troubleshooting">Troubleshooting</a> ·
 <a href="docs/ember/PATCHES.md">What we changed</a>
@@ -25,12 +25,24 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
 
 Games, keys and firmware are not included, and we can't help you find them. Use only what you dumped from your own console.
 
+## One project, three control paths
+
+[Choose a setup](https://yehsukasthelomassus.github.io/ember/) · [Performance work](docs/ember/PATCHES.md)
+
+| Where you play | Start here | Focus |
+| --- | --- | --- |
+| Ember on Windows | The emulator's own input settings | Radeon tuning and a clean baseline |
+| Fritchii or a supported Lichii build | [Mouse Camera](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) | Right-button aim, acceleration and sensitivity steps |
+| Lichii with remappable prompts | [Keyboard & Mouse](https://github.com/YehsukasThelomassus/oot-lichii-keyboard-mouse) | Layout editor, button hints and optional experimental native movement |
+
+Use one input provider at a time. Keep a clean copy of your settings. An external helper's release applies to the builds it lists. The links do not certify every combination or install patches. For a useful comparison, include the emulator revision, control mode and a short repeatable movement. Omit game files, keys, paths and identifiers.
+
+Fritchii and Lichii supply the emulator lineage. The controls projects retain the original contributors and licence notices, including the work of joaobyss and exgde. Submit input-specific fixes to the matching repository so they remain useful independently.
+
 ## Install
 
-1. Download **`Ember-…-Setup.exe`** from the [latest release](../../releases/latest) and run it. (Or unpack
-   the `.zip` into a new folder: that copy works too.)
-2. Windows will probably show a blue **"Windows protected your PC"** box: choose **More info**, then **Run anyway**.
-   [Why, and how to check the file first](#checking-your-download).
+1. Check [published releases](../../releases). If none are available, this is a source preview. Wait for a tested build or use the build instructions below.
+2. [Verify the download](#checking-your-download) before running it. Stop if checks fail or Windows flags the file as unsafe.
 3. Start Ember and follow the first-run steps. If you already use Fritchii, Lichii or Eden, choose
    **Help > Import from Another Emulator Folder...** to copy your settings and saves. The other folder is never changed.
 
@@ -84,8 +96,7 @@ Please don't take Ember's problems to Fritchii's or Lichii's authors.
 
 ## Checking your download
 
-Ember is **not code-signed**: a certificate costs money every year, and this is a free project. That is why Windows warns
-about it. The warning means "unknown publisher", not "virus found", and you should not take our word for that either:
+Windows can warn about an unsigned build. Verify the source and artifact independently before opening it.
 
 - **Compare the checksum.** In PowerShell, `Get-FileHash .\Ember-v1.0-Setup.exe` must show the value in the release's
   `SHA256SUMS.txt`.
