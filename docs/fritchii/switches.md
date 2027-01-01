@@ -7462,7 +7462,7 @@ how many changed nothing and how many were not written.
 
 ### EXP108
 
-EXP108 (live, 0 = off; ported):
+EXP108 (live, 0 = off; default 1 in Ember, 0 in Fritchii 6.5; ported):
 the GPU's own cached writes (MemoryManager::FlushCaching: inline constant buffer data, its
 accumulated ranges) mark their pages CPU-modified but leave them tracked
 (MemoryTracker::MarkRegionAsWrittenTracked) instead of untracking them as a guest CPU write
@@ -7474,7 +7474,7 @@ slow path, as for any tracked page; a guest write there untracks it as before.
 
 ### EXP109
 
-EXP109 (live, 0 = off; ported): a guest write
+EXP109 (live, 0 = off; default 1 in Ember, 0 in Fritchii 6.5; ported): a guest write
 that untracks buffer cache pages (RasterizerVulkan::OnCPUWrite) changes their host protection
 after dropping buffer_cache.mutex instead of under it (the back waited for those system calls
 before draws). The word state changes under the lock as before; the page count decrements are

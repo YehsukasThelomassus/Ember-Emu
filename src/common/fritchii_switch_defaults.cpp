@@ -235,6 +235,13 @@ void LoadExperiments() {
         // EXP39 = 3: publish to a back that waits after 8 words, no snapshot refresh of entries
         // that ran (see the EXP39 notes in docs/fritchii/switches.md). Timing only.
         g_experiments[39].store(3, std::memory_order_relaxed);
+        // Ember: EXP108 = 1 and EXP109 = 1, which Lichii always does (#1436 and its deferred page
+        // caching). A session in Ocarina of Time made ~33,000 page protection calls a second, each a
+        // system call that interrupts the other cores. 108: data the GPU's own engines write leaves
+        // its pages protected, so there is nothing to lift and set again. 109: a guest write lifts
+        // the protection after the buffer cache's lock is dropped.
+        g_experiments[108].store(1, std::memory_order_relaxed);
+        g_experiments[109].store(1, std::memory_order_relaxed);
         for (int n = 0; n < ExperimentCount; ++n) {
             const std::string name = "EDEN_NX2_EXP" + std::to_string(n);
             if (const char* value = std::getenv(name.c_str())) {
