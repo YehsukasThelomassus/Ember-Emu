@@ -333,6 +333,10 @@ constexpr std::pair<const char*, const char*> BuiltinSwitches[] = {
     // skipped for that frame when its guards prove nothing reads the output. Works only while a
     // pipeline builds (no cost with warm caches); cold A/B 11-18: 0 skipped, must-be-0 counts 0.
     {"FRITCHII_ASYNC_COMPUTE_SKIP", "1"},
+    // Ember: where that one has to wait, the dispatch gets an unoptimized build of the same program
+    // until the real one is done. Two programs the preparation did not know stopped a session for
+    // 3.0 and 3.8 s. (Set here, not in vk_compute_pipeline.cpp: that file is part of the stamp.)
+    {"FRITCHII_COMPUTE_FAST_FIRST", "1"},
     // Pot room (guard house): moving makes per-object shadow depth images every frame. A
     // GPU-written target whose memory newer GPU writes fully cover, untouched for 4 frames, is
     // retired; queued collector downloads still land under a GPU-only overlap. 11-14 owner run:
