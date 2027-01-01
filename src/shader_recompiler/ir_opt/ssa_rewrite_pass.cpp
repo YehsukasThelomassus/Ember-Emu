@@ -60,8 +60,8 @@ using Variant = std::variant<IR::Reg, IR::Pred, ZeroFlagTag, SignFlagTag, CarryF
 // TODO: majority of these require stable iterators, test with XC beforehand
 using ValueMap = std::unordered_map<IR::Block*, IR::Value>;
 
-// EDEN_NX2_SSA_BLOCK_VALUES=1 (the original "cheaper reads in the SSA rewrite", off by
-// default; read on the first translation, after nx2_switches.txt): predicates, flags and the
+// The original "cheaper reads in the SSA rewrite", on by default in Ember (off in Fritchii 6.5;
+// EDEN_NX2_SSA_BLOCK_VALUES=0 turns it off, read on the first translation): predicates, flags and the
 // indirect branch target are stored in the blocks like registers (IR::Block::SsaOtherValue)
 // instead of per-variable hash maps (a lookup, and an insertion on a miss, for every read of
 // one), and every read reuses one work stack instead of allocating its own. The ported change measured the
@@ -70,7 +70,7 @@ using ValueMap = std::unordered_map<IR::Block*, IR::Value>;
 bool SsaBlockValues() {
     static const bool enabled = [] {
         const char* value = std::getenv("EDEN_NX2_SSA_BLOCK_VALUES");
-        return value != nullptr && value[0] == '1';
+        return value == nullptr || value[0] != '0';
     }();
     return enabled;
 }
@@ -244,7 +244,7 @@ public:
     template <typename Type>
     IR::Value ReadVariable(Type variable, IR::Block* root_block) {
         // TODO: Windows commits sodoku if you use small_vector
-        // EDEN_NX2_SSA_BLOCK_VALUES=1: one stack for every read (allocating one per read was a
+        // With SsaBlockValues: one stack for every read (allocating one per read was a
         // heap allocation for each register a program reads). ReadVariable never runs inside
         // another ReadVariable (phi removal writes, it doesn't read), so it is free at entry.
         std::vector<ReadState> own_stack;
