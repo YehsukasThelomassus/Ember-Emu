@@ -207,7 +207,78 @@ add_executable(tests
     video_core/shader_attributes.cpp
     video_core/indirect_reset.cpp
     input_common/calibration_configuration_job.cpp
+    hid_core/capture_button.cpp
+    hid_core/emulated_controller_config.cpp
+    hid_core/emulated_controller_devices.cpp
+    hid_core/emulated_controller_overlay.cpp
+    hid_core/gesture_sampling.cpp
+    hid_core/jcms.cpp
+    hid_core/joycon2_pair.cpp
+    hid_core/joycon2_single.cpp
+    hid_core/joycon2link_reconnect_replay.cpp
+    hid_core/nmouse.cpp
+    hid_core/npad_assignment.cpp
+    hid_core/npad_system_ext_style.cpp
+    hid_core/second_button_binding.cpp
+    input_common/amiibo_files.cpp
+    input_common/joycon2link_direct_senders.cpp
+    input_common/keyboard_bound_key.cpp
+    input_common/udp_release.cpp
+    input_common/udp_rumble.cpp
 )
+
+if (ENABLE_LIBUSB)
+    target_sources(tests PRIVATE input_common/gc_adapter.cpp)
+endif()
+if (NOT ANDROID)
+    target_sources(tests PRIVATE input_common/dualsense_haptics.cpp
+                                 input_common/joycon_subcommand_response.cpp
+                                 input_common/rumble_mapping.cpp
+                                 input_common/switch2_protocol.cpp)
+    target_link_libraries(tests PRIVATE SDL3::SDL3)
+
+    # Its own program, because it starts and stops SDL's joysticks.
+    add_executable(two_controllers_tests
+        input_common/two_controllers.cpp
+        ../yuzu/util/controller_auto_assign.cpp)
+    target_link_libraries(two_controllers_tests PRIVATE common core frontend_common hid_core
+        input_common video_core SDL3::SDL3 Catch2::Catch2WithMain ${PLATFORM_LIBRARIES})
+    if (NOT MSVC)
+        # needed for vma
+        target_compile_options(two_controllers_tests PRIVATE -Wno-conversion -Wno-unused-variable
+            -Wno-unused-parameter -Wno-missing-field-initializers)
+    endif()
+    add_test(NAME two_controllers_tests COMMAND two_controllers_tests)
+
+    # Its own program, because it stands in for SDL's hidapi.
+    add_executable(joycon_driver_tests
+        input_common/joycon_driver.cpp
+        ../input_common/drivers/joycon.cpp
+        ../input_common/helpers/joycon_driver.cpp
+        ../input_common/helpers/joycon_protocol/calibration.cpp
+        ../input_common/helpers/joycon_protocol/common_protocol.cpp
+        ../input_common/helpers/joycon_protocol/generic_functions.cpp
+        ../input_common/helpers/joycon_protocol/irs.cpp
+        ../input_common/helpers/joycon_protocol/nfc.cpp
+        ../input_common/helpers/joycon_protocol/poller.cpp
+        ../input_common/helpers/joycon_protocol/ringcon.cpp
+        ../input_common/helpers/joycon_protocol/rumble.cpp
+        ../input_common/input_engine.cpp)
+    target_include_directories(joycon_driver_tests PRIVATE
+        $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_link_libraries(joycon_driver_tests PRIVATE common Catch2::Catch2WithMain)
+    add_test(NAME joycon_driver_tests COMMAND joycon_driver_tests)
+endif()
+
+if (MSVC AND TARGET usb)
+    # Includes libusb's WinUSB backend to stand in for Windows' device lists.
+    add_executable(libusb_windows_enumeration_tests input_common/libusb_windows_enumeration.c)
+    target_include_directories(libusb_windows_enumeration_tests PRIVATE
+        $<TARGET_PROPERTY:usb,INCLUDE_DIRECTORIES>)
+    target_compile_options(libusb_windows_enumeration_tests PRIVATE /w)
+    target_link_libraries(libusb_windows_enumeration_tests PRIVATE usb)
+    add_test(NAME libusb_windows_enumeration_tests COMMAND libusb_windows_enumeration_tests)
+endif()
 
 create_target_directory_groups(tests)
 
@@ -250,12 +321,14 @@ add_executable(ember_tests
     common/atomic_file.cpp
     common/frame_samples.cpp
     common/mouse_aim.cpp
+    yuzu/ember_adrenalin.cpp
     yuzu/ember_history.cpp
     yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
     yuzu/ember_report.cpp
     yuzu/ember_tuning.cpp
     ../hid_core/frontend/motion_input.cpp
+    ../yuzu/fritchii/ember_adrenalin.cpp
     ../yuzu/fritchii/ember_history.cpp
     ../yuzu/fritchii/ember_mouse_layout.cpp
     ../yuzu/fritchii/ember_plan.cpp

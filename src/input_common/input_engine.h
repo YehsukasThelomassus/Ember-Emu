@@ -130,6 +130,18 @@ public:
         return false;
     }
 
+    // Returns true if the device smooths vibrations itself and takes every update
+    virtual bool IsVibrationStreamed([[maybe_unused]] const PadIdentifier& identifier) {
+        return false;
+    }
+
+    // Returns false if the device dropped the vibration it was last given (see
+    // Common::Input::OutputDevice::HoldsVibration)
+    virtual bool HoldsVibration([[maybe_unused]] const PadIdentifier& identifier,
+                                [[maybe_unused]] Common::Input::VibrationSide side) {
+        return true;
+    }
+
     // Sets polling mode to a controller
     virtual Common::Input::DriverResult SetPollingMode(
         [[maybe_unused]] const PadIdentifier& identifier,
@@ -239,10 +251,13 @@ public:
     void PreSetMotion(const PadIdentifier& identifier, int motion);
     void ResetButtonState();
     void ResetAnalogState();
+    void ResetControllerInput(const PadIdentifier& identifier);
 
     bool GetButton(const PadIdentifier& identifier, int button) const;
     bool GetHatButton(const PadIdentifier& identifier, int button, u8 direction) const;
     f32 GetAxis(const PadIdentifier& identifier, int axis) const;
+    /// Returns true if a device listens to the button
+    bool IsButtonBound(const PadIdentifier& identifier, int button) const;
     Common::Input::BatteryLevel GetBattery(const PadIdentifier& identifier) const;
     Common::Input::BodyColorStatus GetColor(const PadIdentifier& identifier) const;
     BasicMotion GetMotion(const PadIdentifier& identifier, int motion) const;
@@ -282,14 +297,12 @@ private:
     void TriggerOnButtonChange(const PadIdentifier& identifier, int button, bool value);
     void TriggerOnHatButtonChange(const PadIdentifier& identifier, int button, u8 value);
     void TriggerOnAxisChange(const PadIdentifier& identifier, int axis, f32 value);
-    void TriggerOnBatteryChange(const PadIdentifier& identifier, Common::Input::BatteryLevel value);
-    void TriggerOnColorChange(const PadIdentifier& identifier,
-                              Common::Input::BodyColorStatus value);
+    void TriggerOnBatteryChange(const PadIdentifier& identifier);
+    void TriggerOnColorChange(const PadIdentifier& identifier);
     void TriggerOnMotionChange(const PadIdentifier& identifier, int motion,
                                const BasicMotion& value);
-    void TriggerOnCameraChange(const PadIdentifier& identifier,
-                               const Common::Input::CameraStatus& value);
-    void TriggerOnNfcChange(const PadIdentifier& identifier, const Common::Input::NfcStatus& value);
+    void TriggerOnCameraChange(const PadIdentifier& identifier);
+    void TriggerOnNfcChange(const PadIdentifier& identifier);
 
     bool IsInputIdentifierEqual(const InputIdentifier& input_identifier,
                                 const PadIdentifier& identifier, EngineInputType type,
@@ -298,6 +311,14 @@ private:
     mutable std::mutex mutex;
     mutable std::mutex mutex_callback;
     bool configuring{false};
+    /// First motion value of each sensor since mapping began; later values are compared with it
+    /// (sensors reporting hundreds of times a second change too little from one to the next).
+    struct MotionBaseline {
+        PadIdentifier identifier;
+        int motion;
+        BasicMotion value;
+    };
+    std::vector<MotionBaseline> motion_baselines;
     const std::string input_engine;
     int last_callback_key = 0;
     ::Common::unordered_map<PadIdentifier, ControllerData> controller_list;

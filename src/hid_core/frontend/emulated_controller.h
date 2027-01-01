@@ -19,7 +19,7 @@
 #include "common/common_types.h"
 #include "common/input.h"
 #include "common/param_package.h"
-#include "common/settings.h"
+#include "common/settings_input.h"
 #include "common/vector_math.h"
 #include "hid_core/frontend/motion_input.h"
 #include "hid_core/hid_types.h"
@@ -31,13 +31,18 @@ const std::size_t output_devices_size = 5;
 struct ControllerMotionInfo {
     Common::Input::MotionStatus raw_status{};
     MotionInput emulated{};
+    f32 sensitivity{MotionInput::IsAtRestStandard};
 };
 
 using ButtonDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, Settings::NativeButton::NumButtons>;
 using StickDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, Settings::NativeAnalog::NumAnalogs>;
+// Motion and output devices are also called from HID service and core timing threads while the
+// frontend replaces them (EmulatedController::LoadDevices), so they are shared (device_mutex).
 using ControllerMotionDevices =
+    std::array<std::shared_ptr<Common::Input::InputDevice>, Settings::NativeMotion::NumMotions>;
+using VirtualMotionDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, Settings::NativeMotion::NumMotions>;
 using TriggerDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, Settings::NativeTrigger::NumTriggers>;
@@ -51,7 +56,7 @@ using RingAnalogDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, max_emulated_controllers>;
 using NfcDevices =
     std::array<std::unique_ptr<Common::Input::InputDevice>, max_emulated_controllers>;
-using OutputDevices = std::array<std::unique_ptr<Common::Input::OutputDevice>, output_devices_size>;
+using OutputDevices = std::array<std::shared_ptr<Common::Input::OutputDevice>, output_devices_size>;
 
 using ButtonParams = std::array<Common::ParamPackage, Settings::NativeButton::NumButtons>;
 using StickParams = std::array<Common::ParamPackage, Settings::NativeAnalog::NumAnalogs>;
@@ -166,6 +171,8 @@ struct ControllerStatus {
     Common::Input::PollingMode right_polling_mode{};
 };
 
+enum class ControllerInputMode;
+
 enum class ControllerTriggerType {
     Button,
     Stick,
@@ -211,6 +218,23 @@ public:
 
     /// Sets the NpadStyleIndex for this controller
     void SetNpadStyleIndex(NpadStyleIndex npad_type_);
+    void CommitNpadStyleIndex(NpadStyleIndex style);
+    struct JoyconSplit {
+        EmulatedController* source{};
+        DeviceIndex side{DeviceIndex::None};
+    };
+    void SplitJoyconsTo(EmulatedController& other, DeviceIndex keep);
+    void SwapJoyconSeats(EmulatedController& other);
+    void ClearJoyconSplit();
+    JoyconSplit GetJoyconSplit() const;
+    void SetInputReconnectBlocked(bool blocked);
+    /// Disconnects the controller on purpose for a JoyCon2Link Direct Join (P2 leaves the joined
+    /// layout). While reconnects are blocked, a deferred supported-style reconnect replayed on
+    /// unblock then does not reconnect it through the supported fallback.
+    void DisconnectForDirectJoin();
+    /// Connects in the current style, or in the style the supported-style fallback picks when the
+    /// game does not support the current one (JoyCon2Link Direct Join/Split rollback).
+    void ConnectWithSupportedFallback();
 
     /**
      * Gets the NpadStyleIndex for this controller
@@ -233,7 +257,7 @@ public:
     void Connect(bool use_temporary_value = false);
 
     /// Sets the connected status to false
-    void Disconnect();
+    void Disconnect(bool preserve_split = false);
 
     /**
      * Is the emulated connected
@@ -254,6 +278,8 @@ public:
     /// Returns the emulated controller into normal mode, allowing the modification of the HID state
     void DisableConfiguration();
 
+    void SetControllerInputMode(ControllerInputMode mode);
+
     /// Enables Home and Screenshot buttons
     void EnableSystemButtons();
 
@@ -271,6 +297,19 @@ public:
 
     /// Overrides current mapped devices with the stored configuration and reloads all input devices
     void ReloadFromSettings();
+
+    /// Replaces the live bindings without changing the saved configuration.
+    void SetTemporaryInputParams(const ButtonParams& buttons, const StickParams& sticks,
+                                 const ControllerMotionParams& motions);
+
+    /// Loads the saved bindings into the live controller, dropping a temporary assignment.
+    void RestoreSavedInputParams();
+
+    /// Returns true while the live bindings are a temporary assignment not saved to settings.
+    bool HasTemporaryInputParams() const;
+
+    /// Makes a temporary assignment the one SaveCurrentConfig saves.
+    void KeepTemporaryInputParams();
 
     /// Updates current colors with the ones stored in the configuration
     void ReloadColorsFromSettings();
@@ -340,6 +379,7 @@ public:
 
     /// Returns the latest status of button input for the hid::HomeButton service
     HomeButtonState GetHomeButtons() const;
+    HomeButtonState GetHomeButtonsForChord() const;
 
     /// Returns the latest status of button input for the hid::CaptureButton service
     CaptureButtonState GetCaptureButtons() const;
@@ -396,7 +436,8 @@ public:
      * Sends a specific vibration to the output device
      * @return true if vibration had no errors
      */
-    bool SetVibration(DeviceIndex device_index, const VibrationValue& vibration);
+    bool SetVibration(DeviceIndex device_index, const VibrationValue& vibration,
+                      bool nx2_mode2 = false);
 
     /**
      * @return The last sent vibration
@@ -494,14 +535,37 @@ public:
     void StatusUpdate();
 
 private:
+    /// ReloadInput with load_mutex already held
+    void ReloadInputLocked();
+
     /// creates input devices from params
     void LoadDevices();
+
+    /// Releases the buttons, sticks and triggers held by bindings that LoadDevices replaced. Runs
+    /// after it, once the old devices are gone: none of their callbacks can press anything again.
+    void ReleaseReplacedInput();
+
+    /// The motion device at `index` and the output devices, for a call from any thread. The call
+    /// is made outside device_mutex: the callbacks it can reach take other locks.
+    std::shared_ptr<Common::Input::InputDevice> LoadMotionDevice(std::size_t index) const;
+    OutputDevices LoadOutputDevices() const;
+    /// Whether a copy from LoadOutputDevices holds loaded devices (not an unloaded controller's).
+    static bool AllLoaded(const OutputDevices& outputs);
+
+    /// Swaps in new motion and output devices (empty ones to unload) under device_mutex, then
+    /// destroys the old ones on this thread once no other thread is still calling them. Only
+    /// with load_mutex held.
+    void ReplaceSharedDevices(ControllerMotionDevices&& motion, OutputDevices&& output);
 
     /// Set the params for TAS devices
     void LoadTASParams();
 
     /// Set the params for virtual pad devices
     void LoadVirtualGamepadParams();
+
+    /// Sends a vibration to the output device for the given side of the controller
+    bool SetVibration(DeviceIndex device_index, const VibrationValue& vibration,
+                      Common::Input::VibrationSide side, bool nx2_mode2 = false);
 
     /**
      * @param use_temporary_value If true tmp_npad_type will be used
@@ -515,6 +579,14 @@ private:
      * @return true if the controller is supported
      */
     bool IsControllerSupported(bool use_temporary_value = false) const;
+
+    /// Connects a disconnected controller in the supported fallback style for its current style.
+    /// Returns false when there is none.
+    bool ConnectFallbackStyle();
+
+    /// Reconnects the controller in a style the current supported_style_tag allows (the part of
+    /// SetSupportedNpadStyleTag that runs after the styles are stored).
+    void ReconnectForSupportedStyles();
 
     /**
      * Updates the button status of the controller
@@ -595,14 +667,32 @@ private:
 
     NpadButton GetTurboButtonMask() const;
 
+    void ClearJoyconSplitLocked();
+    JoyconSplit GetJoyconSplitLocked() const;
+    void ApplyGyroscopeMode(std::size_t index);
+    static inline std::mutex split_mutex;
+    bool has_joycon_pair{};
+    std::atomic<EmulatedController*> split_source{};
+    std::array<EmulatedController*, 2> split_seats{};
+    std::atomic<GyroscopeZeroDriftMode> gyro_mode{GyroscopeZeroDriftMode::Standard};
+    std::array<GyroscopeZeroDriftMode, Settings::NativeMotion::NumMotions> split_gyro_modes{
+        GyroscopeZeroDriftMode::Standard, GyroscopeZeroDriftMode::Standard};
+
     const NpadIdType npad_id_type;
     NpadStyleTag supported_style_tag{NpadStyleSet::All};
-    f32 motion_sensitivity{Core::HID::MotionInput::IsAtRestStandard};
     u32 turbo_button_state{0};
     std::size_t nfc_handles{0};
     std::array<VibrationValue, 2> last_vibration_value{DEFAULT_VIBRATION_VALUE,
                                                        DEFAULT_VIBRATION_VALUE};
     std::array<std::chrono::steady_clock::time_point, 2> last_vibration_timepoint{};
+    std::array<bool, 2> last_vibration_streamed{};
+    // [output][side: 0 = left, 1 = right] True while that side of the output device last got a
+    // non-zero vibration from here (a Both vibration sets both sides). Used to cancel a vibration
+    // that a driver may keep (and refresh) after vibration gets disabled.
+    std::array<std::array<bool, 2>, 2> vibration_on_device{};
+    // Set when a request came in while vibration was disabled. What the device last got no longer
+    // counts as delivered, so the next enabled request is sent even if it equals last_vibration_value.
+    std::array<bool, 2> vibration_cache_stale{};
 
     // Atomically synched values
     std::atomic<HID::NpadStyleIndex> npad_type{HID::NpadStyleIndex::None};
@@ -612,12 +702,16 @@ private:
     std::atomic<bool> tmp_is_connected{false};
     std::atomic<bool> is_connected{false};
     std::atomic<bool> is_configuring{false};
+    std::atomic<bool> temporary_input{false};
     std::atomic<bool> is_initialized{false};
     std::atomic<bool> system_buttons_enabled{true};
 
     ButtonParams button_params;
     StickParams stick_params;
     ControllerMotionParams motion_params;
+    /// The params the devices in use were made from
+    ButtonParams loaded_button_params;
+    StickParams loaded_stick_params;
     TriggerParams trigger_params;
     BatteryParams battery_params;
     ColorParams color_params;
@@ -629,6 +723,21 @@ private:
 
     ButtonDevices button_devices;
     StickDevices stick_devices;
+    /// Serialises the threads that load or unload devices (the UI thread, the HID service at
+    /// start, Android's input thread), which use the device and param arrays directly. Taken
+    /// before any other lock of the controller or of an input engine. A controller callback must
+    /// not load input: it would wait on this lock while its own loader holds it.
+    std::mutex load_mutex;
+    std::mutex input_reconnect_mutex;
+    bool input_reconnect_blocked{};
+    // A supported-style update skipped its reconnect while input_reconnect_blocked was set.
+    bool style_reconnect_skipped{};
+    // A JoyCon2Link Direct Join disconnected this controller on purpose while reconnects were
+    // blocked (see DisconnectForDirectJoin).
+    bool direct_join_disconnected{};
+    /// Guards which devices motion_devices and output_devices hold (not the devices' state), for
+    /// the threads that call them. Never held while a device is called or destroyed.
+    mutable std::mutex device_mutex;
     ControllerMotionDevices motion_devices;
     TriggerDevices trigger_devices;
     BatteryDevices battery_devices;
@@ -650,7 +759,7 @@ private:
     ControllerMotionParams virtual_motion_params;
     ButtonDevices virtual_button_devices;
     StickDevices virtual_stick_devices;
-    ControllerMotionDevices virtual_motion_devices;
+    VirtualMotionDevices virtual_motion_devices;
 
     std::optional<InjectedInput> Injected() const;
 
@@ -661,6 +770,11 @@ private:
     InputInjector injector;
     std::atomic<bool> has_injector{};
     int last_callback_key = 0;
+
+    mutable std::mutex input_mutex;
+    ControllerInputMode input_mode{};
+    std::array<bool, Settings::NativeAnalog::NumAnalogs> held_sticks{};
+    std::array<bool, Settings::NativeTrigger::NumTriggers> held_triggers{};
 
     // Stores the current status of all controller input
     ControllerStatus controller;

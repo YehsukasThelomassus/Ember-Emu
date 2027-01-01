@@ -888,12 +888,30 @@ struct Values {
     };
     Setting<bool> controller_navigation{linkage, true, "controller_navigation", Category::Controls};
     Setting<bool> enable_joycon_driver{linkage, true, "enable_joycon_driver", Category::Controls};
+    // Joy-Con 2 over a JoyCon2Link radio (Lichii #3421).
+    Setting<bool> enable_joycon2link_direct{linkage, false, "enable_joycon2link_direct",
+                                          Category::Controls};
     Setting<bool> enable_procon_driver{linkage, false, "enable_procon_driver", Category::Controls};
 
     SwitchableSetting<bool> vibration_enabled{linkage, true, "vibration_enabled",
                                               Category::Controls};
     SwitchableSetting<bool> enable_accurate_vibrations{linkage, false, "enable_accurate_vibrations",
                                                        Category::Controls};
+    // HD Rumble through the DualSense's own actuators. On Linux (PipeWire) it would play through the
+    // controller's speaker, so it is off there.
+    Setting<bool> enable_dualsense_haptics{linkage,
+#ifdef _WIN32
+                                           true,
+#else
+                                           false,
+#endif
+                                           "enable_dualsense_haptics", Category::Controls};
+    Setting<bool> rumble_frequency_mapping{linkage, false, "rumble_frequency_mapping",
+                                           Category::Controls};
+    // Percent of each side's light rumble also played on the trigger motors, where a controller
+    // has them; 0 is off
+    Setting<u8, true> trigger_rumble_strength{linkage, 0, 0, 100, "trigger_rumble_strength",
+                                              Category::Controls};
 
     SwitchableSetting<bool> motion_enabled{linkage, true, "motion_enabled", Category::Controls};
     Setting<std::string> udp_input_servers{linkage, "127.0.0.1:26760", "udp_input_servers",
@@ -911,6 +929,11 @@ struct Values {
     Setting<u8, true> mouse_panning_sensitivity{
                                                 linkage, 50, 1, 100, "mouse_panning_sensitivity", Category::Controls};
     Setting<bool> mouse_enabled{linkage, false, "mouse_enabled", Category::Controls};
+    // Which hand's Joy-Con 2 the PC's mouse is in games that read it as a mouse.
+    Setting<bool> joycon2_mouse_left{linkage, false, "joycon2_mouse_left", Category::Controls};
+    // 0: mouse back button, 1: mouse forward button, 2: right mouse button.
+    Setting<u8, true> joycon2_mouse_both_hands_button{
+        linkage, 0, 0, 2, "joycon2_mouse_both_hands_button", Category::Controls};
     // Ember: mouse and keyboard for Ocarina of Time (common/mouse_play.h). Off: nothing changes.
     Setting<bool> mouse_play{linkage, false, "mouse_play", Category::Controls};
     Setting<u8, true> mouse_play_speed{linkage, 8, 1, 14, "mouse_play_speed", Category::Controls};

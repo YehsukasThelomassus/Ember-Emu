@@ -3,6 +3,7 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <mutex>
 #include <span>
 #include <vector>
 
@@ -13,13 +14,23 @@
 #include "audio_core/sink/sink_stream.h"
 #include "common/logging.h"
 #include "common/scope_exit.h"
+#include "common/sdl_audio_mutex.h"
 #include "core/core.h"
 
 namespace AudioCore::Sink {
 
 namespace {
 
+/// Takes the sink's own reference on SDL's audio once and keeps it until the program ends. SDL counts
+/// references: another user that started audio first (the DualSense's HD rumble) gives its own back
+/// when the controller goes away, and that must not end the sink's streams.
 [[nodiscard]] bool InitializeAudio() {
+    std::scoped_lock lock{Common::SdlAudioMutex()};
+    static bool held = false;
+    if (held) {
+        return true;
+    }
+    bool acquired = false;
     if (!SDL_WasInit(SDL_INIT_AUDIO)) {
         // See https://github.com/PCSX2/pcsx2/pull/12312
         // "SDL and cubeb backends previously resulted in different names for the output which
@@ -29,17 +40,19 @@ namespace {
         SDL_SetHint("SDL_AUDIO_DEVICE_APP_NAME", "Ember Latency Getter");
 #ifdef __ANDROID__
         SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "openslES", SDL_HINT_OVERRIDE);
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        acquired = SDL_InitSubSystem(SDL_INIT_AUDIO);
+        if (!acquired) {
             LOG_WARNING(Audio_Sink, "OpenSL ES audio initialization failed: {}; retrying default drivers", SDL_GetError());
             SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
         }
 #endif
-        if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            LOG_CRITICAL(Audio_Sink, "SDL_InitSubSystem audio failed: {}", SDL_GetError());
-            return false;
-        }
-        LOG_INFO(Audio_Sink, "SDL audio driver: {}", SDL_GetCurrentAudioDriver());
     }
+    if (!acquired && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        LOG_CRITICAL(Audio_Sink, "SDL_InitSubSystem audio failed: {}", SDL_GetError());
+        return false;
+    }
+    LOG_INFO(Audio_Sink, "SDL audio driver: {}", SDL_GetCurrentAudioDriver());
+    held = true;
     return true;
 }
 

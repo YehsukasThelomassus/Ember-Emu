@@ -29,6 +29,17 @@ JoyconDriver::~JoyconDriver() {
 void JoyconDriver::Stop() {
     is_connected = false;
     input_thread = {};
+
+    // If the input thread never ran, the controller is still open.
+    std::scoped_lock lock{mutex};
+    CloseDevice();
+}
+
+void JoyconDriver::CloseDevice() {
+    if (hidapi_handle->handle) {
+        SDL_hid_close(hidapi_handle->handle);
+        hidapi_handle->handle = nullptr;
+    }
 }
 
 Common::Input::DriverResult JoyconDriver::RequestDeviceAccess(SDL_hid_device_info* device_info) {
@@ -40,9 +51,13 @@ Common::Input::DriverResult JoyconDriver::RequestDeviceAccess(SDL_hid_device_inf
         return Common::Input::DriverResult::UnsupportedControllerType;
     }
 
-    hidapi_handle->handle =
-        SDL_hid_open(device_info->vendor_id, device_info->product_id, device_info->serial_number);
-    std::memcpy(&handle_serial_number, device_info->serial_number, 15);
+    if (const auto result = GetHandleId(device_info, handle_id);
+        result != Common::Input::DriverResult::Success) {
+        return result;
+    }
+
+    // By its path, because it may have no serial number.
+    hidapi_handle->handle = SDL_hid_open_path(device_info->path);
     if (!hidapi_handle->handle) {
         LOG_ERROR(Input, "Fritchii can't gain access to this device: ID {:04X}:{:04X}.",
                   device_info->vendor_id, device_info->product_id);
@@ -52,7 +67,7 @@ Common::Input::DriverResult JoyconDriver::RequestDeviceAccess(SDL_hid_device_inf
     return Common::Input::DriverResult::Success;
 }
 
-Common::Input::DriverResult JoyconDriver::InitializeDevice() {
+Common::Input::DriverResult JoyconDriver::InitializeDevice(const JoyconCallbacks& callbacks) {
     if (!hidapi_handle->handle) {
         return Common::Input::DriverResult::InvalidHandle;
     }
@@ -90,6 +105,7 @@ Common::Input::DriverResult JoyconDriver::InitializeDevice() {
     rumble_protocol = std::make_unique<RumbleProtocol>(hidapi_handle);
 
     // Get fixed joycon info
+    device_type = handle_device_type;
     if (generic_protocol->GetVersionNumber(version) != Common::Input::DriverResult::Success) {
         // If this command fails the device doesn't accept configuration commands
         input_only_device = true;
@@ -100,9 +116,11 @@ Common::Input::DriverResult JoyconDriver::InitializeDevice() {
         generic_protocol->GetColor(color);
         if (handle_device_type == ControllerType::Pro) {
             // Some 3rd party controllers aren't pro controllers
-            generic_protocol->GetControllerType(device_type);
-        } else {
-            device_type = handle_device_type;
+            ControllerType spi_device_type{};
+            if (generic_protocol->GetControllerType(spi_device_type) ==
+                Common::Input::DriverResult::Success) {
+                device_type = spi_device_type;
+            }
         }
         generic_protocol->GetSerialNumber(serial_number);
     }
@@ -121,15 +139,13 @@ Common::Input::DriverResult JoyconDriver::InitializeDevice() {
     SetPollingMode();
 
     // Initialize joycon poller
-    joycon_poller = std::make_unique<JoyconPoller>(device_type, left_stick_calibration,
-                                                   right_stick_calibration, motion_calibration);
+    joycon_poller =
+        std::make_unique<JoyconPoller>(device_type, left_stick_calibration, right_stick_calibration,
+                                       motion_calibration, callbacks);
 
     // Start polling for data
     is_connected = true;
-    if (!input_thread_running) {
-        input_thread =
-            std::jthread([this](std::stop_token stop_token) { InputThread(stop_token); });
-    }
+    input_thread = std::jthread([this](std::stop_token stop_token) { InputThread(stop_token); });
 
     disable_input_thread = false;
     return Common::Input::DriverResult::Success;
@@ -138,7 +154,6 @@ Common::Input::DriverResult JoyconDriver::InitializeDevice() {
 void JoyconDriver::InputThread(std::stop_token stop_token) {
     LOG_INFO(Input, "Joycon Adapter input thread started");
     Common::SetCurrentThreadName("JoyconInput");
-    input_thread_running = true;
 
     // Max update rate is 5ms, ensure we are always able to read a bit faster
     constexpr int ThreadDelay = 3;
@@ -148,8 +163,7 @@ void JoyconDriver::InputThread(std::stop_token stop_token) {
         int status = 0;
 
         if (!IsInputThreadValid()) {
-            input_thread.request_stop();
-            continue;
+            break;
         }
 
         // By disabling the input thread we can ensure custom commands will succeed as no package is
@@ -178,9 +192,14 @@ void JoyconDriver::InputThread(std::stop_token stop_token) {
 
         std::this_thread::yield();
     }
+    if (is_connected) {
+        joycon_poller->OnDisconnect();
+    }
 
+    // Close it before this driver can be given another controller.
+    std::scoped_lock lock{mutex};
+    CloseDevice();
     is_connected = false;
-    input_thread_running = false;
     LOG_INFO(Input, "Joycon Adapter input thread stopped");
 }
 
@@ -683,13 +702,9 @@ SerialNumber JoyconDriver::GetSerialNumber() const {
     return serial_number;
 }
 
-SerialNumber JoyconDriver::GetHandleSerialNumber() const {
+HandleId JoyconDriver::GetHandleId() const {
     std::scoped_lock lock{mutex};
-    return handle_serial_number;
-}
-
-void JoyconDriver::SetCallbacks(const JoyconCallbacks& callbacks) {
-    joycon_poller->SetCallbacks(callbacks);
+    return handle_id;
 }
 
 Common::Input::DriverResult JoyconDriver::GetDeviceType(SDL_hid_device_info* device_info,
@@ -715,12 +730,18 @@ Common::Input::DriverResult JoyconDriver::GetDeviceType(SDL_hid_device_info* dev
     return Common::Input::DriverResult::UnsupportedControllerType;
 }
 
-Common::Input::DriverResult JoyconDriver::GetSerialNumber(SDL_hid_device_info* device_info,
-                                                          SerialNumber& serial_number) {
-    if (device_info->serial_number == nullptr) {
+Common::Input::DriverResult JoyconDriver::GetHandleId(const SDL_hid_device_info* device_info,
+                                                      HandleId& handle_id) {
+    if (device_info->path == nullptr) {
         return Common::Input::DriverResult::Unknown;
     }
-    std::memcpy(&serial_number, device_info->serial_number, 15);
+    handle_id = {};
+    if (device_info->serial_number != nullptr) {
+        handle_id.serial_number = device_info->serial_number;
+    }
+    if (handle_id.serial_number.empty()) {
+        handle_id.path = device_info->path;
+    }
     return Common::Input::DriverResult::Success;
 }
 

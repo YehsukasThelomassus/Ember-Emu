@@ -2773,6 +2773,42 @@
                        </property>
                      </widget>
                    </item>
+                   <item row="10" column="0">
+                     <widget class="QCheckBox" name="joycon2_mouse_left">
+                       <property name="toolTip">
+                         <string>For games that read a Joy-Con 2 as a mouse. A single Joy-Con 2 always uses its own side. For a pair, restart the game after changing hands. Hold the middle mouse button to move the other Joy-Con 2 while the first stays down.</string>
+                       </property>
+                       <property name="text">
+                         <string>The mouse is the left Joy-Con 2</string>
+                       </property>
+                     </widget>
+                   </item>
+                   <item row="11" column="0">
+                     <widget class="QLabel" name="joycon2_mouse_both_hands_label">
+                       <property name="text">
+                         <string>Both Joy-Con 2 down while held</string>
+                       </property>
+                     </widget>
+                   </item>
+                   <item row="11" column="2">
+                     <widget class="QComboBox" name="joycon2_mouse_both_hands_button">
+                       <item>
+                         <property name="text">
+                           <string>Mouse back button</string>
+                         </property>
+                       </item>
+                       <item>
+                         <property name="text">
+                           <string>Mouse forward button</string>
+                         </property>
+                       </item>
+                       <item>
+                         <property name="text">
+                           <string>Right mouse button</string>
+                         </property>
+                       </item>
+                     </widget>
+                   </item>
                  </layout>
                </widget>
              </item>
