@@ -29,6 +29,9 @@ with AVX2.
 - Fewer GPU barriers in games that copy command lists on the GPU.
 - Above 1x resolution, depth images with stencil are scaled from the right picture on AMD. Before, what a game had drawn
   there could get lost, seen as black squares in some games.
+- Images are no longer drawn into before Vulkan knows their layout. That concerned multisampled images and, above 1x
+  resolution, the ones the driver can't scale itself.
+- Above 1x resolution, an image whose larger copy gets no video memory stays at its normal size. Before, the game ended.
 - A full disk can no longer replace the driver's pipeline cache with a damaged one.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
 - Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
