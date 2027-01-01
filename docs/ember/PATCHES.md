@@ -87,12 +87,29 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   - Cards with 14 GiB or more in a PC with 32 GB keep 2.5 GiB more of textures, and a page file that Windows manages counts as
     room. One 6144x6144 texture was deleted and made again many times, 21 to 27 ms each (`FRITCHII_EMBER_ROOMY_CACHE`).
   - A compute program that isn't ready runs as an unoptimized build until the real one is done. Two of them had stopped the
-    game for 3.0 and 3.8 s (`FRITCHII_COMPUTE_FAST_FIRST`, in 6.5 but off).
+    game for 3.0 and 3.8 s (`FRITCHII_COMPUTE_FAST_FIRST`, in 6.5 but off). Synthetic, RX 6950 XT: the unoptimized build of a
+    very large program takes 1.3 s instead of 2.2 s, that of a smaller one is hardly faster. So this shortens such a stop, it
+    doesn't remove it; the shader list below is meant to.
   - A new render target isn't uploaded when a clear only has it bound (`FRITCHII_EMBER_PENDING_TARGETS`).
   - Ocarina of Time keeps the temporal upscaler in views where the game leaves its depth reader out (`FRITCHII_EMBER_KEEP_DEPTH`).
   - No search for zero pages while it finds little and RAM is plentiful: 16 passes had read 5 to 7 GB each for 3 to 49 MiB
     (`FRITCHII_EMBER_TRIM_IF_SHORT`).
   - Guest memory is touched on several threads before a large upload, and occlusion counts may span four banks.
+
+- Ember's own shader list (`src/video_core/nx2_predict.h`), in place of Fritchii's recipes. It is the method of Lichii's
+  `tools/nx2-precompile` ([#895](https://github.com/zortos293/Lichii/pull/895), zortos293) inside the emulator, without Python: every
+  shader program in the player's copy of the game is translated against guessed facts, the game's own tables say which are drawn
+  together, and the pipelines recorded in play say with which render states. A wrong guess costs preparation time, never
+  the picture: a draw checks a prepared pipeline against its real facts before it uses it.
+  - What the measurements added: AMD's driver builds a second pipeline with a known pixel program in 1 to 3 ms instead of 85 to 680 ms,
+    but only in the same session, and after a restart only the exact pipeline is fast (RX 6950 XT, driver 26.12.1, synthetic shaders). So
+    exact pipelines are prepared, each pixel program's together, those of the shader archives already met first.
+  - It is made at a start with 300 recorded pipelines or more, and again once there are twice as many. Nothing leaves the PC.
+  - Verified: the state model and the compute states give the original scripts' results, byte for byte, on generated data; a list
+    for an invented game reads back. Not run on the real game yet. `FRITCHII_EMBER_PREDICT=0` turns it off.
+  - `.nx2recipe` files are not read, and a list that was made from one is left alone.
+- Auto Setup sorts Radeon cards by names that include laptops (M, S), workstations and Ryzen AI Max. In 6.5's list, used by the Max
+  Resolution question, the RX 6600M counted as a fast card because of the letter.
 
 ## Credit that must stay
 

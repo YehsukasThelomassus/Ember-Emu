@@ -55,6 +55,7 @@ written again for 6.5's structures. The author of each is in its commit (`git lo
 
 | Area | Changes | What for |
 | --- | --- | --- |
+| Shader preparation | [#895](https://github.com/zortos293/Lichii/pull/895) (`tools/nx2-precompile`, own form in C++) | A list of pipelines to prepare, made on the player's PC without Fritchii's recipes |
 | Textures | Lichii #1797 `dc12b0954a` (own form), [#296](https://github.com/zortos293/Lichii/pull/296), [#1898](https://github.com/zortos293/Lichii/pull/1898), #2518 (upload part) | Large ASTC textures reuse their decode images and decode at most 128 MiB at a time; shaders wait for uploads, copies and clears |
 | Buffers and page protection | [#1436](https://github.com/zortos293/Lichii/pull/1436), [#700](https://github.com/zortos293/Lichii/pull/700), [#2652](https://github.com/zortos293/Lichii/pull/2652), [#2007](https://github.com/zortos293/Lichii/pull/2007), #264 | Fewer page protection calls; uploads don't end a render pass when their region is free |
 | GPU threads | [#4118](https://github.com/zortos293/Lichii/pull/4118), [#2237](https://github.com/zortos293/Lichii/pull/2237) (own form) | The waiting thread sleeps, and is woken once instead of at every packet |

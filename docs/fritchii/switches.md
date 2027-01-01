@@ -8787,3 +8787,12 @@ pipelines stay valid. Synthetic: 12-18% less time from bytecode to SPIR-V.
 names the scene depth. That happens in some views, for about a second at a time while the camera turns. The depth is then
 found through the image the scene was drawn to, once the game has named that image before. `0`: the game's own upscale draws
 those frames, as in Fritchii 6.5. Log: "the game's upscale draws frame ... (no scene depth this frame)".
+
+### FRITCHII_EMBER_PREDICT
+Boot. `1` (default): Ember makes its own list of pipelines to prepare, `ember_prepare.fork-v54.nx2prep` in the title's shader folder,
+from the player's copy of the game and the pipelines recorded in play (src/video_core/nx2_predict.h). Made when 300 graphics pipelines are
+recorded, again when twice as many are, and for another shader translator or graphics card. Needs 6 GiB of disk and 4 GiB of
+memory left while it is made. `2`: made again at this start. `0`: no list, nothing is prepared ahead. Beside it: `.txt` (what it was
+made from), `.running` (the programs being translated, only while it is made) and `.skipped` (programs Ember ended with: left out).
+EDEN_NX2_PRECOMPILE=0 also turns it off. Log: "Ember's shader list: ...".
+Recipe files (*.nx2recipe) are not read by Ember, whatever EDEN_NX2_PRECOMPILE_RECIPE says.

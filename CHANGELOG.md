@@ -52,6 +52,12 @@ with AVX2.
 - Shaders now wait for texture uploads and copies in every case. Before, a texture could be read a moment too early.
 - Ocarina of Time: the temporal upscaler stays on in views where it used to fall back to the game's own, and the item menu
   should close without a black flash above 60 fps.
+- Ember makes its own list of shaders to prepare. Once it has seen a little of your play, the next start reads the shaders in
+  your own copy of the game, works out which ones belong together, and prepares them on the "Preparing shaders" screen.
+  "Play now" skips the wait. New, and not yet tried in the game.
+- Auto Setup knows laptop, workstation and Ryzen AI Max graphics by name. Before, a laptop card such as the RX 6600M got the
+  picture settings of a faster desktop card.
+- Preparing shaders uses no more threads than the PC has GB of memory.
 - Sound: after a hitch the sound queue fills up again, so later slow frames are less likely to crackle.
 - FSR 3.1.6, and no stall when the picture size changes while playing.
 - Many rare faults fixed, most of them by Lichii's authors: crashes and hangs while closing or loading, wrong results in the
@@ -62,8 +68,8 @@ with AVX2.
 
 ### Good to know
 
-- **More stutter than the official Fritchii 6.5 the first time you see an area.** Its shader recipes may not be used in
-  other builds. Shaders are kept on disk, so it gets smoother as you play.
+- **More stutter than the official Fritchii 6.5 in your first session.** 6.5 comes with shader recipes that may not be used in
+  other builds. Ember makes its own list, but only from the second start on. The first time, preparing takes a while.
 - A first comparison with the official 6.5 gave 6.8 % more frames per second in one place on one PC. It is preliminary:
   see docs/ember/RESULTS.md.
 - The files are not code-signed, so Windows shows a warning on the first start.

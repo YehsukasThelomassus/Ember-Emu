@@ -85,9 +85,9 @@ preliminary: one easy place in *Ocarina of Time*, on one PC that was not quiet, 
 Ember stutters less is not settled. [Every pass, the method and the weak points](docs/ember/RESULTS.md). If you compare the two
 yourself, please [tell us](../../issues/new/choose), whatever comes out.
 
-**One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead. They belong to Frizti and may not
-be used in other builds, so Ember has none. Expect more stutter the first time you see an area. Shaders are kept on
-disk, so it gets smoother as you play.
+**One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead, from the first start. They belong to
+Frizti and may not be used in other builds. Ember makes a list of its own on your PC, from your copy of the game and what you have
+played, so expect more stutter in the first session. How close the list comes to Fritchii's is not measured yet.
 
 ## Settings that matter on Radeon
 
