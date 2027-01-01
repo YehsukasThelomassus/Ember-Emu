@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <bitset>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -238,12 +239,34 @@ struct KernelCore::Impl {
 
         hardware_timer->Finalize();
         hardware_timer.reset();
+
+        // Servers may run again, for the next process.
+        std::scoped_lock lk{server_lock};
+        services_closed = false;
+        guest_services = 0;
+        starting_services.clear();
     }
 
     void CloseServices() {
-        // Ensures all servers gracefully shutdown.
-        std::scoped_lock lk{server_lock};
-        server_managers.clear();
+        // Ensures all servers gracefully shutdown. They are stopped without the server lock held:
+        // the services on guest cores all run on core 3, so one still starting would block that
+        // core on the lock in RunServer, and the servers waited on here could never stop (a close
+        // while the boot shader cache loads starts the guest cores just then). Servers that start
+        // from now on are refused, and kept until the kernel shuts down (the call from Shutdown).
+        std::vector<std::unique_ptr<Service::ServerManager>> managers;
+        {
+            std::scoped_lock lk{server_lock};
+            services_closed = true;
+            managers = std::move(server_managers);
+            server_managers.clear();
+            for (auto& refused : refused_servers) {
+                managers.push_back(std::move(refused));
+            }
+            refused_servers.clear();
+        }
+        for (auto& manager : managers) {
+            manager.reset();
+        }
     }
 
     void InitializePhysicalCores() {
@@ -867,6 +890,16 @@ struct KernelCore::Impl {
 
     std::mutex server_lock;
     std::vector<std::unique_ptr<Service::ServerManager>> server_managers;
+    bool services_closed{}; ///< Set once CloseServices ran, guarded by server_lock
+    /// Servers refused while services close, kept until the kernel shuts down: their handlers stay
+    /// reachable through sm (glue's time manager calls psc's time:m, which registers services on
+    /// its server). Guarded by server_lock.
+    std::vector<std::unique_ptr<Service::ServerManager>> refused_servers;
+    u32 guest_services{}; ///< On the guest cores and not returned yet, guarded by server_lock
+    /// The threads of those that did not reach RunServer yet, guarded by server_lock
+    ::Common::unordered_set<const KThread*> starting_services;
+    u32 host_services{}; ///< On host threads and not returned yet, guarded by server_lock
+    std::condition_variable services_changed;
 
     std::array<std::optional<Kernel::PhysicalCore>, Core::Hardware::NUM_CPU_CORES> cores;
 
@@ -938,6 +971,32 @@ void KernelCore::Shutdown() {
 
 void KernelCore::CloseServices() {
     impl->CloseServices();
+}
+
+void KernelCore::WaitForStartingServices() {
+    using namespace std::chrono_literals;
+    std::unique_lock lk{impl->server_lock};
+    if (!impl->services_changed.wait_for(lk, 2s, [&] { return impl->starting_services.empty(); })) {
+        LOG_WARNING(Kernel, "{} services did not start before the shutdown",
+                    impl->starting_services.size());
+    }
+}
+
+void KernelCore::WaitForGuestServices() {
+    using namespace std::chrono_literals;
+    std::unique_lock lk{impl->server_lock};
+    if (!impl->services_changed.wait_for(lk, 2s, [&] { return impl->guest_services == 0; })) {
+        LOG_WARNING(Kernel, "{} services did not return at shutdown", impl->guest_services);
+    }
+}
+
+void KernelCore::WaitForHostServices() {
+    using namespace std::chrono_literals;
+    std::unique_lock lk{impl->server_lock};
+    if (!impl->services_changed.wait_for(lk, 2s, [&] { return impl->host_services == 0; })) {
+        LOG_WARNING(Kernel, "{} services on host threads did not return at shutdown",
+                    impl->host_services);
+    }
 }
 
 const KResourceLimit* KernelCore::GetSystemResourceLimit() const {
@@ -1075,13 +1134,27 @@ void KernelCore::UnregisterInUseObject(KAutoObject* object) {
 void KernelCore::RunServer(std::unique_ptr<Service::ServerManager>&& server_manager) {
     auto* manager = server_manager.get();
 
+    bool refused = false;
     {
         std::scoped_lock lk{impl->server_lock};
-        if (impl->is_shutting_down) {
-            return;
+        if (impl->starting_services.erase(GetCurrentThreadPointer(*this)) != 0) {
+            impl->services_changed.notify_all();
         }
+        if (impl->is_shutting_down || impl->services_closed) {
+            refused = true;
+        } else {
+            impl->server_managers.emplace_back(std::move(server_manager));
+        }
+    }
 
-        impl->server_managers.emplace_back(std::move(server_manager));
+    if (refused) {
+        // Services are closing: this server never runs. It stays ours until SkipLoop is done, so a
+        // CloseServices running meanwhile can't destroy it under us. Then the kernel keeps it until
+        // it shuts down.
+        manager->SkipLoop();
+        std::scoped_lock lk{impl->server_lock};
+        impl->refused_servers.emplace_back(std::move(server_manager));
+        return;
     }
 
     manager->LoopProcess();
@@ -1115,7 +1188,7 @@ void KernelCore::RegisterHostThread(KThread* existing_thread) {
     }
 }
 
-static std::jthread RunHostThreadFunc(KernelCore& kernel, KProcess* process, std::string&& thread_name, std::function<void()>&& func) {
+static std::jthread RunHostThreadFunc(KernelCore& kernel, KProcess* process, std::string&& thread_name, std::function<void()>&& func, std::shared_ptr<void> running = {}) {
     // Reserve a new thread from the process resource limit.
     KScopedResourceReservation thread_reservation(kernel, process, LimitableResource::ThreadCountMax);
     ASSERT(thread_reservation.Succeeded());
@@ -1130,7 +1203,7 @@ static std::jthread RunHostThreadFunc(KernelCore& kernel, KProcess* process, std
     // Register the thread.
     KThread::Register(kernel, thread);
 
-    return std::jthread([&kernel, thread, thread_name_{std::move(thread_name)}, func_{std::move(func)}] {
+    return std::jthread([running_{std::move(running)}, &kernel, thread, thread_name_{std::move(thread_name)}, func_{std::move(func)}] {
         // Set the thread name.
         Common::SetCurrentThreadName(thread_name_.c_str());
 
@@ -1161,8 +1234,21 @@ std::jthread KernelCore::RunOnHostCoreProcess(std::string&& process_name,
     // Register the new process.
     KProcess::Register(*this, process);
 
+    // Counted until the thread is done with the kernel.
+    {
+        std::scoped_lock lk{impl->server_lock};
+        ++impl->host_services;
+    }
+    std::shared_ptr<void> running{impl.get(), [](void* kernel_impl) {
+                                      auto& state = *static_cast<Impl*>(kernel_impl);
+                                      std::scoped_lock lk{state.server_lock};
+                                      --state.host_services;
+                                      state.services_changed.notify_all();
+                                  }};
+
     // Run the host thread.
-    return RunHostThreadFunc(*this, process, std::move(process_name), std::move(func));
+    return RunHostThreadFunc(*this, process, std::move(process_name), std::move(func),
+                             std::move(running));
 }
 
 std::jthread KernelCore::RunOnHostCoreThread(std::string&& thread_name,
@@ -1195,16 +1281,33 @@ void KernelCore::RunOnGuestCoreProcess(std::string&& process_name, std::function
     KScopedResourceReservation thread_reservation(*this, process, LimitableResource::ThreadCountMax);
     ASSERT(thread_reservation.Succeeded());
 
+    {
+        std::scoped_lock lk{impl->server_lock};
+        ++impl->guest_services;
+    }
+    auto run = [this, func_ = std::move(func)] {
+        func_();
+        std::scoped_lock lk{impl->server_lock};
+        impl->starting_services.erase(GetCurrentThreadPointer(*this));
+        --impl->guest_services;
+        impl->services_changed.notify_all();
+    };
+
     // Initialize the thread.
     KThread* thread = KThread::Create(*this);
     ASSERT(R_SUCCEEDED(KThread::InitializeServiceThread(
-        System(), thread, std::move(func), ServiceThreadPriority, ServiceThreadCore, process)));
+        System(), thread, std::move(run), ServiceThreadPriority, ServiceThreadCore, process)));
 
     // Commit the thread reservation.
     thread_reservation.Commit();
 
     // Register the new thread.
     KThread::Register(*this, thread);
+
+    {
+        std::scoped_lock lk{impl->server_lock};
+        impl->starting_services.insert(thread);
+    }
 
     // Begin running the thread.
     ASSERT(R_SUCCEEDED(thread->Run(*this)));

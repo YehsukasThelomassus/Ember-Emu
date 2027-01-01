@@ -158,6 +158,27 @@ void MainWindow::SetUpFritchiiUi() {
         .emulation_running = [this] { return emulation_running; },
         .model = game_list->GetModel(),
         .help_menu = ui->menu_Help,
+        // What Ember looks after, one click away.
+        .cards = {{.icon = QStringLiteral("gauge"),
+                   .title = tr("Performance"),
+                   .text = [] { return EmberAdaptive::StatusText(); },
+                   .open =
+                       [this] {
+                           if (EmberAdaptive::ShowWindow(this,
+                                                         emulation_running || boot_in_progress)) {
+                               UpdateOotFpsButton();
+                               OnSaveConfig();
+                           }
+                       }},
+                  {.icon = QStringLiteral("wand"),
+                   .title = tr("Auto Setup"),
+                   .text =
+                       [] {
+                           return tr(UISettings::values.ember_setup.GetValue().empty()
+                                         ? "Finds the right settings for this PC."
+                                         : "Done for this PC. Run it again any time.");
+                       },
+                   .open = [this] { ShowEmberSetup(false); }}},
         .classic_menus = {ui->menu_File, ui->menu_Emulation, ui->menu_View, ui->menu_Tools,
                           ui->menu_Help},
     };

@@ -12,17 +12,20 @@
 #include <QEvent>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLinearGradient>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QRadialGradient>
 #include <QStandardItemModel>
 #include <QTimer>
 #include <QToolButton>
 
 #include "qt_common/game_list/game_list_p.h"
+#include "yuzu/fritchii/ember_theme.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/fritchii/saves_window.h"
 
@@ -54,7 +57,7 @@ QPixmap Rounded(const QPixmap& source, int size, int radius) {
         clip.addRoundedRect(QRectF(0, 0, size, size), radius, radius);
         painter.setClipPath(clip);
         if (source.isNull()) {
-            painter.fillRect(QRect(0, 0, size, size), QColor(0x24, 0x23, 0x2c));
+            painter.fillRect(QRect(0, 0, size, size), EmberTheme::Button);
         } else {
             painter.drawPixmap(QRect(0, 0, size, size), source);
         }
@@ -130,7 +133,7 @@ std::vector<Game> CollectGames(QStandardItemModel* model, const QPixmap& fallbac
             game.icon = LocalCover(path);
         }
         if (IsBlank(game.icon)) {
-            // No icon in the dump and none next to it: Fritchii's own icon, not an empty square.
+            // No icon in the dump and none next to it: Ember's own icon, not an empty square.
             game.icon = fallback;
         }
         games.push_back(std::move(game));
@@ -152,6 +155,72 @@ std::vector<Game> CollectGames(QStandardItemModel* model, const QPixmap& fallbac
 }
 
 } // namespace
+
+/// The panel behind the game: its cover, blurred until only its light is left, under a glow of
+/// embers from below. Drawn once per size and cover, not on every repaint.
+class HeroPanel final : public QWidget {
+public:
+    explicit HeroPanel(QWidget* parent) : QWidget(parent) {}
+
+    void SetCover(const QPixmap& cover) {
+        // Down to a few pixels and smoothly up again: a wide blur for next to nothing.
+        light = cover.isNull() ? QImage{}
+                               : cover.toImage()
+                                     .scaled(12, 12, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                     .scaled(160, 160, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        drawn = {};
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const qreal ratio = devicePixelRatioF();
+        if (drawn.isNull() || drawn.size() != size() * ratio) {
+            Draw(ratio);
+        }
+        QPainter(this).drawPixmap(0, 0, drawn);
+    }
+
+private:
+    void Draw(qreal ratio) {
+        using namespace EmberTheme;
+        drawn = QPixmap(size() * ratio);
+        drawn.setDevicePixelRatio(ratio);
+        drawn.fill(Qt::transparent);
+        QPainter painter(&drawn);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        const QRectF area = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        QPainterPath shape;
+        shape.addRoundedRect(area, 20, 20);
+        painter.setClipPath(shape);
+        painter.fillRect(rect(), Raised);
+        if (!light.isNull()) {
+            painter.setOpacity(0.34);
+            painter.drawImage(QRectF(0, height() / 2.0 - width() / 2.0, width(), width()), light);
+            painter.setOpacity(1.0);
+        }
+        // Dark on the left, where the text stands.
+        QLinearGradient shade(0, 0, width(), 0);
+        shade.setColorAt(0.0, Alpha(Ground, 205));
+        shade.setColorAt(0.65, Alpha(Ground, 150));
+        shade.setColorAt(1.0, Alpha(Ground, 40));
+        painter.fillRect(rect(), shade);
+        // Embers below.
+        QRadialGradient glow(QPointF(width() * 0.78, height() * 1.12), width() * 0.5);
+        glow.setColorAt(0.0, Alpha(AccentDeep, 150));
+        glow.setColorAt(0.45, Alpha(AccentDeep, 46));
+        glow.setColorAt(1.0, Alpha(AccentDeep, 0));
+        painter.fillRect(rect(), glow);
+        painter.setClipping(false);
+        painter.setPen(QPen(Alpha(Text, 22), 1));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(shape);
+    }
+
+    QImage light;
+    QPixmap drawn;
+};
 
 Home::Home(QMainWindow* window_, QBoxLayout* central, QWidget* game_list_, QWidget* placeholder_,
            HomeHooks hooks_)
@@ -262,16 +331,22 @@ QWidget* Home::MakePage() {
     });
 
     auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(56, 24, 56, 36);
+    layout->setContentsMargins(40, 22, 40, 24);
     layout->setSpacing(0);
 
     // The links in plain sight at the top right, with their names (2026-11-10: the rail's bare icons
     // were easy to miss).
     auto* links = new QHBoxLayout;
     links->setSpacing(10);
+    auto* flame = new QLabel(page);
+    flame->setPixmap(window->windowIcon().pixmap(QSize(30, 30), page->devicePixelRatioF()));
+    links->addWidget(flame);
+    auto* wordmark = new QLabel(QStringLiteral("Ember"), page);
+    wordmark->setObjectName(QStringLiteral("EmberWordmark"));
+    links->addWidget(wordmark);
     links->addStretch(1);
     const auto link = [this](const QString& icon, const QString& text, void (*open)()) {
-        auto* button = new QPushButton(Icon(icon, 18), text, page);
+        auto* button = new QPushButton(Icon(icon, 18), QLatin1Char(' ') + text, page);
         button->setObjectName(QStringLiteral("FritchiiLink"));
         button->setIconSize(QSize(18, 18));
         button->setCursor(Qt::PointingHandCursor);
@@ -280,7 +355,7 @@ QWidget* Home::MakePage() {
         return button;
     };
     // v5.8.3: the Saves window (export, import, copy between Fritchii, Eden and Lichii).
-    auto* saves = new QPushButton(Icon(QStringLiteral("list"), 18), tr("Saves"), page);
+    auto* saves = new QPushButton(Icon(QStringLiteral("list"), 18), QLatin1Char(' ') + tr("Saves"), page);
     saves->setObjectName(QStringLiteral("FritchiiLink"));
     saves->setIconSize(QSize(18, 18));
     saves->setCursor(Qt::PointingHandCursor);
@@ -291,13 +366,16 @@ QWidget* Home::MakePage() {
     links->addWidget(saves);
     links->addWidget(link(QStringLiteral("community"), tr("Report a problem"), &OpenIssues));
     layout->addLayout(links);
-    layout->addSpacing(28);
+    layout->addSpacing(20);
 
-    auto* hero = new QHBoxLayout;
-    hero->setSpacing(36);
+    hero_panel = new HeroPanel(page);
+    hero_panel->setMinimumHeight(CoverSize + 56);
+    auto* hero = new QHBoxLayout(hero_panel);
+    hero->setContentsMargins(30, 28, 30, 28);
+    hero->setSpacing(32);
     cover = new QLabel;
     cover->setFixedSize(CoverSize, CoverSize);
-    hero->addWidget(cover, 0, Qt::AlignTop);
+    hero->addWidget(cover, 0, Qt::AlignVCenter);
 
     auto* side = new QVBoxLayout;
     side->setSpacing(0);
@@ -307,6 +385,13 @@ QWidget* Home::MakePage() {
     title->setWordWrap(true);
     title->setMaximumWidth(680);
     side->addWidget(title);
+    subtitle = new QLabel(tr("Choose the folder with your own game files. Ember finds the games in "
+                             "it and never changes them."));
+    subtitle->setObjectName(QStringLiteral("EmberHeroText"));
+    subtitle->setWordWrap(true);
+    subtitle->setMaximumWidth(560);
+    side->addSpacing(6);
+    side->addWidget(subtitle);
     side->addSpacing(24);
     play = new QPushButton;
     play->setObjectName(QStringLiteral("FritchiiPlay"));
@@ -322,9 +407,18 @@ QWidget* Home::MakePage() {
     side->addWidget(play, 0, Qt::AlignLeft);
     side->addStretch(1);
     hero->addLayout(side, 1);
-    layout->addLayout(hero);
+    layout->addWidget(hero_panel);
 
-    layout->addSpacing(48);
+    if (!hooks.cards.empty()) {
+        layout->addSpacing(16);
+        layout->addWidget(MakeCards());
+    }
+
+    layout->addSpacing(24);
+    games_title = new QLabel(tr("Your games"), page);
+    games_title->setObjectName(QStringLiteral("FritchiiSection"));
+    layout->addWidget(games_title);
+    layout->addSpacing(8);
     row_box = new QWidget;
     row = new QHBoxLayout(row_box);
     row->setContentsMargins(0, 0, 0, 0);
@@ -335,7 +429,62 @@ QWidget* Home::MakePage() {
     return page;
 }
 
+QWidget* Home::MakeCards() {
+    auto* box = new QWidget(page);
+    auto* cards = new QHBoxLayout(box);
+    cards->setContentsMargins(0, 0, 0, 0);
+    cards->setSpacing(14);
+    for (const HomeCard& card : hooks.cards) {
+        // A real button, so the keyboard and screen readers reach it; the labels only draw.
+        auto* button = new QPushButton(box);
+        button->setObjectName(QStringLiteral("EmberCard"));
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::TabFocus);
+        button->setMinimumSize(190, 100);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        connect(button, &QPushButton::clicked, this, [this, open = card.open] {
+            open();
+            RefreshCards();
+        });
+        auto* inside = new QHBoxLayout(button);
+        inside->setContentsMargins(16, 12, 14, 12);
+        inside->setSpacing(14);
+        auto* icon = new QLabel(button);
+        icon->setPixmap(IconTinted(card.icon, EmberTheme::Accent, 26).pixmap(26, 26));
+        inside->addWidget(icon, 0, Qt::AlignTop);
+        auto* words = new QVBoxLayout;
+        words->setSpacing(3);
+        auto* heading = new QLabel(card.title, button);
+        heading->setObjectName(QStringLiteral("EmberCardTitle"));
+        words->addWidget(heading);
+        auto* text = new QLabel(button);
+        text->setObjectName(QStringLiteral("EmberCardText"));
+        text->setWordWrap(true);
+        text->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+        words->addWidget(text, 1);
+        inside->addLayout(words, 1);
+        for (QLabel* label : {icon, heading, text}) {
+            label->setAttribute(Qt::WA_TransparentForMouseEvents);
+        }
+        button->setAccessibleName(card.title);
+        card_texts.push_back(text);
+        cards->addWidget(button, 1);
+    }
+    return box;
+}
+
+void Home::RefreshCards() {
+    for (size_t i = 0; i < card_texts.size(); ++i) {
+        const QString text = hooks.cards[i].text ? hooks.cards[i].text() : QString{};
+        card_texts[i]->setText(text);
+        if (QWidget* button = card_texts[i]->parentWidget()) {
+            button->setAccessibleDescription(text);
+        }
+    }
+}
+
 void Home::Refresh() {
+    RefreshCards();
     const std::vector<Game> games = CollectGames(hooks.model, window->windowIcon().pixmap(256));
 
     // The hero: the game picked last, else Ocarina of Time, else the first game.
@@ -363,16 +512,21 @@ void Home::Refresh() {
         hero_id = hero->program_id;
         cover->setPixmap(Rounded(hero->icon, CoverSize, 18));
         cover->show();
+        hero_panel->SetCover(hero->icon);
         title->setText(hero->title);
-        play->setText(tr("Play"));
-        play->setIcon(Glyph(QStringLiteral("play"), 0x1c1433, 18));
+        subtitle->hide();
+        // The space keeps the icon off the word.
+        play->setText(QLatin1Char(' ') + tr("Play"));
+        play->setIcon(Glyph(QStringLiteral("play"), EmberTheme::OnAccent.rgb(), 18));
     } else {
         hero_path.clear();
         hero_id = 0;
         cover->hide();
+        hero_panel->SetCover({});
         title->setText(tr("Add your games"));
-        play->setText(tr("Add Folder"));
-        play->setIcon(Glyph(QStringLiteral("plus"), 0x1c1433, 18));
+        subtitle->show();
+        play->setText(QLatin1Char(' ') + tr("Add Folder"));
+        play->setIcon(Glyph(QStringLiteral("plus"), EmberTheme::OnAccent.rgb(), 18));
     }
 
     // The small row: the other games, then "All games" and "Add folder".
@@ -399,6 +553,7 @@ void Home::Refresh() {
         row->addWidget(button);
         return button;
     };
+    games_title->setVisible(!games.empty());
     int shown = 0;
     for (const Game& game : games) {
         if (game.path == hero_path || shown == MaxTiles) {
@@ -418,6 +573,9 @@ void Home::Refresh() {
         all->setIconSize(QSize(40, 40));
         all->setMinimumHeight(TileIcon + 44);
         connect(all, &QToolButton::clicked, this, &Home::ShowList);
+    }
+    if (games.empty()) {
+        return; // the big button adds the first folder
     }
     QToolButton* add = tile(Icon(QStringLiteral("plus"), 40), tr("Add folder"));
     add->setIconSize(QSize(40, 40));
