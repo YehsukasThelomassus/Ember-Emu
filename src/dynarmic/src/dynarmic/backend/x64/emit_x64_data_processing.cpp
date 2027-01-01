@@ -149,7 +149,7 @@ static void EmitConditionalSelect(BlockOfCode& code, EmitContext& ctx, IR::Inst*
     const Xbyak::Reg then_ = ctx.reg_alloc.UseGpr(code, args[1]).changeBit(bitsize);
     const Xbyak::Reg else_ = ctx.reg_alloc.UseScratchGpr(code, args[2]).changeBit(bitsize);
 
-    code.mov(nzcv, dword[code.ABI_JIT_PTR + code.GetJitStateInfo().offsetof_cpsr_nzcv]);
+    code.mov(nzcv, dword[code.JIT_STATE + code.GetJitStateInfo().offsetof_cpsr_nzcv]);
 
     code.LoadRequiredFlagsForCondFromRax(args[0].GetImmediateCond());
 

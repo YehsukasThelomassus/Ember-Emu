@@ -170,7 +170,7 @@ public:
     /// one the state block holds) a load through ABI_JIT_PTR, else the immediate.
     void MovCoreRef(const Xbyak::Reg64& reg, CoreRef which, u64 value) {
         if (state_refs.mode != 0 && value != 0 && state_refs.values[size_t(which)] == value) {
-            mov(reg, qword[ABI_JIT_PTR + CoreRefOffset(which)]);
+            mov(reg, qword[JIT_STATE + CoreRefOffset(which)]);
         } else {
             mov(reg, value);
         }
@@ -298,7 +298,11 @@ public:
     /// The smaller of the two regions (the whole space without far code).
     size_t SmallestRegionSize() const;
 
+    /// Points JIT_STATE_BIAS bytes into the state block, so that a one byte displacement reaches
+    /// all guest registers, the flags and the halt reason. Address the state through JIT_STATE.
     static const Xbyak::Reg64 ABI_JIT_PTR;
+    static constexpr int JIT_STATE_BIAS = 128;
+    static const Xbyak::RegExp JIT_STATE;
     // ABI registers
 #ifdef _WIN32
     static const Xbyak::Reg64 ABI_RETURN;

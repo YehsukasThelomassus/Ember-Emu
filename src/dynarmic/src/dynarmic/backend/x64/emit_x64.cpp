@@ -105,21 +105,21 @@ void EmitX64::PushRSBHelper(Xbyak::Reg64 loc_desc_reg, Xbyak::Reg64 index_reg, I
                                 ? iter->second.entrypoint
                                 : code.GetReturnFromRunCodeAddress();
 
-    code.mov(index_reg.cvt32(), dword[code.ABI_JIT_PTR + code.GetJitStateInfo().offsetof_rsb_ptr]);
+    code.mov(index_reg.cvt32(), dword[code.JIT_STATE + code.GetJitStateInfo().offsetof_rsb_ptr]);
     code.mov(loc_desc_reg, target.Value());
     if (shared_code) {
         AlignPatchField(2, 8);  // Fritchii (FRITCHII_JIT_SHARED): mov rcx, imm64's immediate
     }
     AddPatchLocation(target, PatchKind::MovRcx);
     EmitPatchMovRcx(target_code_ptr);
-    code.mov(qword[code.ABI_JIT_PTR + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_location_descriptors], loc_desc_reg);
-    code.mov(qword[code.ABI_JIT_PTR + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_codeptrs], rcx);
+    code.mov(qword[code.JIT_STATE + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_location_descriptors], loc_desc_reg);
+    code.mov(qword[code.JIT_STATE + index_reg * 8 + code.GetJitStateInfo().offsetof_rsb_codeptrs], rcx);
     // Byte size hack
     DEBUG_ASSERT(code.GetJitStateInfo().rsb_ptr_mask <= 0xFF);
     code.add(index_reg.cvt32(), 1); //flags trashed, 1 single byte, haswell doesn't care
     code.and_(index_reg.cvt32(), u32(code.GetJitStateInfo().rsb_ptr_mask)); //trashes flags
     // Results ready and sort by least needed: give OOO some break
-    code.mov(dword[code.ABI_JIT_PTR + code.GetJitStateInfo().offsetof_rsb_ptr], index_reg.cvt32());
+    code.mov(dword[code.JIT_STATE + code.GetJitStateInfo().offsetof_rsb_ptr], index_reg.cvt32());
 }
 
 #ifndef NDEBUG
@@ -310,7 +310,7 @@ void EmitX64::EmitAddCycles(size_t cycles) {
 Xbyak::Label EmitX64::EmitCond(IR::Cond cond) {
     Xbyak::Label pass;
 
-    code.mov(eax, dword[code.ABI_JIT_PTR + code.GetJitStateInfo().offsetof_cpsr_nzcv]);
+    code.mov(eax, dword[code.JIT_STATE + code.GetJitStateInfo().offsetof_cpsr_nzcv]);
 
     code.LoadRequiredFlagsForCondFromRax(cond);
 

@@ -230,13 +230,13 @@ public:
     /// Code emitter (FRITCHII_JIT_PIN_STATS): counts one read or write of guest register `index`.
     void EmitPinStat(size_t index, bool write) {
         if (pin_stats) {
-            code.inc(code.qword[code.ABI_JIT_PTR + offsetof(A64JitState, pin_stats) + sizeof(u64) * (index + (write ? 32 : 0))]);
+            code.inc(code.qword[code.JIT_STATE + offsetof(A64JitState, pin_stats) + sizeof(u64) * (index + (write ? 32 : 0))]);
         }
     }
     void EmitPinnedSet(A64EmitContext& ctx, size_t index, Xbyak::Reg64 host, const Xbyak::Address& addr, Argument& arg);
     /// FRITCHII_JIT_VERIFY: where a pinned write's copy goes (=2 its shadow, =1 its own slot).
     Xbyak::Address PinnedCopy(size_t index, const Xbyak::Address& own_slot) const {
-        return pin_shadow ? code.qword[code.ABI_JIT_PTR + pin_shadow_offset[index]] : own_slot;
+        return pin_shadow ? code.qword[code.JIT_STATE + pin_shadow_offset[index]] : own_slot;
     }
     /// Code emitter (FRITCHII_JIT_VERIFY=2): a pinned read compares its host register with the
     /// shadow (a mismatch counts and the shadow wins). Keeps the host flags.
@@ -256,7 +256,7 @@ public:
     /// state block plus its offset, else the immediate).
     void EmitIndirectSlotAddress(const Xbyak::Reg64& reg, const FastDispatchEntry* slot) {
         if (state_refs != 0) {
-            code.mov(reg, code.qword[code.ABI_JIT_PTR + code.CoreRefOffset(CoreRef::IndirectSlots)]);
+            code.mov(reg, code.qword[code.JIT_STATE + code.CoreRefOffset(CoreRef::IndirectSlots)]);
             code.lea(reg, code.ptr[reg + IndirectSlotOffset(slot)]);
         } else {
             code.mov(reg, u64(slot));

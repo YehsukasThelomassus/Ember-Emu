@@ -25,7 +25,7 @@ void ArgCallback::EmitArg(BlockOfCode& code, const Xbyak::Reg64& reg) const {
     // Fritchii (FRITCHII_JIT_STATE_REFS): a per-core object (callbacks, JIT, config) comes from
     // the state block, so the code does not hold this core's address.
     if (const u32 offset = code.CoreRefArgOffset(arg); offset != 0) {
-        code.mov(reg, code.qword[code.ABI_JIT_PTR + offset]);
+        code.mov(reg, code.qword[code.JIT_STATE + offset]);
     } else {
         code.mov(reg, arg);
     }

@@ -37,6 +37,7 @@
 namespace Dynarmic::Backend::X64 {
 
 const Xbyak::Reg64 BlockOfCode::ABI_JIT_PTR = HostLocToReg64(Dynarmic::Backend::X64::ABI_JIT_PTR);
+const Xbyak::RegExp BlockOfCode::JIT_STATE = ABI_JIT_PTR - JIT_STATE_BIAS;
 #ifdef _WIN32
 const Xbyak::Reg64 BlockOfCode::ABI_RETURN = HostLocToReg64(Dynarmic::Backend::X64::ABI_RETURN);
 const Xbyak::Reg64 BlockOfCode::ABI_PARAM1 = HostLocToReg64(Dynarmic::Backend::X64::ABI_PARAM1);
@@ -380,7 +381,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     //    that the stack is appropriately aligned for CALLs.
     ABI_PushCalleeSaveRegistersAndAdjustStack(*this, sizeof(StackLayout));
 
-    mov(ABI_JIT_PTR, ABI_PARAM1);
+    lea(ABI_JIT_PTR, ptr[ABI_PARAM1 + JIT_STATE_BIAS]);
     mov(rbx, ABI_PARAM2); // save temporarily in non-volatile register
 
     if (cb.enable_cycle_counting) {
@@ -395,7 +396,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     LoadPinnedRegisters();  // Fritchii (FRITCHII_JIT_PIN)
     ShadowPinnedRegisters();
 
-    cmp(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], 0);
+    cmp(dword[JIT_STATE + jsi.offsetof_halt_reason], 0);
     jne(return_to_caller_mxcsr_already_exited, T_NEAR);
 
     SwitchMxcsrOnEntry();
@@ -406,7 +407,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
 
     ABI_PushCalleeSaveRegistersAndAdjustStack(*this, sizeof(StackLayout));
 
-    mov(ABI_JIT_PTR, ABI_PARAM1);
+    lea(ABI_JIT_PTR, ptr[ABI_PARAM1 + JIT_STATE_BIAS]);
 
     if (cb.enable_cycle_counting) {
         mov(qword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, cycles_to_run)], 1);
@@ -417,9 +418,9 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     LoadPinnedRegisters();  // Fritchii (FRITCHII_JIT_PIN)
     ShadowPinnedRegisters();
 
-    cmp(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], 0);
+    cmp(dword[JIT_STATE + jsi.offsetof_halt_reason], 0);
     jne(return_to_caller_mxcsr_already_exited, T_NEAR);
-    lock(); or_(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], u32(HaltReason::Step));
+    lock(); or_(dword[JIT_STATE + jsi.offsetof_halt_reason], u32(HaltReason::Step));
 
     SwitchMxcsrOnEntry();
     jmp(ABI_PARAM2);
@@ -436,7 +437,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     if (pins.verify) {
         CheckPinnedRegisters();
     }
-    cmp(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], 0);
+    cmp(dword[JIT_STATE + jsi.offsetof_halt_reason], 0);
     jne(return_to_caller, exit_jump);
     if (cb.enable_cycle_counting) {
         cmp(qword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, cycles_remaining)], 0);
@@ -451,7 +452,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     if (pins.verify) {
         CheckPinnedRegisters();
     }
-    cmp(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], 0);
+    cmp(dword[JIT_STATE + jsi.offsetof_halt_reason], 0);
     jne(return_to_caller_mxcsr_already_exited, exit_jump);
     if (cb.enable_cycle_counting) {
         cmp(qword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, cycles_remaining)], 0);
@@ -486,7 +487,7 @@ void BlockOfCode::GenRunCode(std::function<void(BlockOfCode&)> rcp) {
     }
 
     xor_(eax, eax);
-    xchg(dword[ABI_JIT_PTR + jsi.offsetof_halt_reason], eax);
+    xchg(dword[JIT_STATE + jsi.offsetof_halt_reason], eax);
 
     ABI_PopCalleeSaveRegistersAndAdjustStack(*this, sizeof(StackLayout));
     ret();
@@ -523,13 +524,13 @@ void BlockOfCode::PinsAfterCall() {
 
 void BlockOfCode::StorePinnedRegisters() {
     for (const PinnedRegister& pin : pins.regs) {
-        mov(qword[ABI_JIT_PTR + pin.state_offset], pin.host);
+        mov(qword[JIT_STATE + pin.state_offset], pin.host);
     }
 }
 
 void BlockOfCode::LoadPinnedRegisters() {
     for (const PinnedRegister& pin : pins.regs) {
-        mov(pin.host, qword[ABI_JIT_PTR + pin.state_offset]);
+        mov(pin.host, qword[JIT_STATE + pin.state_offset]);
     }
 }
 
@@ -538,23 +539,23 @@ void BlockOfCode::CheckPinnedRegisters() {
         // FRITCHII_JIT_VERIFY=2 compares with the shadow, =1 with the state block.
         const u32 copy = pins.shadow ? pin.shadow_offset : pin.state_offset;
         Xbyak::Label same;
-        cmp(pin.host, qword[ABI_JIT_PTR + copy]);
+        cmp(pin.host, qword[JIT_STATE + copy]);
         je(same);
-        inc(qword[ABI_JIT_PTR + pins.mismatch_offset]);
-        mov(pin.host, qword[ABI_JIT_PTR + copy]);
+        inc(qword[JIT_STATE + pins.mismatch_offset]);
+        mov(pin.host, qword[JIT_STATE + copy]);
         L(same);
         if (pins.shadow) {
             // The own slot must still hold the poison: the last call out's reload poisoned it
             // again, and nothing in generated code writes it.
             Xbyak::Label poisoned, written;
-            cmp(dword[ABI_JIT_PTR + pin.state_offset], u32(pin.poison));
+            cmp(dword[JIT_STATE + pin.state_offset], u32(pin.poison));
             jne(written);
-            cmp(dword[ABI_JIT_PTR + pin.state_offset + 4], u32(pin.poison >> 32));
+            cmp(dword[JIT_STATE + pin.state_offset + 4], u32(pin.poison >> 32));
             je(poisoned);
             L(written);
-            inc(qword[ABI_JIT_PTR + pins.slot_written_offset]);
-            mov(dword[ABI_JIT_PTR + pin.state_offset], u32(pin.poison));
-            mov(dword[ABI_JIT_PTR + pin.state_offset + 4], u32(pin.poison >> 32));
+            inc(qword[JIT_STATE + pins.slot_written_offset]);
+            mov(dword[JIT_STATE + pin.state_offset], u32(pin.poison));
+            mov(dword[JIT_STATE + pin.state_offset + 4], u32(pin.poison >> 32));
             L(poisoned);
         }
     }
@@ -565,9 +566,9 @@ void BlockOfCode::ShadowPinnedRegisters() {
         return;
     }
     for (const PinnedRegister& pin : pins.regs) {
-        mov(qword[ABI_JIT_PTR + pin.shadow_offset], pin.host);
-        mov(dword[ABI_JIT_PTR + pin.state_offset], u32(pin.poison));
-        mov(dword[ABI_JIT_PTR + pin.state_offset + 4], u32(pin.poison >> 32));
+        mov(qword[JIT_STATE + pin.shadow_offset], pin.host);
+        mov(dword[JIT_STATE + pin.state_offset], u32(pin.poison));
+        mov(dword[JIT_STATE + pin.state_offset + 4], u32(pin.poison >> 32));
     }
 }
 
@@ -576,41 +577,41 @@ void BlockOfCode::ReloadPinnedRegistersVerified() {
     // the other caller-saved registers are not touched.
     for (const PinnedRegister& pin : pins.regs) {
         Xbyak::Label fresh;
-        mov(pin.host, qword[ABI_JIT_PTR + pin.state_offset]);
+        mov(pin.host, qword[JIT_STATE + pin.state_offset]);
         // Still the poison: the store before this call did not run, so the callee saw the poison
         // and the value from before the call is only in the shadow.
-        cmp(dword[ABI_JIT_PTR + pin.state_offset], u32(pin.poison));
+        cmp(dword[JIT_STATE + pin.state_offset], u32(pin.poison));
         jne(fresh);
-        cmp(dword[ABI_JIT_PTR + pin.state_offset + 4], u32(pin.poison >> 32));
+        cmp(dword[JIT_STATE + pin.state_offset + 4], u32(pin.poison >> 32));
         jne(fresh);
-        inc(qword[ABI_JIT_PTR + pins.store_missed_offset]);
-        mov(pin.host, qword[ABI_JIT_PTR + pin.shadow_offset]);
+        inc(qword[JIT_STATE + pins.store_missed_offset]);
+        mov(pin.host, qword[JIT_STATE + pin.shadow_offset]);
         L(fresh);
         // A value the callee wrote (SetRegister) is taken as it is, like LoadPinnedRegisters.
-        mov(qword[ABI_JIT_PTR + pin.shadow_offset], pin.host);
-        mov(dword[ABI_JIT_PTR + pin.state_offset], u32(pin.poison));
-        mov(dword[ABI_JIT_PTR + pin.state_offset + 4], u32(pin.poison >> 32));
+        mov(qword[JIT_STATE + pin.shadow_offset], pin.host);
+        mov(dword[JIT_STATE + pin.state_offset], u32(pin.poison));
+        mov(dword[JIT_STATE + pin.state_offset + 4], u32(pin.poison >> 32));
     }
 }
 
 void BlockOfCode::SwitchMxcsrOnEntry() {
     stmxcsr(dword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, save_host_MXCSR)]);
-    ldmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_guest_MXCSR]);
+    ldmxcsr(dword[JIT_STATE + jsi.offsetof_guest_MXCSR]);
 }
 
 void BlockOfCode::SwitchMxcsrOnExit() {
-    stmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_guest_MXCSR]);
+    stmxcsr(dword[JIT_STATE + jsi.offsetof_guest_MXCSR]);
     ldmxcsr(dword[rsp + ABI_SHADOW_SPACE + offsetof(StackLayout, save_host_MXCSR)]);
 }
 
 void BlockOfCode::EnterStandardASIMD() {
-    stmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_guest_MXCSR]);
-    ldmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_asimd_MXCSR]);
+    stmxcsr(dword[JIT_STATE + jsi.offsetof_guest_MXCSR]);
+    ldmxcsr(dword[JIT_STATE + jsi.offsetof_asimd_MXCSR]);
 }
 
 void BlockOfCode::LeaveStandardASIMD() {
-    stmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_asimd_MXCSR]);
-    ldmxcsr(dword[ABI_JIT_PTR + jsi.offsetof_guest_MXCSR]);
+    stmxcsr(dword[JIT_STATE + jsi.offsetof_asimd_MXCSR]);
+    ldmxcsr(dword[JIT_STATE + jsi.offsetof_guest_MXCSR]);
 }
 
 void BlockOfCode::UpdateTicks() {
