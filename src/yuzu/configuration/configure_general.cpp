@@ -10,7 +10,6 @@
 #include <QBoxLayout>
 #include <QDir>
 #include <QFileDialog>
-#include <QInputDialog>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
@@ -21,6 +20,7 @@
 #include "yuzu/configuration/configuration_shared.h"
 #include "yuzu/configuration/configure_general.h"
 #include "yuzu/configuration/shared_widget.h"
+#include "yuzu/fritchii/ember_history_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 
 ConfigureGeneral::ConfigureGeneral(const Core::System& system_,
@@ -60,28 +60,12 @@ ConfigureGeneral::ConfigureGeneral(const Core::System& system_,
 }
 
 void ConfigureGeneral::RestoreBackup() {
-    const auto backups = FritchiiUi::SettingsBackups();
-    if (backups.empty()) {
-        QMessageBox::information(this, tr("Restore Settings"),
-                                 tr("No saved settings yet. Reset to Defaults saves them first."));
-        return;
-    }
-    QStringList labels;
-    for (const auto& backup : backups) {
-        labels << backup.second;
-    }
-    bool ok = false;
-    const QString chosen = QInputDialog::getItem(
-        this, tr("Restore Settings"), tr("Settings saved on:"), labels, 0, false, &ok);
-    if (!ok) {
-        return;
-    }
-    const auto index = labels.indexOf(chosen);
-    if (index < 0) {
+    const QString chosen = EmberHistory::ShowWindow(this);
+    if (chosen.isEmpty()) {
         return;
     }
     // The current settings are saved too before they are replaced (MainWindow::OnConfigure).
-    FritchiiUi::PendingSettingsRestore() = backups[static_cast<size_t>(index)].first;
+    FritchiiUi::PendingSettingsRestore() = chosen;
     UISettings::values.reset_to_defaults = true;
     UISettings::values.is_game_list_reload_pending.exchange(true);
     reset_callback();

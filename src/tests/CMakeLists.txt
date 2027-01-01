@@ -219,15 +219,20 @@ add_executable(profile_migration_tests
 target_link_libraries(profile_migration_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME profile_migration_tests COMMAND profile_migration_tests)
 
-# Ember Auto Setup and Adaptive Tuning: their decisions, and what they rest on.
+# Ember Auto Setup, Adaptive Tuning, performance report and settings history: their logic, and what it rests on.
 add_executable(ember_tests
     common/atomic_file.cpp
     common/frame_samples.cpp
+    yuzu/ember_history.cpp
     yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
+    yuzu/ember_report.cpp
     yuzu/ember_tuning.cpp
+    ../yuzu/fritchii/ember_history.cpp
     ../yuzu/fritchii/ember_mouse_layout.cpp
     ../yuzu/fritchii/ember_plan.cpp
+    ../yuzu/fritchii/ember_play.cpp
+    ../yuzu/fritchii/ember_report.cpp
     ../yuzu/fritchii/ember_tuning.cpp)
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME ember_tests COMMAND ember_tests)

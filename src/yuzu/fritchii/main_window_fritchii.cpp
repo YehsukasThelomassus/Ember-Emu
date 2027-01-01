@@ -3,18 +3,25 @@
 // MainWindow's Fritchii setup, kept out of main_window.cpp so merges stay clean. It runs
 // once at the end of the constructor and does nothing in a build without the Fritchii look.
 
+#include <algorithm>
+
+#include <QAction>
 #include <QApplication>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
 #include <QTimer>
 
 #include "core/core.h"
+#include "qt_common/config/uisettings.h"
 #include "qt_common/qt_common.h"
 #include "qt_common/util/game.h"
 #include "ui_main.h"
 #include "yuzu/fritchii/ember_adaptive.h"
 #include "yuzu/fritchii/ember_mouse.h"
+#include "yuzu/fritchii/ember_history_window.h"
+#include "yuzu/fritchii/ember_report_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
 #include "yuzu/fritchii/game_controls.h"
@@ -85,6 +92,46 @@ void MainWindow::SetUpFritchiiUi() {
     connect(this, &MainWindow::EmulationStarting, this, [] { EmberMouse::GameStarting(); });
     connect(this, &MainWindow::EmulationStopping, this, [] { EmberMouse::GameStopping(); });
 
+    // Ember's own entries, put in here to leave RestructureMenus alone.
+    const auto insert_after = [](QMenu* menu, const QAction* before, QAction* action) {
+        const QList<QAction*> actions = menu->actions();
+        menu->insertAction(actions.value(actions.indexOf(before) + 1), action);
+    };
+    auto* overlay_low = new QAction(tr("1% &Low"), this);
+    overlay_low->setToolTip(tr("Shows the 1% low of real play on the Performance Overlay, in "
+                               "Ocarina of Time."));
+    overlay_low->setCheckable(true);
+    overlay_low->setChecked(UISettings::values.perf_overlay_low.GetValue());
+    connect(overlay_low, &QAction::toggled, this,
+            [](bool checked) { UISettings::values.perf_overlay_low = checked; });
+    insert_after(ui->menu_View, ui->action_Show_Frame_Times, overlay_low);
+
+    auto* report = new QAction(tr("Performance &Report..."), this);
+    connect(report, &QAction::triggered, this, [this] {
+        if (EmberReport::ShowWindow(this, emulation_running || boot_in_progress)) {
+            OnSaveConfig();
+        }
+    });
+    // After Auto Setup and Adaptive Tuning, before the first separator.
+    const QList<QAction*> tools = ui->menu_Tools->actions();
+    const auto separator =
+        std::ranges::find_if(tools, [](const QAction* action) { return action->isSeparator(); });
+    ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, report);
+    auto* history = new QAction(tr("Settings &History..."), this);
+    connect(history, &QAction::triggered, this, [this] {
+        const bool kept = UISettings::values.ember_history.GetValue();
+        if (const QString copy = EmberHistory::ShowWindow(this); !copy.isEmpty()) {
+            FritchiiUi::PendingSettingsRestore() = copy;
+            UISettings::values.reset_to_defaults = true;
+            UISettings::values.is_game_list_reload_pending.exchange(true);
+            OnConfigure();
+        } else if (UISettings::values.ember_history.GetValue() != kept) {
+            OnSaveConfig();
+        }
+    });
+    ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, history);
+    EmberHistory::Watch();
+
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.
     const bool used_before = Settings::values.oot_fps_asked.GetValue();
@@ -92,6 +139,11 @@ void MainWindow::SetUpFritchiiUi() {
         auto* timer = new QTimer(this);
         timer->setInterval(1500);
         connect(timer, &QTimer::timeout, this, [this, timer] {
+            if (start_window_shown) {
+                timer->stop(); // one window a start: these notes come at the next one
+                timer->deleteLater();
+                return;
+            }
             const bool first_question_pending =
                 !launched_with_game && !Settings::values.oot_fps_asked.GetValue();
             if (QApplication::activeModalWidget() != nullptr || first_question_pending ||
@@ -171,9 +223,8 @@ void MainWindow::SetUpFritchiiUi() {
                    .text = [] { return EmberAdaptive::StatusText(); },
                    .open =
                        [this] {
-                           if (EmberAdaptive::ShowWindow(this,
-                                                         emulation_running || boot_in_progress)) {
-                               UpdateOotFpsButton();
+                           if (EmberReport::ShowWindow(this,
+                                                       emulation_running || boot_in_progress)) {
                                OnSaveConfig();
                            }
                        }},

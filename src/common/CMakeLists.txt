@@ -51,6 +51,7 @@ add_library(
     frame_budget.cpp
     frame_budget.h
     frame_samples.h
+    stutter_cause.h
     lowend_sim.cpp
     lowend_sim.h
     nx2_hitch.cpp

@@ -23,14 +23,16 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
   picture or Highest frame rate. Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran,
   with one-click undo. It changes nothing by itself unless you allow it.
 - **Performance numbers you can trust.** Only real play counts: menus, pauses, loading screens and a game left alone are
-  left out. The 1% low comes from single frames, not from averages. Everything stays on your PC.
+  left out. The 1% low comes from single frames, not from averages. *Performance Report* shows your last sessions and
+  compares two of them. Where the cause isn't clear, it says so. Everything stays on your PC.
 - **Settings that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't leave
-  half a file, and copies from another emulator only when you ask.
+  half a file, and copies from another emulator only when you ask. *Settings History* keeps a copy at every change and
+  says what changed. Saves are not part of it.
 - **Mouse and keyboard.** Until it is built in, our separate
   [mouse camera for Ocarina of Time](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) adds mouse aiming,
   adjustable speed and keyboard button icons.
 
-The performance overlay comes from Fritchii.
+The performance overlay and the first form of the settings backups come from Fritchii.
 
 | | Made for | Also expected to start |
 | --- | --- | --- |
@@ -58,7 +60,9 @@ Games, keys and firmware are not included, and we can't help you find them. Use 
 | Long runs of register copies no longer slow down the recompiler | The recompiler's 145 tests | The effect in games |
 | Fewer GPU barriers when games copy command lists | Code review; in use in Lichii since December 2, 2026 | Frame rate on AMD |
 | The window filter's *Auto* choice can't flip every frame | Code review | Side-by-side pictures |
-| A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4 | A real hang in 6.5 |
+| Closing a game while its shaders are still being prepared no longer hangs | The hang happened here in Ocarina of Time; its cause was found in the program's own stack report and fixed with Lichii's changes | Every way a game can hang |
+| A switched off monitor no longer ends the game (AMD's driver) | The driver's answer and the way around it, with a small test program on an RX 6950 XT | Other cards and drivers |
+| A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4. In the hang above, the window closed after 70 seconds | |
 | Built for AVX2 processors, tuned for Zen 3, with link-time and profile-guided optimization | Every build reports how much of the profile fits | Speed against the official 6.5 package |
 
 **We do not claim that Ember is faster than Fritchii 6.5 in games.** Nobody has measured that yet. The official package

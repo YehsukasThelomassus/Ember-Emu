@@ -13,6 +13,7 @@
 
 #include "common/common_types.h"
 #include "common/logging.h"
+#include "common/nx2_hitch.h"
 #include "common/thread_boost.h"
 #include "common/thread_worker.h"
 #include "video_core/renderer_vulkan/async_draw_policy.h"
@@ -158,7 +159,7 @@ public:
     }
 
     ~PipelineBuild() {
-        Wait(true);
+        Finish(true, false);
     }
 
     bool IsBuilt() const {
@@ -172,6 +173,25 @@ public:
     /// `may_build`: runs the build here when no thread has started it. `boost`: a worker running
     /// it below normal priority runs at normal priority until it is done.
     void Wait(bool may_build = false, bool boost = false) const {
+        const Common::Nx2Hitch::Scope timed{Common::Nx2Hitch::Cause::ShaderBuild};
+        Finish(may_build, boost);
+    }
+
+    /// Waits at most `timeout` for the build, never running it on this thread (one build can
+    /// take seconds). True once built.
+    bool WaitFor(std::chrono::nanoseconds timeout) const {
+        const auto shared = state;
+        const Common::Nx2Hitch::Scope timed{Common::Nx2Hitch::Cause::ShaderBuild};
+        std::unique_lock lock{shared->mutex};
+        return shared->condition.wait_for(
+            lock, timeout, [&] { return shared->complete.load(std::memory_order_acquire); });
+    }
+
+    PipelineBuild(const PipelineBuild&) = delete;
+    PipelineBuild& operator=(const PipelineBuild&) = delete;
+
+private:
+    void Finish(bool may_build, bool boost) const {
         const auto shared = state;
         if (may_build) {
             shared->Run();
@@ -184,19 +204,6 @@ public:
                                [&] { return shared->complete.load(std::memory_order_acquire); });
     }
 
-    /// Waits at most `timeout` for the build, never running it on this thread (one build can
-    /// take seconds). True once built.
-    bool WaitFor(std::chrono::nanoseconds timeout) const {
-        const auto shared = state;
-        std::unique_lock lock{shared->mutex};
-        return shared->condition.wait_for(
-            lock, timeout, [&] { return shared->complete.load(std::memory_order_acquire); });
-    }
-
-    PipelineBuild(const PipelineBuild&) = delete;
-    PipelineBuild& operator=(const PipelineBuild&) = delete;
-
-private:
     std::shared_ptr<State> state;
 };
 

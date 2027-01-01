@@ -4,31 +4,23 @@
 #pragma once
 
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "common/common_types.h"
 #include "common/settings_enums.h"
+#include "yuzu/fritchii/ember_play.h"
 
 // Ember Adaptive Tuning's decisions, free of Qt and of the system (tests/yuzu/ember_tuning.cpp).
-// The frontend feeds the Collector twice a second with every present's real gap and what went on
-// meanwhile. After the game the Collector sums up the clean play in one Session, and Decide says
-// whether the last sessions call for one step of the render height. Nothing changes in play.
+// After the game the Collector (ember_play.h) sums up the clean play in one Session, and Decide
+// says whether the last sessions call for one step of the render height. Nothing changes in play.
 //
 // The thresholds below are choices, not measurements.
 namespace Ember {
 
 // ---- The ladder -----------------------------------------------------------------------------
 
-enum class Rung : u8 {
-    None,    ///< the player's own mix (or handheld): never touched
-    Dynamic, ///< Max Resolution off: the game sizes its picture itself, up to 1080p
-    P720,    ///< Max Resolution on, fixed height with an upscaler
-    P1080,
-    P1440,   ///< Max Resolution on, the game's own 1440p, with or without an upscaler
-};
 [[nodiscard]] const char* RungName(Rung rung);
 [[nodiscard]] Rung RungFromName(std::string_view name);
 
@@ -49,118 +41,6 @@ struct Picture {
 [[nodiscard]] Picture MoveTo(const Picture& from, Rung to, bool dlss, u32 display_height);
 /// Pixels of `to` over those of `from`. Dynamic counts as 720p: its real size is unknown.
 [[nodiscard]] double PixelRatio(Rung from, Rung to);
-
-// ---- Measuring ------------------------------------------------------------------------------
-
-/// What went on during one tick (about half a second).
-struct Tick {
-    double seconds{};
-    bool paused{};           ///< emulation paused
-    bool shaders{};          ///< shaders built, warmed up or prepared during the tick
-    bool odd_speed{};        ///< turbo, slow motion or no speed limit
-    bool lost{};             ///< samples were lost
-    double gpu_busy{-1};     ///< GPU busy share, -1 = not measured in this tick
-    double vram_left_gb{-1}; ///< -1 = not measured in this tick
-    double vram_total_gb{};  ///< the budget, with vram_left_gb
-    double idle_seconds{};   ///< since the player last used a button or a stick (InputWatch)
-};
-
-/// Tells play from a game left alone: when a button or stick was last used, never which one.
-class InputWatch {
-public:
-    /// The same input held this long is a stuck button or a drifting stick, not a player.
-    static constexpr double StuckSeconds = 60;
-
-    void Start(double now);
-    /// `state` stands for everything held right now, 0 = nothing. Only compared, never kept long.
-    void Note(double now, u64 state);
-    [[nodiscard]] double IdleSeconds(double now) const {
-        return now - last_used;
-    }
-
-private:
-    u64 held{};
-    double held_since{};
-    double last_used{};
-};
-
-struct Session {
-    Rung rung{Rung::None};
-    std::string key;         ///< the settings played with; only equal keys are compared
-    double target_ms{};      ///< 1000/60 or 1000/30
-    double wanted_ms{};      ///< the high refresh cap's frame time, else target_ms
-    u32 frames{};            ///< clean frames
-    double clean_seconds{};
-    double played_seconds{}; ///< without pauses
-    double shader_seconds{};
-    double still_seconds{};  ///< left out: no input for a while (not stored)
-    double menu_seconds{};   ///< left out: the card's load says menu (not stored)
-    double mean_ms{};
-    double p50_ms{};
-    double p99_ms{};         ///< 1% low: the slowest 1% of real frames took at least this long
-    double p999_ms{};
-    double gpu_busy{-1};     ///< 75th percentile of the busy shares, -1 = unknown
-    double gpu_busy_high{-1};///< 90th percentile
-    double vram_left_gb{-1}; ///< the median, -1 = unknown
-    double vram_tight{};     ///< share of readings with under a twentieth of the budget left
-};
-
-/// Nearest rank: the smallest sample with at least `share` of all samples at or below it.
-/// `sorted` ascending; 0 when empty.
-[[nodiscard]] double Percentile(std::span<const u32> sorted, double share);
-
-class Collector {
-public:
-    /// Clean play starts this long after the first frames (title screen, first load).
-    static constexpr double LeadInSeconds = 60;
-    /// A present gap this long is a loading screen or a freeze outside the settings' reach.
-    static constexpr u32 LoadingGapUs = 250'000;
-    /// Ticks left out after a pause, a load or a shader build.
-    static constexpr u32 SettleTicks = 4;
-    /// Ticks that share GPU readings; blocks far below the usual load count as menus.
-    static constexpr u32 BlockTicks = 8;
-    static constexpr double MenuShare = 0.4;
-    /// Play goes on this long after the last input: a look around, a short line of dialogue.
-    static constexpr double StillSeconds = 10;
-    /// About five hours at 60 fps; later play is ignored.
-    static constexpr size_t MostFrames = 1'100'000;
-
-    void Add(const Tick& tick, std::span<const u32> gaps_us);
-    /// The clean play so far. Fills everything but rung, key, target_ms and wanted_ms.
-    [[nodiscard]] Session Finish() const;
-    /// Seconds with a player at the controls so far: no pause, no loading screen, not left alone.
-    /// Menus are only told apart at the end (Finish).
-    [[nodiscard]] double ActiveSeconds() const {
-        return active;
-    }
-    void Reset();
-
-private:
-    struct Part {
-        size_t begin{};
-        size_t end{};
-        double seconds{};
-        double gpu_busy{-1};
-        u32 block{};
-    };
-    std::vector<u32> gaps;
-    std::vector<Part> parts;
-    std::vector<double> vram_left;
-    u32 vram_readings{};
-    u32 vram_tight{};
-    // The last clean tick waits for the next one: a load or a shader build that shows up right
-    // after it takes it along.
-    std::vector<u32> held;
-    Tick held_tick;
-    bool holding{};
-    u32 held_block{};
-    u32 settle{};
-    u32 ticks{};
-    double played{};
-    double active{};
-    double still{};
-    double shader_seconds{};
-};
 
 // ---- Deciding -------------------------------------------------------------------------------
 
