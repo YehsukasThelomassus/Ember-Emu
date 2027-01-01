@@ -706,8 +706,26 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         }
     }
 
-    // The first plain launch: one window for the settings questions below, which it answers. What
-    // is only good to know waits for the next launch.
+    // One window a start: a player who just wants to play meets at most one of the questions and
+    // notes below. Each is asked once, so the others come at the next starts, in this order.
+    class WindowWatch final : public QObject {
+    public:
+        explicit WindowWatch(bool& shown_) : shown{shown_} {
+            qApp->installEventFilter(this);
+        }
+        bool eventFilter(QObject* object, QEvent* event) override {
+            if (event->type() == QEvent::Show && qobject_cast<QDialog*>(object) != nullptr) {
+                shown = true;
+            }
+            return false;
+        }
+
+    private:
+        bool& shown;
+    };
+    const WindowWatch window_watch{start_window_shown};
+
+    // The first plain launch: one window for the settings questions below, which it answers.
     const bool ember_setup =
         !launched_with_game && !emulation_running && !boot_in_progress && EmberSetup::Due();
     if (ember_setup) {
@@ -716,30 +734,31 @@ MainWindow::MainWindow(bool has_broken_vulkan)
 
     // Once per major version, before a game boots: clear the old shader caches? (Not when started
     // with a game: the next plain launch asks.)
-    if (!launched_with_game && FritchiiCacheCleanup::OfferOnce(this)) {
+    if (!launched_with_game && !start_window_shown && FritchiiCacheCleanup::OfferOnce(this)) {
         OnSaveConfig();
     }
 
     // Then, once per major version: Max Resolution on or off, with this PC's card in the question.
-    if (!launched_with_game && !EmberSetup::Enabled() &&
+    if (!launched_with_game && !start_window_shown && !EmberSetup::Enabled() &&
         FritchiiMaxResolution::OfferOnce(this, vk_device_records)) {
         OnSaveConfig();
     }
 
     // Then, once per major version: the common things players will still run into.
-    if (!launched_with_game && !ember_setup &&
+    if (!launched_with_game && !start_window_shown &&
         FritchiiKnownIssues::ShowOnce(this, vk_device_records)) {
         OnSaveConfig();
     }
 
     // Then the faster occlusion mode for AMD, once, when the last game could use it and the app
     // was closed before it was offered (it is offered after a game otherwise).
-    if (!launched_with_game && FritchiiOcclusionOffer::OfferOnce(this, false)) {
+    if (!launched_with_game && !start_window_shown &&
+        FritchiiOcclusionOffer::OfferOnce(this, false)) {
         OnSaveConfig();
     }
 
     // Then what Ember Adaptive Tuning found, when the app was closed with the game.
-    if (!launched_with_game && !ember_setup && !emulation_running && !boot_in_progress &&
+    if (!launched_with_game && !start_window_shown && !emulation_running && !boot_in_progress &&
         EmberAdaptive::OfferOnce(this, vk_device_records)) {
         OnSaveConfig();
         UpdateOotFpsButton();

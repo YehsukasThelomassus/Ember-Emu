@@ -11,7 +11,8 @@ frame-rate measurement in a game yet.
 
 | Change | Origin and author | Why | Evidence | Remove it when |
 | --- | --- | --- | --- | --- |
-| End the process instead of a stuck emulation thread | [Fritchii #57](https://github.com/Frizti/Fritchii/pull/57), Arizona-dev; 6.5 port by mattbrocklehurst | After 10 s without progress, 6.5 kills the thread and can freeze the window for good | The author's stall tests on 5.8.4. Not reproduced on 6.5. It contains the hang; its cause is unknown | The teardown can't hang, or the pull request is merged |
+| End the process instead of a stuck emulation thread | [Fritchii #57](https://github.com/Frizti/Fritchii/pull/57), Arizona-dev; 6.5 port by mattbrocklehurst | After 10 s without progress, 6.5 kills the thread and can freeze the window for good | The author's stall tests on 5.8.4. Seen at work here: a stuck close ended after 70 s. It contains a hang, it doesn't prevent one | The teardown can't hang, or the pull request is merged |
+| Services stop without a deadlock, finish starting first, and return before what they use is freed | [Lichii #1417](https://github.com/zortos293/Lichii/pull/1417), Jay; [#3877](https://github.com/zortos293/Lichii/pull/3877), [#4030](https://github.com/zortos293/Lichii/pull/4030) and [#2250](https://github.com/zortos293/Lichii/pull/2250), zortos293 | Closing during the shader load hung for good | The hang was reproduced on 6.5's code and read from its thread stacks. Two tests start and stop a small program | as above |
 | Only the window's layers decide the Auto filter | Part of [Fritchii #79](https://github.com/Frizti/Fritchii/pull/79), kakavasha729 | A hidden capture layer could flip the filter every frame | Code review | #79 is merged |
 | One barrier pair per batch of command list copies | [Lichii #2797](https://github.com/zortos293/Lichii/pull/2797), zortos293 | Fewer GPU barriers | Code review of the merged result: the copies in a batch don't overlap | The base is a Lichii that has it |
 | Identity chains don't grow with the block | [Lichii #4088](https://github.com/zortos293/Lichii/pull/4088), danieljesus | Less work in the recompiler on long blocks | Verified: 145 recompiler tests, with 6.5's shipped switches and without | as above |
@@ -55,6 +56,9 @@ three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarel
   `FRITCHII_EMBER_HISTORY=0` turns the automatic copies off.
 - Settings files are replaced in one step, so a crash can't leave half a file.
 - A clear message on a processor without AVX2.
+- While AMD's driver can't describe the window's surface (no monitor on), Ember presents at the window's size and asks again
+  once a second. Before, that error ended the game. Checked with a test program, RX 6950 XT: 60 of 60 frames presented.
+- One question or note a start at most, in place of up to four in a row.
 
 ## Credit that must stay
 

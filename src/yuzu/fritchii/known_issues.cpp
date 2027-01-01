@@ -85,23 +85,6 @@ std::vector<Item> Items(const std::vector<VkDeviceInfo::Record>& records) {
     return items;
 }
 
-/// The first showing can't be dismissed before the countdown ends (owner 2026-11-18: players
-/// must actually read it): Esc and the window's X do nothing until "Got it" unlocks.
-class ReadFirstDialog final : public QDialog {
-public:
-    using QDialog::QDialog;
-    bool locked = false;
-
-    void reject() override {
-        if (!locked) {
-            QDialog::reject();
-        }
-    }
-};
-
-/// Seconds the first showing keeps "Got it" locked: about one per line.
-constexpr int ReadSeconds = 8;
-
 QLabel* Label(const QString& text, const char* object_name) {
     auto* label = new QLabel(text);
     label->setObjectName(QLatin1String(object_name));
@@ -111,9 +94,9 @@ QLabel* Label(const QString& text, const char* object_name) {
 
 } // Anonymous namespace
 
-void ShowImpl(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records, bool first) {
+void Show(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
     const auto items = Items(records);
-    const QString title = QObject::tr("Good to know: very important, please read");
+    const QString title = QObject::tr("Good to know");
     const QString footer = QObject::tr("Anything else: Help > Export Log, then Help > Report a Problem.");
 
     if (!FritchiiUi::Enabled()) {
@@ -124,19 +107,13 @@ void ShowImpl(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records,
         QMessageBox box(QMessageBox::Information, title, lines.join(QStringLiteral("\n\n")),
                         QMessageBox::Ok, parent);
         box.setInformativeText(footer);
-        if (first) {
-            // The same lock as the Fritchii look: OK stays disabled for the countdown.
-            QAbstractButton* const ok = box.button(QMessageBox::Ok);
-            ok->setEnabled(false);
-            QTimer::singleShot(ReadSeconds * 1000, &box, [ok] { ok->setEnabled(true); });
-        }
         box.exec();
         return;
     }
 
-    ReadFirstDialog dialog(parent);
+    QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("FritchiiKnownIssues"));
-    dialog.setWindowTitle(QObject::tr("Ember: very important, please read"));
+    dialog.setWindowTitle(QObject::tr("Ember"));
     dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     dialog.setMinimumWidth(640);
     auto* layout = new QVBoxLayout(&dialog);
@@ -159,31 +136,7 @@ void ShowImpl(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records,
     QObject::connect(ok, &QPushButton::clicked, &dialog, &QDialog::accept);
     buttons->addWidget(ok);
     layout->addLayout(buttons);
-    QTimer countdown;
-    int left = ReadSeconds;
-    if (first) {
-        dialog.locked = true;
-        ok->setEnabled(false);
-        ok->setText(QObject::tr("Got it (%1)").arg(left));
-        countdown.setInterval(1000);
-        QObject::connect(&countdown, &QTimer::timeout, &dialog, [&] {
-            if (--left > 0) {
-                ok->setText(QObject::tr("Got it (%1)").arg(left));
-                return;
-            }
-            countdown.stop();
-            dialog.locked = false;
-            ok->setText(QObject::tr("Got it"));
-            ok->setEnabled(true);
-            ok->setFocus();
-        });
-        countdown.start();
-    }
     dialog.exec();
-}
-
-void Show(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
-    ShowImpl(parent, records, false);
 }
 
 bool ShowOnce(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
@@ -203,7 +156,7 @@ bool ShowOnce(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records)
     if (shown.GetValue() == version && mode != "ask") {
         return false;
     }
-    ShowImpl(parent, records, true);
+    Show(parent, records);
     shown.SetValue(version);
     LOG_INFO(Frontend, "Known issues ({}): shown once for this version", version);
     return true;

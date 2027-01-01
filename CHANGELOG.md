@@ -20,13 +20,15 @@ with AVX2.
 - **Overlay:** View > 1% Low shows the 1% low of real play, and a small word while a menu or a game left alone isn't counted.
 - Shorter waits for new shaders when many are built at once. On AMD, a new object may appear a moment later instead of
   holding up the frame.
-- Fewer interruptions of the graphics card's work when the game waits for it. If something flickers, please report it.
 - Settings are saved in one step, so a crash can't leave a damaged settings file.
 - The processor emulation does less work for reciprocal and square root estimates, for long runs of register copies and
   for long conditional blocks. One division instruction no longer raises false errors.
 - Fewer GPU barriers in games that copy command lists on the GPU.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
-- A game that gets stuck while closing no longer freezes the window for good.
+- Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
+  while closing for another reason, the window no longer freezes with it.
+- A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver).
+- One question or note per start at most, and none of them locks its button any more.
 - Ember has its own data folder and never changes a Fritchii, Lichii or Eden folder. Updates come from this repository and
   are checked against their published SHA-256.
 

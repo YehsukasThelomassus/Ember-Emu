@@ -122,6 +122,11 @@ void MainWindow::SetUpFritchiiUi() {
         auto* timer = new QTimer(this);
         timer->setInterval(1500);
         connect(timer, &QTimer::timeout, this, [this, timer] {
+            if (start_window_shown) {
+                timer->stop(); // one window a start: these notes come at the next one
+                timer->deleteLater();
+                return;
+            }
             const bool first_question_pending =
                 !launched_with_game && !Settings::values.oot_fps_asked.GetValue();
             if (QApplication::activeModalWidget() != nullptr || first_question_pending ||

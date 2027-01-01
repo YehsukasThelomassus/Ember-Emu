@@ -635,6 +635,7 @@ private:
 
     UserDataMigrator user_data_migrator;
     std::unique_ptr<QtConfig> config;
+    bool start_window_shown = false; ///< One question or note a start: the others wait
     bool launched_with_game = false; ///< Started with a game path (skips the first-launch question)
 
     // Whether emulation is currently running.

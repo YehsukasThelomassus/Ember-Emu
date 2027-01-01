@@ -60,7 +60,9 @@ Games, keys and firmware are not included, and we can't help you find them. Use 
 | Long runs of register copies no longer slow down the recompiler | The recompiler's 145 tests | The effect in games |
 | Fewer GPU barriers when games copy command lists | Code review; in use in Lichii since December 2, 2026 | Frame rate on AMD |
 | The window filter's *Auto* choice can't flip every frame | Code review | Side-by-side pictures |
-| A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4 | A real hang in 6.5 |
+| Closing a game while its shaders are still being prepared no longer hangs | The hang happened here in Ocarina of Time; its cause was found in the program's own stack report and fixed with Lichii's changes | Every way a game can hang |
+| A switched off monitor no longer ends the game (AMD's driver) | The driver's answer and the way around it, with a small test program on an RX 6950 XT | Other cards and drivers |
+| A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4. In the hang above, the window closed after 70 seconds | |
 | Built for AVX2 processors, tuned for Zen 3, with link-time and profile-guided optimization | Every build reports how much of the profile fits | Speed against the official 6.5 package |
 
 **We do not claim that Ember is faster than Fritchii 6.5 in games.** Nobody has measured that yet. The official package

@@ -7,11 +7,19 @@ Ember is an unofficial build based on Fritchii 6.5, tuned for Windows 11 PCs wit
 - **The first visit to an area can stutter more than in the official Fritchii 6.5.** Shaders are built as the game needs them and kept on disk, so it gets smoother as you play.
 - Ember needs a processor with AVX2 (every AMD Ryzen has it).
 
+### New in Ember
+- **Auto Setup** picks settings for your PC on the first start. Run it again any time from the home page.
+- **Performance Report** shows how your last sessions really ran, menus and breaks left out, and compares two of them.
+- **Settings History** keeps a copy whenever your settings change, says what changed, and brings any of them back.
+- **Adaptive Tuning** can suggest a better picture size after you have played. You decide.
+
 ### What changed since Fritchii 6.5
 - The window filter's Auto setting no longer flips between two filters from one frame to the next.
 - Games that copy command lists on the GPU, such as Hyrule Warriors: Age of Imprisonment, need far fewer GPU barriers for it.
 - The processor emulation does less work for reciprocal and square root estimates and for long runs of register copies, and one division instruction no longer raises false errors.
-- When a closing game gets stuck, Ember waits longer for it, then ends cleanly instead of freezing the window.
+- Closing a game while its shaders are still being prepared no longer hangs.
+- When a closing game gets stuck for another reason, Ember waits longer for it, then ends instead of freezing the window.
+- Switching the monitor off no longer ends the game.
 - Updates come from Ember's own page, and every download is checked against its published SHA-256 before it is installed.
 
 ### Thanks
