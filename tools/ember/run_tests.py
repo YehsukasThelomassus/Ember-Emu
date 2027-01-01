@@ -3,8 +3,8 @@
 
 """Runs a Catch2 program in groups of test cases, each group in a process of its own.
 
-A case that crashes takes only its group down; the group's cases then run one by one, so the report names
-the one that crashed. Usage: run_tests.py <program> [--groups N] [--timeout seconds]
+A case that crashes takes only its group down. The cases of a group that didn't pass run again one by one,
+so the report names them. Usage: run_tests.py <program> [--groups N] [--timeout seconds]
 """
 
 import argparse
@@ -28,11 +28,6 @@ def run(command: list[str], timeout: int) -> tuple[int | str, str]:
         return "timeout", (error.stdout or b"").decode("utf-8", "replace")
 
 
-def crashed(code: int | str) -> bool:
-    """Catch2 itself answers with 0, or up to 255; Windows' exception codes are far above, signals below 0."""
-    return code == "timeout" or not 0 <= code <= 255
-
-
 def show(code: int | str) -> str:
     return code if isinstance(code, str) else f"exit code {code & 0xFFFFFFFF:#x}"
 
@@ -43,6 +38,7 @@ def main() -> int:
     options.add_argument("--groups", type=int, default=24)
     options.add_argument("--timeout", type=int, default=300)
     args = options.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # test output holds more than the console's letters
 
     program = os.path.abspath(args.program)
     code, listing = run([program, "--list-tests", "--verbosity", "quiet"], args.timeout)
@@ -68,19 +64,16 @@ def main() -> int:
             print(f"{start + 1}-{start + len(group)}: {'passed' if code == 0 else show(code)}", flush=True)
             if code == 0:
                 continue
-            if not crashed(code):
-                print(text, flush=True)
-                bad.append(f"cases {start + 1}-{start + len(group)}: see above")
-                continue
             alone = 0
             for name in group:
-                code, text = cases([name])
-                if code != 0:
+                own, words = cases([name])
+                if own != 0:
                     alone += 1
-                    bad.append(f"{name}: {show(code)}")
-                    print(f"--- {name}: {show(code)}\n{text}", flush=True)
+                    bad.append(f"{name}: {show(own)}")
+                    print(f"--- {name}: {show(own)}\n{words}", flush=True)
             if not alone:
-                bad.append(f"cases {start + 1}-{start + len(group)}: crash together, not one by one")
+                bad.append(f"cases {start + 1}-{start + len(group)}: fail together ({show(code)}), not one by one")
+                print(text, flush=True)
 
     print(f"{len(names)} test cases, {len(bad)} problems")
     for line in bad:
