@@ -201,6 +201,13 @@ add_executable(tests
 create_target_directory_groups(tests)
 
 target_link_libraries(tests PRIVATE common core audio_core input_common video_core)
+# The emulator's own stack size (src/yuzu/CMakeLists.txt): cases that build a whole Core::System or
+# GpuSplit on the stack overflowed the linker's 1 MiB.
+if (MSVC)
+    target_link_options(tests PRIVATE "/STACK:16777216")
+elseif (MINGW)
+    target_link_options(tests PRIVATE "LINKER:--stack,16777216")
+endif()
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain Threads::Threads)
 
 if (TARGET dynarmic::dynarmic)
