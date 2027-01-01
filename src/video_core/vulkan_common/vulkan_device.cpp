@@ -1624,7 +1624,7 @@ void Device::SaveStaticPipelineCache() const {
     temporary += ".tmp";
     try {
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.exceptions(std::ofstream::failbit);
+        file.exceptions(std::ofstream::failbit | std::ofstream::badbit);
         if (!file.is_open()) {
             return;
         }
