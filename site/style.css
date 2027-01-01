@@ -76,3 +76,5 @@ details:last-of-type { border-bottom: 1px solid var(--line); }
 summary { cursor: pointer; padding: .9rem 0; font: 600 1.15rem var(--display); }
 details p { margin: 0 0 1.2rem; }
 footer { border-top: 1px solid var(--line); color: var(--soft); font-size: .95rem; padding-block: 1.5rem 2.5rem; }
+
+@media (max-width: 26rem) { nav { gap: 0 .85rem; font-size: .95rem; } }
