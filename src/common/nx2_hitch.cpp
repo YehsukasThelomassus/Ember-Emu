@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <initializer_list>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -1075,8 +1076,37 @@ void RegisterThread(const char* name) {
 #endif
 }
 
+namespace {
+/// What the counters say about the gap that just ended (Ember's performance report).
+StutterCause CauseOf(long long gap_us, const Snapshot& last, const Snapshot& now) {
+    const auto spent = [&](std::initializer_list<Cause> causes) {
+        u64 ns = 0;
+        for (const Cause cause : causes) {
+            ns += now.ns[static_cast<size_t>(cause)] - last.ns[static_cast<size_t>(cause)];
+        }
+        return ns;
+    };
+    return LikelyCause({
+        .gap = static_cast<u64>(gap_us) * 1000,
+        .shader_build = spent({Cause::ShaderBuild}),
+        .loading = spent({Cause::FileRead, Cause::FileThrottle}),
+        .save_data = spent({Cause::SaveData}),
+        .new_code = spent({Cause::Recompile, Cause::RecompileRepeat, Cause::RecompileDropped,
+                           Cause::RecompileListed}),
+        .textures = spent({Cause::ImageCreate}),
+        .memory = spent({Cause::HostMap, Cause::HostUnmap, Cause::HostProtect}),
+        .read_back = spent({Cause::ReadBack}),
+        .gpu_wait = spent({Cause::FullDrain}),
+    });
+}
+} // Anonymous namespace
+
 void OnPresent(long long gap_us) {
-    FrameSamples::g_presents.Note(gap_us);
+    // A slow frame is noted below, once its counters are read.
+    const bool stutter = gap_us >= StutterUs;
+    if (!stutter) {
+        FrameSamples::g_presents.Note(gap_us);
+    }
     g_hang_last_present_ns.store(NowNs(), std::memory_order_relaxed);
     g_hang_presents.fetch_add(1, std::memory_order_relaxed);
     [[maybe_unused]] static const bool hang_watch = StartHangWatch();
@@ -1085,6 +1115,9 @@ void OnPresent(long long gap_us) {
     static int lines_in_window = 0;
     static RestWindow rest_window;
     if (!Enabled()) {
+        if (stutter) {
+            FrameSamples::g_presents.Note(gap_us);
+        }
         return;
     }
     g_presents.fetch_add(1, std::memory_order_relaxed);
@@ -1098,6 +1131,9 @@ void OnPresent(long long gap_us) {
     }
 #endif
     const Snapshot now = Take();
+    if (stutter) {
+        FrameSamples::g_presents.Note(gap_us, CauseOf(gap_us, last, now));
+    }
     const u64 present_ns = NowNs();
     const s64 rest_now = static_cast<s64>(now.system_busy_100ns) -
                          static_cast<s64>(now.user_100ns + now.kernel_100ns);

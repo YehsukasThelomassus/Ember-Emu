@@ -166,6 +166,10 @@ struct Values {
     Setting<std::string> ember_setup{linkage, {}, "ember_setup", Category::Ui};
     // Ember Adaptive Tuning (yuzu/fritchii/ember_adaptive.cpp): empty suggests, "auto" or "off".
     Setting<std::string> ember_tuning{linkage, {}, "ember_tuning", Category::Ui};
+    // Tools > Performance Report (yuzu/fritchii/ember_report_window.cpp): keeps a session's numbers.
+    Setting<bool> ember_report{linkage, true, "ember_report", Category::Ui};
+    // Tools > Settings History (yuzu/fritchii/ember_history_window.cpp): a copy at every change.
+    Setting<bool> ember_history{linkage, true, "ember_history", Category::Ui};
 
     // Linux/MinGW may support (requires libdl support)
     SwitchableSetting<bool> enable_gamemode{linkage,
@@ -252,6 +256,8 @@ struct Values {
     Setting<bool> show_perf_overlay{linkage, false, "show_perf_overlay", Category::UiGameList};
     // View > Frame Times: the overlay's GPU, CPU and thread time rows (common/frame_budget.h).
     Setting<bool> perf_overlay_times{linkage, true, "perf_overlay_times", Category::UiGameList};
+    // View > 1% Low: OoT's 1% low of real play so far in place of the overlay's recent low.
+    Setting<bool> perf_overlay_low{linkage, false, "perf_overlay_low", Category::UiGameList};
 
     // Profiling mode (Help > Profiling Mode): the profiling switches from the next start on and a
     // banner on the game. main.cpp reads it straight from qt-config.ini ([UI] profiling_mode)

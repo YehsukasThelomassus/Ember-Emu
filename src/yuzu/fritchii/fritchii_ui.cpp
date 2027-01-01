@@ -10,12 +10,10 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
-#include <QLocale>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
@@ -319,93 +317,12 @@ QWidget* SettingsPage(QWidget* page) {
 }
 
 namespace {
-constexpr int KeptSettingsBackups = 10;
-constexpr const char* BackupFolderFormat = "yyyy-MM-dd HHmmss";
-
 QString ConfigDirPath() {
     return QString::fromStdString(Common::FS::PathToUTF8String(
         Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir)));
 }
 
-bool CopyDirFiles(const QString& from, const QString& to) {
-    const QDir source(from);
-    if (!source.exists()) {
-        return true;
-    }
-    if (!QDir().mkpath(to)) {
-        return false;
-    }
-    bool ok = true;
-    for (const QString& name : source.entryList(QDir::Files)) {
-        QFile::remove(QDir(to).filePath(name));
-        ok &= QFile::copy(source.filePath(name), QDir(to).filePath(name));
-    }
-    return ok;
-}
 } // namespace
-
-QString BackupSettings() {
-    const QDir config(ConfigDirPath());
-    const QString folder =
-        config.filePath(QStringLiteral("backups/") +
-                        QDateTime::currentDateTime().toString(QString::fromLatin1(BackupFolderFormat)));
-    if (!QDir().mkpath(folder)) {
-        LOG_WARNING(Frontend, "Settings backup: cannot create {}", folder.toStdString());
-        return {};
-    }
-    bool ok = true;
-    for (const QString name : {QStringLiteral("qt-config.ini"), QStringLiteral("frizti.ini")}) {
-        if (config.exists(name)) {
-            ok &= QFile::copy(config.filePath(name), QDir(folder).filePath(name));
-        }
-    }
-    ok &= CopyDirFiles(config.filePath(QStringLiteral("custom")),
-                       QDir(folder).filePath(QStringLiteral("custom")));
-    LOG_INFO(Frontend, "Settings backup {}: {}", folder.toStdString(), ok ? "saved" : "incomplete");
-    // Keep the newest few.
-    const auto backups = SettingsBackups();
-    for (size_t i = KeptSettingsBackups; i < backups.size(); ++i) {
-        QDir(backups[i].first).removeRecursively();
-    }
-    return ok ? folder : QString{};
-}
-
-std::vector<std::pair<QString, QString>> SettingsBackups() {
-    const QDir root(QDir(ConfigDirPath()).filePath(QStringLiteral("backups")));
-    std::vector<std::pair<QString, QString>> backups;
-    // Folder names sort by time.
-    const QStringList names = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
-    for (const QString& name : names) {
-        const QDateTime when =
-            QDateTime::fromString(name, QString::fromLatin1(BackupFolderFormat));
-        if (!when.isValid() || !QFile::exists(QDir(root.filePath(name)).filePath(QStringLiteral("qt-config.ini")))) {
-            continue;
-        }
-        backups.emplace_back(root.filePath(name),
-                             QLocale().toString(when, QStringLiteral("d MMM yyyy, HH:mm")));
-    }
-    return backups;
-}
-
-bool RestoreSettingsFiles(const QString& backup) {
-    const QDir config(ConfigDirPath());
-    const QDir from(backup);
-    if (!from.exists(QStringLiteral("qt-config.ini"))) {
-        return false;
-    }
-    bool ok = true;
-    for (const QString name : {QStringLiteral("qt-config.ini"), QStringLiteral("frizti.ini")}) {
-        if (from.exists(name)) {
-            QFile::remove(config.filePath(name));
-            ok &= QFile::copy(from.filePath(name), config.filePath(name));
-        }
-    }
-    QDir(config.filePath(QStringLiteral("custom"))).removeRecursively();
-    ok &= CopyDirFiles(from.filePath(QStringLiteral("custom")),
-                       config.filePath(QStringLiteral("custom")));
-    LOG_INFO(Frontend, "Settings restored from {}: {}", backup.toStdString(), ok ? "done" : "incomplete");
-    return ok;
-}
 
 QString& PendingSettingsRestore() {
     static QString pending;

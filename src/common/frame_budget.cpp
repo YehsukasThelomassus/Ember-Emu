@@ -25,13 +25,12 @@
 namespace Common::FrameBudget {
 namespace {
 
-constexpr size_t MaxThreads = 32;
-
 struct Entry {
     bool used{};
     bool fresh{}; ///< registered since the last Take: its first reading is only a baseline
     Group group{};
     u64 last{};
+    u32 serial{}; ///< counts registrations, for ThreadMarks
 #ifdef _WIN32
     HANDLE handle{};
 #elif defined(FRITCHII_BUDGET_CLOCKID)
@@ -41,6 +40,7 @@ struct Entry {
 
 std::mutex g_mutex;
 std::array<Entry, MaxThreads> g_threads;
+u32 g_serial{};
 
 struct Window {
     bool started{};
@@ -178,6 +178,7 @@ void RegisterThread(const char* name) {
             Release(slot);
         }
         if (!slot.used) {
+            entry.serial = ++g_serial;
             slot = entry;
             return;
         }
@@ -264,6 +265,37 @@ Sample Take() {
             static_cast<double>(now.process_ns - last.process_ns) / (wall_ns * cpus), 1.0);
     }
     return sample;
+}
+
+double BusiestThread(ThreadMarks& marks) {
+    std::scoped_lock lock{g_mutex};
+    ThreadMarks now;
+    now.wall = std::chrono::steady_clock::now();
+#ifdef FRITCHII_BUDGET_CYCLES
+    now.tsc = __rdtsc();
+    now.cycles = !g_cycles_bad;
+#endif
+    const double scale =
+        now.cycles ? static_cast<double>(now.tsc - marks.tsc)
+                   : std::chrono::duration<double, std::nano>(now.wall - marks.wall).count();
+    double busiest = -1;
+    for (size_t i = 0; i < MaxThreads; ++i) {
+        const Entry& entry = g_threads[i];
+        u64 value{};
+        if (!entry.used || !ReadThread(entry, value)) {
+            continue; // Take and RegisterThread release it
+        }
+        now.last[i] = value;
+        now.serial[i] = entry.serial;
+        if (marks.serial[i] == entry.serial && marks.cycles == now.cycles && scale > 0 &&
+            value >= marks.last[i]) {
+            busiest =
+                (std::max)(busiest, static_cast<double>(value - marks.last[i]) / scale);
+        }
+    }
+    marks = now;
+    // Well over one core: cycles don't follow the TSC here. Take switches to times; no guess here.
+    return now.cycles && busiest > 1.05 ? -1 : (std::min)(busiest, 1.0);
 }
 
 } // namespace Common::FrameBudget

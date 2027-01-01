@@ -7,7 +7,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include "common/frame_samples.h"
 
+using Common::LikelyCause;
+using Common::StutterCause;
 using Common::FrameSamples::Ring;
+using Common::FrameSamples::Slow;
 
 TEST_CASE("Nothing is kept while nobody asks", "[frame_samples]") {
     auto ring = std::make_unique<Ring>();
@@ -28,6 +31,46 @@ TEST_CASE("Gaps come out once, in order and clamped", "[frame_samples]") {
     CHECK(out == std::vector<u32>{16'000, 0, 0xffffffffU});
     CHECK(ring->Drain(out));
     CHECK(out.empty());
+}
+
+TEST_CASE("A slow frame keeps its place and its cause", "[frame_samples]") {
+    auto ring = std::make_unique<Ring>();
+    ring->SetWanted(true);
+    std::vector<u32> out;
+    std::vector<Slow> slow{{9, StutterCause::Loading}};
+    ring->Note(16'000);
+    ring->Note(50'000, StutterCause::ShaderBuild);
+    ring->Note(49'999);
+    ring->Note(0x1'0000'0000LL, StutterCause::ReadBack); // clamped, not mixed with the cause
+    ring->Note(70'000);
+    CHECK(ring->Drain(out, &slow));
+    CHECK(out == std::vector<u32>{16'000, 50'000, 49'999, 0xffffffffU, 70'000});
+    CHECK(slow == std::vector<Slow>{{1, StutterCause::ShaderBuild},
+                                    {3, StutterCause::ReadBack},
+                                    {4, StutterCause::Unknown}});
+    CHECK(ring->Drain(out, &slow));
+    CHECK(slow.empty());
+}
+
+TEST_CASE("A cause is named only when it fills half of the gap", "[frame_samples]") {
+    CHECK(LikelyCause({.gap = 100}) == StutterCause::Unknown);
+    CHECK(LikelyCause({.gap = 100, .shader_build = 49}) == StutterCause::Unknown);
+    CHECK(LikelyCause({.gap = 100, .shader_build = 50}) == StutterCause::ShaderBuild);
+    CHECK(LikelyCause({.gap = 100, .loading = 80}) == StutterCause::Loading);
+    CHECK(LikelyCause({.gap = 100, .save_data = 60}) == StutterCause::SaveData);
+    CHECK(LikelyCause({.gap = 100, .textures = 60}) == StutterCause::Textures);
+    CHECK(LikelyCause({.gap = 100, .memory = 60}) == StutterCause::Memory);
+    // Three cores with 40 each say nothing sure about any one of them.
+    CHECK(LikelyCause({.gap = 100, .new_code = 120}) == StutterCause::Unknown);
+    CHECK(LikelyCause({.gap = 100, .new_code = 150}) == StutterCause::NewCode);
+}
+
+TEST_CASE("What a wait waited for comes before the wait", "[frame_samples]") {
+    CHECK(LikelyCause({.gap = 100, .shader_build = 60, .read_back = 90, .gpu_wait = 95}) ==
+          StutterCause::ShaderBuild);
+    CHECK(LikelyCause({.gap = 100, .shader_build = 10, .read_back = 90, .gpu_wait = 95}) ==
+          StutterCause::ReadBack);
+    CHECK(LikelyCause({.gap = 100, .gpu_wait = 95}) == StutterCause::GpuWait);
 }
 
 TEST_CASE("A reader that fell behind is told, then goes on", "[frame_samples]") {

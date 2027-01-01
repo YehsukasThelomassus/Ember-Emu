@@ -46,6 +46,13 @@ three runs: 8.6–8.7 → 2.7 ns and 7.2–7.3 → 3.5 ns. Games call them rarel
   Code review only. `FRITCHII_ASYNC_REDRAWN_DEPTH=0` turns it off.
 - Auto Setup and Adaptive Tuning. The decisions have unit tests; the tuning thresholds are chosen, not measured.
   `FRITCHII_EMBER_SETUP=0` and `FRITCHII_EMBER_TUNING=0` turn them off.
+- Performance Report and the overlay's 1% low of real play. They read what Adaptive Tuning measures
+  (`src/yuzu/fritchii/ember_play.h`), the causes counted for 6.5's Hitch lines, and the overlay's thread times. New: one
+  counter for draws that wait for a shader, and a second reader of the thread times. The logic has unit tests, the numbers
+  have not been checked in the game yet. `FRITCHII_EMBER_REPORT=0` turns the report off, View > 1% Low is off by default.
+- Settings History: 6.5's settings backups (`config/backups`) with a copy at every change, 100 kept instead of 10, names,
+  what changed, and a restore that stops when the current settings can't be saved first. The logic has unit tests.
+  `FRITCHII_EMBER_HISTORY=0` turns the automatic copies off.
 - Settings files are replaced in one step, so a crash can't leave half a file.
 - A clear message on a processor without AVX2.
 

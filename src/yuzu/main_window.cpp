@@ -71,6 +71,7 @@
 #include "util/profiling_mode.h"
 #include "fritchii/cache_cleanup.h"
 #include "fritchii/ember_adaptive.h"
+#include "fritchii/ember_history_window.h"
 #include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
@@ -776,6 +777,7 @@ void SaveFriztiRecord(const Settings::Frizti::Record& record) {
 // After each config write: what this build wrote for the tuned settings, so a later difference
 // shows that another build (or a hand edit) changed them.
 void RecordFriztiWrite(const Config& written) {
+    EmberHistory::Changed();
     namespace Frizti = Settings::Frizti;
     const auto tuned = Frizti::TunedSettings(Settings::values);
     auto record = LoadFriztiRecord();
@@ -953,7 +955,7 @@ void MainWindow::MigrateFriztiSettings(FriztiStart start) {
             full = AskUseRecommendedSettings();
             full_asked = full;
             if (full) {
-                const QString backup = FritchiiUi::BackupSettings();
+                const QString backup = EmberHistory::SaveNow();
                 LOG_INFO(Frontend,
                          "Settings: the player chose the recommended settings, revision {} -> {}; "
                          "previous settings saved in {}",
@@ -1113,9 +1115,10 @@ void MainWindow::ShowEmberSetup(bool first) {
     }
     const EmberSetup::Answer answer = EmberSetup::Ask(this, vk_device_records);
     if (answer.plan) {
-        if (FritchiiUi::BackupSettings().isEmpty()) {
+        if (EmberHistory::SaveNow().isEmpty()) {
             LOG_WARNING(Frontend, "Ember Auto Setup: the old settings could not be backed up");
         }
+        EmberHistory::NextIs(Ember::SettingsHistory::By::AutoSetup);
         // The tuned set and AMD's defaults first, then the choice on top of them.
         MigrateFriztiSettings(FriztiStart::Chosen);
         ApplyHardwareDefaults();
@@ -4383,6 +4386,22 @@ void MainWindow::ToggleShowGameName() {
     game_list->RefreshGameDirectory();
 }
 
+/// The settings as they are now, kept before a reset or a restore replaces them. Says so when that
+/// did not work.
+static bool SavedBeforeReset(QWidget* parent, QtConfig& config) {
+    config.SaveAllValues();
+    if (EmberHistory::SaveNow().isEmpty()) {
+        QMessageBox::warning(parent, MainWindow::tr("Settings"),
+                             MainWindow::tr("Your current settings could not be saved first, so "
+                                            "nothing was changed. Is the disk full?"));
+        return false;
+    }
+    EmberHistory::NextIs(FritchiiUi::PendingSettingsRestore().isEmpty()
+                             ? Ember::SettingsHistory::By::Reset
+                             : Ember::SettingsHistory::By::Restore);
+    return true;
+}
+
 void MainWindow::OnConfigure() {
     const auto old_theme = UISettings::values.theme;
     const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
@@ -4401,7 +4420,9 @@ void MainWindow::OnConfigure() {
     connect(&configure_dialog, &ConfigureDialog::ExternalContentDirsChanged, this,
             &MainWindow::OnGameListRefresh);
 
-    const auto result = configure_dialog.exec();
+    // Tools > Settings History has picked a copy already: no questions, straight to the restore.
+    const auto result = FritchiiUi::PendingSettingsRestore().isEmpty() ? configure_dialog.exec()
+                                                                       : QDialog::Rejected;
     if (result != QDialog::Accepted && !UISettings::values.configuration_applied &&
         !UISettings::values.reset_to_defaults) {
         // Runs if the user hit Cancel or closed the window, and did not ever press the Apply button
@@ -4412,6 +4433,11 @@ void MainWindow::OnConfigure() {
         // This is here to avoid applying changes if the user hit Apply, made some changes, then hit
         // Cancel
         configure_dialog.ApplyConfiguration();
+    } else if (UISettings::values.reset_to_defaults && FritchiiUi::Enabled() &&
+               !SavedBeforeReset(this, *config)) {
+        // Nothing changes without a way back.
+        FritchiiUi::PendingSettingsRestore().clear();
+        UISettings::values.reset_to_defaults = false;
     } else if (UISettings::values.reset_to_defaults) {
         // Fritchii: the current settings are saved first (Settings > General > Restore Settings),
         // a restore puts a saved set back, and a reset ends on Fritchii's own settings with the
@@ -4419,15 +4445,20 @@ void MainWindow::OnConfigure() {
         const bool fritchii = FritchiiUi::Enabled();
         const QString restore = std::exchange(FritchiiUi::PendingSettingsRestore(), QString{});
         const auto old_players = Settings::values.players.GetValue(true);
-        if (fritchii) {
-            FritchiiUi::BackupSettings();
-        }
         LOG_INFO(Frontend, "{}", restore.isEmpty() ? "Resetting all settings to defaults"
                                                    : "Restoring saved settings");
-        if (!Common::FS::RemoveFile(config->GetConfigFilePath())) {
+        if (!restore.isEmpty()) {
+            // Puts the copy's files in place of the current ones, or leaves those as they are.
+            if (!EmberHistory::Restore(restore)) {
+                QMessageBox::warning(this, tr("Restore Settings"),
+                                     tr("This copy could not be restored. Your settings are as "
+                                        "they were."));
+            }
+        } else if (!Common::FS::RemoveFile(config->GetConfigFilePath())) {
             LOG_WARNING(Frontend, "Failed to remove configuration file");
         }
-        if (!Common::FS::RemoveDirContentsRecursively(
+        if (restore.isEmpty() &&
+            !Common::FS::RemoveDirContentsRecursively(
                 Common::FS::GetEdenPath(Common::FS::EdenPath::ConfigDir) / "custom")) {
             LOG_WARNING(Frontend, "Failed to remove custom configuration files");
         }
@@ -4443,11 +4474,6 @@ void MainWindow::OnConfigure() {
 
         Settings::values.disabled_addons.clear();
 
-        if (!restore.isEmpty() && !FritchiiUi::RestoreSettingsFiles(restore)) {
-            QMessageBox::warning(this, tr("Restore Settings"),
-                                 tr("Some settings could not be restored. Ember's defaults "
-                                    "fill the gaps."));
-        }
         config = std::make_unique<QtConfig>();
         UISettings::values.reset_to_defaults = false;
 
@@ -5930,7 +5956,7 @@ void MainWindow::UpdateStatusBar() {
     auto& shader_notify = QtCommon::system->GPU().ShaderNotify();
     const int shaders_building = shader_notify.ShadersBuilding();
     if (IsOotRunning()) {
-        EmberAdaptive::Tick(vk_device_records, shaders_building);
+        EmberAdaptive::Tick(this, vk_device_records, shaders_building);
         if (const QString playtest = EmberAdaptive::PlaytestText(); !playtest.isEmpty()) {
             tas_label->setText(playtest);
         }

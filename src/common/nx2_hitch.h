@@ -53,6 +53,7 @@ enum class Cause : u8 {
     TextureUpload,    ///< TextureCache::UploadImageContents (read, untile, staging write), bytes
     ZeroUpload,       ///< FRITCHII_ZERO_UPLOAD: the zero check of an upload, bytes looked at
     RecompileListed,  ///< Recompile of a FRITCHII_JIT_BLOCK_LIST block the warm-up had not reached
+    ShaderBuild,      ///< Ember, always on: draws waiting for their pipeline (pipeline_build.h)
     Count,
 };
 
@@ -68,7 +69,8 @@ inline constexpr std::array<const char*, static_cast<size_t>(Cause::Count)> Caus
     "game code dropped by invalidations (blocks)", "game code dropped by fastmem faults (blocks)",
     "warm compiles refused (code cache full)", "staging buffers made",
     "texture uploads (CPU side)", "zero checks of texture uploads",
-    "recompiling listed game code the warm-up had not compiled yet (summed over cores)"};
+    "recompiling listed game code the warm-up had not compiled yet (summed over cores)",
+    "draws waiting for shader builds"};
 
 struct Counters {
     std::array<std::atomic<u64>, static_cast<size_t>(Cause::Count)> ns{};

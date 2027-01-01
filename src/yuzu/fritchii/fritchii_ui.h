@@ -76,15 +76,8 @@ void OpenDonate();
 /// Help > Copy Data from Eden or Lichii (v5.8.1): asks, then restarts into the import.
 void CopyDataFromOldFolder(QMainWindow& window);
 
-/// Settings backups in config/backups/<yyyy-MM-dd HHmmss>: qt-config.ini, frizti.ini and the
-/// per-game configs (custom/). Copies the current ones and keeps the newest 10; returns the
-/// folder, empty when nothing could be saved.
-QString BackupSettings();
-/// The backups, newest first: {folder, label like "9 Nov 2026, 21:14"}.
-[[nodiscard]] std::vector<std::pair<QString, QString>> SettingsBackups();
-/// Puts a backup's files in place of the current ones (custom/ replaced as a whole).
-bool RestoreSettingsFiles(const QString& backup);
-/// The backup the settings dialog asked to restore; the main window reads and clears it.
+/// The copy of the settings (ember_history_window.h) asked to be restored, by its folder's name;
+/// the main window reads and clears it.
 [[nodiscard]] QString& PendingSettingsRestore();
 
 /// Ocarina of Time's game-specific settings (Configure Game): the setting names whose value

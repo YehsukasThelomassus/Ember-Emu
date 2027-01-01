@@ -40,6 +40,9 @@
 #include "qt_common/util/vk.h"
 #include "video_core/gpu.h"
 #include "video_core/shader_notify.h"
+#include "yuzu/fritchii/ember_history_window.h"
+#include "yuzu/fritchii/ember_report_window.h"
+#include "yuzu/fritchii/ember_settings.h"
 #include "yuzu/fritchii/ember_setup.h"
 #include "yuzu/fritchii/ember_tuning.h"
 #include "yuzu/fritchii/max_resolution.h"
@@ -69,8 +72,12 @@ struct Running {
     u32 tick{};
     u64 gpu_ns{};
     Clock::time_point gpu_since;
+    Common::FrameBudget::ThreadMarks threads;
     std::vector<u32> gaps;
+    std::vector<Common::FrameSamples::Slow> slow;
     Ember::InputWatch input;
+    Ember::PlayReport start;              ///< when, the goal and the settings of this part
+    std::vector<Ember::PlayReport> parts; ///< ended by a switch of 60 / 30 and the like
     bool playtest_done{};
 };
 Running g_run;
@@ -78,6 +85,13 @@ Running g_run;
 bool Wanted() {
     return qgetenv("FRITCHII_EMBER_TUNING") != "0" &&
            UISettings::values.ember_tuning.GetValue() != Off;
+}
+
+/// The performance report and the overlay's 1% low read the same play.
+bool Measuring() {
+    return Wanted() || EmberReport::Wanted() ||
+           (UISettings::values.show_perf_overlay.GetValue() &&
+            UISettings::values.perf_overlay_low.GetValue());
 }
 
 double Seconds(Clock::duration time) {
@@ -118,6 +132,7 @@ Picture Saved() {
 }
 
 void Apply(const Picture& picture) {
+    EmberHistory::NextIs(Ember::SettingsHistory::By::AdaptiveTuning);
     auto& values = Settings::values;
     FritchiiMaxResolution::Save(picture.max_resolution);
     values.oot_anti_aliasing.SetValue(picture.anti_aliasing);
@@ -236,6 +251,22 @@ void StopMeasuring() {
     InputTimer().stop();
     Common::FrameSamples::g_presents.SetWanted(false);
     Common::FrameBudget::SetSampled(false);
+}
+
+Ember::PlayReport PartStart(const QWidget* window,
+                            const std::vector<VkDeviceInfo::Record>& records) {
+    Ember::PlayReport start;
+    start.when = QDateTime::currentSecsSinceEpoch();
+    start.goal_ms = WantedMs(EmberSetup::ReadFacts(window, records).refresh_hz);
+    start.settings = EmberSettings::Picture();
+    return start;
+}
+
+void EndPart(Running& run) {
+    Ember::PlayReport report = run.collector.Report(run.start.goal_ms);
+    report.when = run.start.when;
+    report.settings = std::move(run.start.settings);
+    run.parts.push_back(std::move(report));
 }
 
 Decision DecideNow(const History& history, const Ember::Facts& facts) {
@@ -380,8 +411,9 @@ bool Undo(History& history) {
 
 } // Anonymous namespace
 
-void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building) {
-    if (!Wanted()) {
+void Tick(const QWidget* window, const std::vector<VkDeviceInfo::Record>& records,
+          int shaders_building) {
+    if (!Measuring()) {
         if (std::exchange(g_run.on, false)) {
             StopMeasuring();
         }
@@ -396,17 +428,20 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
         const bool dlss = Dlss(records);
         g_run.rung = SavedRung(g_run.picture, dlss);
         g_run.key = Key(g_run.picture, dlss);
+        g_run.start = PartStart(window, records);
         g_run.last = now;
         g_run.input.Start(Now());
         InputTimer().start();
         presents.SetWanted(true);
-        static_cast<void>(presents.Drain(g_run.gaps));
+        static_cast<void>(presents.Drain(g_run.gaps, &g_run.slow));
         return;
     }
     if (!g_run.key.ends_with(LiveKey())) {
         // 60 / 30, high refresh or docked switched while playing: measured from here on.
         const size_t live = g_run.key.find("fps30=");
         g_run.key = g_run.key.substr(0, live) + LiveKey();
+        EndPart(g_run);
+        g_run.start = PartStart(window, records);
         g_run.collector.Reset();
         g_run.tick = 0;
         g_run.rung = SavedRung(g_run.picture, Dlss(records));
@@ -419,7 +454,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
     Ember::Tick tick;
     tick.seconds = Seconds(now - g_run.last);
     g_run.last = now;
-    tick.lost = !presents.Drain(g_run.gaps);
+    tick.lost = !presents.Drain(g_run.gaps, &g_run.slow);
     tick.paused = QtCommon::system->IsPaused();
     const auto& notify = QtCommon::system->GPU().ShaderNotify();
     // A warm-up may have work left for the whole session, but builds only when it may.
@@ -429,7 +464,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
     tick.idle_seconds = g_run.input.IdleSeconds(Now());
     tick.odd_speed = !Settings::SpeedLimitEnabled() || Settings::SpeedLimit() != 100;
 
-    // The card is timed for a part of each block only: on in its first tick, read from the second
+    // The card and the threads are timed for a part of each block only: on in its first tick, read from the second
     // to the fourth, so that submissions under way at both ends even out.
     namespace Budget = Common::FrameBudget;
     switch (g_run.tick++ % Ember::Collector::BlockTicks) {
@@ -439,6 +474,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
     case 1:
         g_run.gpu_ns = Budget::GpuBusyNs();
         g_run.gpu_since = now;
+        static_cast<void>(Budget::BusiestThread(g_run.threads));
         break;
     case 3: {
         const u64 busy = Budget::GpuBusyNs() - g_run.gpu_ns;
@@ -446,6 +482,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
         if (busy != 0 && wall > 0) {
             tick.gpu_busy = std::min(1.0, static_cast<double>(busy) / wall);
         }
+        tick.cpu_busy = Budget::BusiestThread(g_run.threads);
         Budget::SetSampled(false);
 #ifdef _WIN32
         double used = 0;
@@ -460,7 +497,7 @@ void Tick(const std::vector<VkDeviceInfo::Record>& records, int shaders_building
     default:
         break;
     }
-    g_run.collector.Add(tick, g_run.gaps);
+    g_run.collector.Add(tick, g_run.gaps, g_run.slow);
 
     if (PlaytestSeconds() != 0 && !g_run.playtest_done &&
         g_run.collector.ActiveSeconds() >= PlaytestSeconds()) {
@@ -486,12 +523,27 @@ QString PlaytestText() {
         .arg(clock(static_cast<int>(g_run.collector.ActiveSeconds())), clock(PlaytestSeconds()));
 }
 
+LiveResult Live() {
+    if (!g_run.on) {
+        return {};
+    }
+    const double low_ms = g_run.collector.LowSoFarMs();
+    return {.on = true,
+            .low_fps = low_ms > 0 ? 1000.0 / low_ms : 0,
+            .state = g_run.collector.State()};
+}
+
 bool GameStopped(const QWidget* window, const std::vector<VkDeviceInfo::Record>& records) {
     if (!std::exchange(g_run.on, false)) {
         return false;
     }
     StopMeasuring();
-    const Running run = std::exchange(g_run, Running{});
+    Running run = std::exchange(g_run, Running{});
+    EndPart(run);
+    EmberReport::Keep(std::move(run.parts));
+    if (!Wanted()) {
+        return false;
+    }
     const Ember::Facts facts = EmberSetup::ReadFacts(window, records);
     Ember::Session session = run.collector.Finish();
     session.rung = run.rung;
