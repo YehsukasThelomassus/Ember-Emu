@@ -164,10 +164,8 @@ Input MouseInput::ReadKeys(const Host& h, u32 now) {
     if (h.keys_are_game) { // the keyboard: one button may have a second key, and Alt+Tab is no Tab
         if (h.second_a && Down(keys.f)) in.pad |= PadA;
         if (in.alt) in.pad = 0;
-    } else if (in.pad & PadA) {
-        // An analog keyboard in its game profile sends Shift only as the gamepad's A, so Shift+Esc
-        // would arrive as Esc alone.
-        in.shift = true;
+    } else {
+        in.shift |= ShiftOnPad(pad);
     }
     // Y from the left click means A in conversations; Y from a controller stays Y.
     if (Down(LeftButton())) left_seen = now ? now : 1;

@@ -38,6 +38,7 @@ void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogS
     constexpr Button sticks = Button::StickLLeft | Button::StickLUp | Button::StickLRight |
                               Button::StickLDown | Button::StickRLeft | Button::StickRUp |
                               Button::StickRRight | Button::StickRDown;
+    const bool walking = std::abs(left.x) > 16000 || std::abs(left.y) > 16000;
     PublishPad({
         .pad = bit(Button::A, PadA) | bit(Button::X, PadX) | bit(Button::Plus, PadPlus) |
                bit(Button::Minus, PadMinus) | bit(Button::L, PadL) | bit(Button::R, PadR) |
@@ -45,7 +46,8 @@ void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogS
                bit(Button::Left, PadDLeft) | bit(Button::Right, PadDRight),
         .attack = held(Button::Y),
         .aim = held(Button::ZR),
-        .used = True(buttons.raw & ~sticks) || std::abs(left.x) > 16000 || std::abs(left.y) > 16000,
+        .used = True(buttons.raw & ~sticks) || walking,
+        .walking = walking,
     });
     const auto over = GetOverride();
     if (!over) {

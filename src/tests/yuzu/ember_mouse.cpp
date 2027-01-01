@@ -457,6 +457,9 @@ TEST_CASE("Mouse: a stuck input thread holds nothing down", "[ember_mouse]") {
     PublishPad({.pad = PadA});
     CHECK(ReadPad().packet == packet);
     PublishPad({});
+    CHECK(ShiftOnPad({.pad = PadA}));
+    CHECK_FALSE(ShiftOnPad({.pad = PadA, .walking = true})); // sprinting: Esc is the menu
+    CHECK_FALSE(ShiftOnPad({.pad = PadX}));
     CHECK(ReadPad().packet == packet + 1);
 }
 

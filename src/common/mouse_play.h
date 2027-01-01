@@ -295,9 +295,15 @@ struct PadSeen {
     bool attack{};     ///< Y
     bool aim{};        ///< ZR
     bool used{};       ///< any button, or the left stick past half way
+    bool walking{};    ///< the left stick past half way
     u32 packet{};      ///< grows with every change
 };
 void PublishPad(PadSeen pad);
 [[nodiscard]] PadSeen ReadPad();
+/// An analog keyboard in its game profile sends Shift only as the gamepad's A. Not while walking:
+/// there Shift sprints, and Esc means the menu, not "quit".
+[[nodiscard]] constexpr bool ShiftOnPad(const PadSeen& pad) {
+    return (pad.pad & PadA) && !pad.walking;
+}
 
 } // namespace Common::MousePlay

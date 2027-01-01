@@ -625,7 +625,7 @@ void PublishPad(PadSeen pad) {
     std::scoped_lock lock{g_mutex};
     pad.packet = g_pad.packet;
     if (pad.pad != g_pad.pad || pad.attack != g_pad.attack || pad.aim != g_pad.aim ||
-        pad.used != g_pad.used) {
+        pad.used != g_pad.used || pad.walking != g_pad.walking) {
         ++pad.packet;
     }
     g_pad = pad;
