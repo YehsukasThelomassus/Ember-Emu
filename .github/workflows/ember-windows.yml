@@ -38,7 +38,7 @@ on:
       - "tools/ember/**"
       - "tools/windows/**"
       - "cpmfile.json"
-      - "lichii-windows.profdata"
+      - "*-windows.profdata"
       - ".github/workflows/ember-windows.yml"
 
   pull_request:
@@ -186,9 +186,9 @@ jobs:
           path: |
             D:/a/Lichii/Lichii/.ccache
             D:/a/Lichii/Lichii/.lto-cache
-          key: ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('lichii-windows.profdata') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('*-windows.profdata') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('lichii-windows.profdata') }}-
+            ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('*-windows.profdata') }}-
 
       - name: Configure
         env:
@@ -207,8 +207,12 @@ jobs:
           if [ "$PGO_TRAIN" = true ]; then
             src_flags+=" -fprofile-generate -fprofile-update=atomic"
           else
-            test -s lichii-windows.profdata
-            src_flags+=" -fprofile-use=$SRC/lichii-windows.profdata"
+            # Ember's own profile, trained on this tree, once there is one (docs/ember/PROFILE.md).
+            profile=lichii-windows.profdata
+            if [ -e ember-windows.profdata ]; then profile=ember-windows.profdata; fi
+            test -s "$profile"
+            echo "Profile: $profile" | tee -a "$GITHUB_STEP_SUMMARY"
+            src_flags+=" -fprofile-use=$SRC/$profile"
             src_flags+=" -mllvm -pgo-warn-missing-function -mllvm -no-pgo-warn-mismatch-comdat-weak=false"
             src_flags+=" -Wno-error=profile-instr-out-of-date -Wno-error=profile-instr-unprofiled -Wno-error=backend-plugin"
           fi

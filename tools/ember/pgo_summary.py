@@ -50,7 +50,7 @@ def main():
     with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
         c = count(f, only)
     print("### PGO profile match\n")
-    print("The profile was trained on Lichii, not on this tree. Functions without a match are compiled "
+    print("Which profile was used: docs/ember/PROFILE.md. Functions without a match are compiled "
           "as in a build without PGO.\n")
     print("| Functions | Count |\n| --- | ---: |")
     print(f"| Profile discarded, code changed since training | {c['mismatch']} |")
