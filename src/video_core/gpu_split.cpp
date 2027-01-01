@@ -608,16 +608,15 @@ void GpuSplit::WaitForSpace(size_t words) {
     Publish();
     const Common::LowEndSim::CpuWaitScope sim_wait;
     Nx2Profile::Scope scope{Nx2Profile::Zone::SplitDrain};
+    const u64 target = write_position + words - RingWords;
     for (u32 spins = 0;; ++spins) {
         consumed_cache = PlayedNow(std::memory_order_acquire);
-        if (write_position + words - consumed_cache <= RingWords) {
+        if (consumed_cache >= target) {
             return;
         }
-        if (spins < 4096) {
-            Pause();
-        } else {
-            std::this_thread::yield();
-        }
+        // Sleeps after the spins (Lichii #2237): a full ring means the back is far behind, and the
+        // front yielding until there is room kept a whole core busy meanwhile.
+        Backoff(spins, target, false);
     }
 }
 
