@@ -821,14 +821,21 @@ Instance Instance::Create(u32 version, Span<const char*> layers, Span<const char
 #else
     constexpr VkFlags ci_flags{};
 #endif
-    // DO NOT TOUCH, breaks RNDA3!!
-	// Don't know why, but gloom + yellow line glitch appears
+    // The name stays. AMD's Windows driver has a profile for exactly this pair of names and offers
+    // the 24-bit depth formats only with it (RX 6950 XT, driver 26.12.1: nothing else that Vulkan
+    // reports differs). Under another name depth becomes 32-bit float, where a game's depth bias
+    // means something else: yuzu noted glitches in gloom and yellow lines on RDNA3 and did not know
+    // the reason. See Image::PackedDepthStencilHostFormat for what the profile gets wrong.
+    // FRITCHII_VK_APP_NAME: another name, to measure what the profile does.
+    const char* const other_name = std::getenv("FRITCHII_VK_APP_NAME");
+    const char* const name =
+        other_name != nullptr && other_name[0] != '\0' ? other_name : "yuzu Emulator";
     const VkApplicationInfo application_info{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pNext = nullptr,
-        .pApplicationName = "yuzu Emulator",
+        .pApplicationName = name,
         .applicationVersion = VK_MAKE_VERSION(1, 3, 0),
-        .pEngineName = "yuzu Emulator",
+        .pEngineName = name,
         .engineVersion = VK_MAKE_VERSION(1, 3, 0),
         .apiVersion = VK_API_VERSION_1_3,
     };
