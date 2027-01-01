@@ -240,6 +240,19 @@ void AppletManager::CreateAndInsertByFrontendAppletParameters(
     m_cv.notify_all();
 }
 
+void AppletManager::DropPendingProcess() {
+    std::unique_ptr<Process> process;
+    {
+        // Not waited for: AM holds the lock while it takes the process, so it is gone then.
+        std::unique_lock lk{m_lock, std::try_to_lock};
+        if (!lk.owns_lock() || !m_pending_process) {
+            return;
+        }
+        process = std::move(m_pending_process);
+    }
+    LOG_INFO(Service_AM, "Releasing the application process AM never started");
+}
+
 void AppletManager::RequestExit() {
     std::scoped_lock lk{m_lock};
     if (m_window_system) {
@@ -269,6 +282,10 @@ void AppletManager::SetWindowSystem(WindowSystem* window_system) {
     m_docked = Settings::IsDockedMode();
 
     m_cv.wait(lk, [&] { return m_pending_process != nullptr; });
+    if (m_system.IsShuttingDown() && !m_system.IsPoweredOn()) {
+        // The stop waits for AM to start, but the game must not. DropPendingProcess releases it.
+        return;
+    }
 
     if (Settings::values.enable_overlay && m_window_system->GetOverlayDisplayApplet() == nullptr) {
         if (auto overlay_process = CreateProcess(m_system, static_cast<u64>(AppletProgramId::OverlayDisplay), 0, 0)) {
