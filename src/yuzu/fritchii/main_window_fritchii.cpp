@@ -3,7 +3,11 @@
 // MainWindow's Fritchii setup, kept out of main_window.cpp so merges stay clean. It runs
 // once at the end of the constructor and does nothing in a build without the Fritchii look.
 
+#include <algorithm>
+
+#include <QAction>
 #include <QApplication>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QStatusBar>
@@ -14,6 +18,7 @@
 #include "qt_common/util/game.h"
 #include "ui_main.h"
 #include "yuzu/fritchii/ember_adaptive.h"
+#include "yuzu/fritchii/ember_report_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
 #include "yuzu/fritchii/game_controls.h"
@@ -67,6 +72,19 @@ void MainWindow::SetUpFritchiiUi() {
                      OnSaveConfig();
                  }
              }});
+
+    // Ember's own entries, put in here to leave RestructureMenus alone.
+    auto* report = new QAction(tr("Performance &Report..."), this);
+    connect(report, &QAction::triggered, this, [this] {
+        if (EmberReport::ShowWindow(this, emulation_running || boot_in_progress)) {
+            OnSaveConfig();
+        }
+    });
+    // After Auto Setup and Adaptive Tuning, before the first separator.
+    const QList<QAction*> tools = ui->menu_Tools->actions();
+    const auto separator =
+        std::ranges::find_if(tools, [](const QAction* action) { return action->isSeparator(); });
+    ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, report);
 
     // "What's new" once per version after an update, when nothing else is on screen: no other
     // dialog (first-launch question, update offer, restart note) and no game running.

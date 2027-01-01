@@ -5,20 +5,18 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
-#include <numeric>
 #include <utility>
+
+#include "yuzu/fritchii/ember_text.h"
 
 namespace Ember {
 namespace {
 
 using AA = Settings::OotAntiAliasing;
+using namespace Text;
 
 // Judge's thresholds.
-constexpr double LeastSeconds = 300;
-constexpr u32 LeastFrames = 9000;
-constexpr double MostShaderShare = 0.25;
 constexpr double SlowFactor = 1.2;      ///< 1% low under 50 fps at 60, under 25 at 30
 constexpr double SmoothFactor = 1.1;    ///< 1% low of at least 54.5 fps at 60
 constexpr double GpuLimited = 0.90;     ///< busy share from which the card sets the pace
@@ -91,86 +89,6 @@ std::string BlockName(const Decision& decision) {
     return decision.step == Step::Thirty ? std::string{"30fps"}
                                          : BlockName(decision.from, decision.to);
 }
-
-/// Nearest rank on doubles; -1 when empty.
-double Rank(std::vector<double> values, double share) {
-    if (values.empty()) {
-        return -1;
-    }
-    std::sort(values.begin(), values.end());
-    const auto rank = static_cast<size_t>(std::ceil(share * static_cast<double>(values.size())));
-    return values[std::clamp<size_t>(rank, 1, values.size()) - 1];
-}
-
-// ---- Text (no locale: a comma as the decimal mark must not end up in the file) ----
-
-std::string Clean(std::string_view text) {
-    std::string out{text};
-    std::erase_if(out, [](char c) { return c == '|' || c == '\n' || c == '\r'; });
-    return out;
-}
-
-void Put(std::string& out, std::string_view text) {
-    out += '|';
-    out += Clean(text);
-}
-void Put(std::string& out, double value) {
-    char buffer[64];
-    const auto end = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::fixed, 4);
-    Put(out, end.ec == std::errc{} ? std::string_view{buffer, end.ptr} : std::string_view{"0"});
-}
-template <typename T>
-    requires std::is_integral_v<T>
-void Put(std::string& out, T value) {
-    Put(out, std::string_view{std::to_string(static_cast<s64>(value))});
-}
-
-/// The fields of one line, read in the order they were put.
-class Fields {
-public:
-    explicit Fields(std::string_view line) : rest{line} {}
-
-    std::string_view Text() {
-        if (done) {
-            ok = false;
-            return {};
-        }
-        const size_t end = rest.find('|');
-        const std::string_view field = rest.substr(0, end);
-        done = end == std::string_view::npos;
-        rest = done ? std::string_view{} : rest.substr(end + 1);
-        return field;
-    }
-    template <typename T>
-    T Number() {
-        const std::string_view text = Text();
-        T value{};
-        const auto end = std::from_chars(text.data(), text.data() + text.size(), value);
-        ok = ok && end.ec == std::errc{} && end.ptr == text.data() + text.size();
-        if constexpr (std::is_floating_point_v<T>) {
-            ok = ok && std::isfinite(value);
-        }
-        return value;
-    }
-    template <typename E>
-    E Enum(u32 count) {
-        const u32 value = Number<u32>();
-        ok = ok && value < count;
-        return ok ? static_cast<E>(value) : E{};
-    }
-    bool Flag() {
-        return Number<u32>() != 0;
-    }
-    /// Every field was there and valid, and none is left.
-    [[nodiscard]] bool Whole() const {
-        return ok && done;
-    }
-
-private:
-    std::string_view rest;
-    bool ok = true;
-    bool done = false;
-};
 
 void PutPicture(std::string& out, const Picture& picture) {
     Put(out, u32{picture.max_resolution});
@@ -277,136 +195,6 @@ double PixelRatio(Rung from, Rung to) {
     const double a = Lines(from);
     const double b = Lines(to);
     return a == 0 || b == 0 ? 0 : (b * b) / (a * a);
-}
-
-double Percentile(std::span<const u32> sorted, double share) {
-    if (sorted.empty()) {
-        return 0;
-    }
-    const auto rank = static_cast<size_t>(std::ceil(share * static_cast<double>(sorted.size())));
-    return sorted[std::clamp<size_t>(rank, 1, sorted.size()) - 1];
-}
-
-void InputWatch::Start(double now) {
-    *this = InputWatch{};
-    held_since = last_used = now;
-}
-
-void InputWatch::Note(double now, u64 state) {
-    if (state != held) {
-        held = state;
-        held_since = last_used = now; // letting go counts too
-    } else if (state != 0 && now - held_since < StuckSeconds) {
-        last_used = now;
-    }
-}
-
-void Collector::Reset() {
-    *this = Collector{};
-}
-
-void Collector::Add(const Tick& tick, std::span<const u32> tick_gaps) {
-    const u32 block = ticks++ / BlockTicks;
-    if (!tick.paused) {
-        played += tick.seconds;
-        shader_seconds += tick.shaders ? tick.seconds : 0;
-    }
-    const bool stalled =
-        tick_gaps.empty() ||
-        std::ranges::any_of(tick_gaps, [](u32 gap) { return gap >= LoadingGapUs; });
-    const bool left_alone = tick.idle_seconds > StillSeconds;
-    if (!tick.paused) {
-        (left_alone ? still : active) += left_alone || !stalled ? tick.seconds : 0;
-    }
-    if (tick.paused || tick.shaders || tick.odd_speed || tick.lost || stalled) {
-        holding = false;
-        settle = SettleTicks;
-        return;
-    }
-    if (settle > 0) {
-        --settle;
-        return;
-    }
-    if (played <= LeadInSeconds || left_alone) {
-        return;
-    }
-    if (holding && gaps.size() + held.size() <= MostFrames) {
-        const size_t begin = gaps.size();
-        gaps.insert(gaps.end(), held.begin(), held.end());
-        parts.push_back({begin, gaps.size(), held_tick.seconds, held_tick.gpu_busy, held_block});
-        if (held_tick.vram_left_gb >= 0) {
-            vram_left.push_back(held_tick.vram_left_gb);
-            ++vram_readings;
-            vram_tight += held_tick.vram_left_gb < held_tick.vram_total_gb / 20 ? 1 : 0;
-        }
-    }
-    held.assign(tick_gaps.begin(), tick_gaps.end());
-    held_tick = tick;
-    held_block = block;
-    holding = true;
-}
-
-Session Collector::Finish() const {
-    Session session;
-    session.played_seconds = played;
-    session.shader_seconds = shader_seconds;
-    session.still_seconds = still;
-
-    // The busy share of each block, and the usual load.
-    std::vector<std::pair<u32, double>> blocks;
-    for (size_t i = 0; i < parts.size();) {
-        const u32 block = parts[i].block;
-        double sum = 0;
-        u32 readings = 0;
-        for (; i < parts.size() && parts[i].block == block; ++i) {
-            if (parts[i].gpu_busy >= 0) {
-                sum += parts[i].gpu_busy;
-                ++readings;
-            }
-        }
-        if (readings != 0) {
-            blocks.emplace_back(block, sum / readings);
-        }
-    }
-    std::vector<double> shares;
-    for (const auto& [block, share] : blocks) {
-        shares.push_back(share);
-    }
-    const double menu_below = MenuShare * Rank(shares, 0.75); // negative without readings
-    const auto is_menu = [&](u32 block) {
-        const auto it = std::ranges::lower_bound(blocks, block, {}, &std::pair<u32, double>::first);
-        return it != blocks.end() && it->first == block && it->second < menu_below;
-    };
-
-    std::vector<u32> clean;
-    clean.reserve(gaps.size());
-    for (const Part& part : parts) {
-        if (is_menu(part.block)) {
-            session.menu_seconds += part.seconds;
-            continue;
-        }
-        clean.insert(clean.end(), gaps.begin() + static_cast<std::ptrdiff_t>(part.begin),
-                     gaps.begin() + static_cast<std::ptrdiff_t>(part.end));
-        session.clean_seconds += part.seconds;
-    }
-    if (clean.empty()) {
-        return session;
-    }
-    std::erase_if(shares, [menu_below](double share) { return share < menu_below; });
-    session.gpu_busy = Rank(shares, 0.75);
-    session.gpu_busy_high = Rank(shares, 0.90);
-    session.vram_left_gb = Rank(vram_left, 0.5);
-    session.vram_tight =
-        vram_readings == 0 ? 0 : static_cast<double>(vram_tight) / static_cast<double>(vram_readings);
-
-    std::ranges::sort(clean);
-    session.frames = static_cast<u32>(clean.size());
-    session.mean_ms = static_cast<double>(std::accumulate(clean.begin(), clean.end(), u64{})) /
-                      static_cast<double>(clean.size()) / 1000.0;
-    session.p50_ms = Percentile(clean, 0.50) / 1000.0;
-    session.p99_ms = Percentile(clean, 0.99) / 1000.0;
-    session.p999_ms = Percentile(clean, 0.999) / 1000.0;
-    return session;
 }
 
 Verdict Judge(const Session& session) {

@@ -195,10 +195,11 @@ QDialog#FritchiiOcclPrompt QPushButton {
     font-size: 15px;
     font-weight: 500;
 }
-/* Ember Auto Setup and Adaptive Tuning (fritchii/ember_setup.cpp, ember_adaptive.cpp) */
-QDialog#EmberSetup, QDialog#EmberTuning { background: #111113; }
+/* Ember's windows (fritchii/ember_setup.cpp, ember_adaptive.cpp, ember_report_window.cpp) */
+QDialog#EmberSetup, QDialog#EmberTuning, QDialog#EmberReport { background: #111113; }
 QDialog#EmberSetup QRadioButton { font-size: 17px; font-weight: 500; color: #ececf1; }
-QDialog#EmberSetup QPushButton, QDialog#EmberTuning QPushButton {
+QDialog#EmberSetup QPushButton, QDialog#EmberTuning QPushButton,
+QDialog#EmberReport QPushButton {
     min-height: 40px;
     padding: 0 28px;
     border-radius: 8px;

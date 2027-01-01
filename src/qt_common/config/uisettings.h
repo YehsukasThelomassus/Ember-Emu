@@ -166,6 +166,8 @@ struct Values {
     Setting<std::string> ember_setup{linkage, {}, "ember_setup", Category::Ui};
     // Ember Adaptive Tuning (yuzu/fritchii/ember_adaptive.cpp): empty suggests, "auto" or "off".
     Setting<std::string> ember_tuning{linkage, {}, "ember_tuning", Category::Ui};
+    // Tools > Performance Report (yuzu/fritchii/ember_report_window.cpp): keeps a session's numbers.
+    Setting<bool> ember_report{linkage, true, "ember_report", Category::Ui};
 
     // Linux/MinGW may support (requires libdl support)
     SwitchableSetting<bool> enable_gamemode{linkage,

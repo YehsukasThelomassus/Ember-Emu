@@ -5923,7 +5923,7 @@ void MainWindow::UpdateStatusBar() {
     auto& shader_notify = QtCommon::system->GPU().ShaderNotify();
     const int shaders_building = shader_notify.ShadersBuilding();
     if (IsOotRunning()) {
-        EmberAdaptive::Tick(vk_device_records, shaders_building);
+        EmberAdaptive::Tick(this, vk_device_records, shaders_building);
         if (const QString playtest = EmberAdaptive::PlaytestText(); !playtest.isEmpty()) {
             tas_label->setText(playtest);
         }

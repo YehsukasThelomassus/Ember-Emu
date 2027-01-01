@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 
 #include "common/common_types.h"
 
@@ -19,6 +20,8 @@
 // Take, from the overlay about once a second, returns busy shares of the wall time since the
 // previous Take; times the frame time they are milliseconds per frame.
 namespace Common::FrameBudget {
+
+inline constexpr size_t MaxThreads = 32;
 
 enum class Group : u8 { Front, Back, Render, Game, Count };
 inline constexpr size_t Groups = static_cast<size_t>(Group::Count);
@@ -79,6 +82,18 @@ struct Sample {
 
 /// Busy shares since the previous call. One caller (the overlay, on the UI thread).
 [[nodiscard]] Sample Take();
+
+/// The threads at one moment, for a second reader with windows of its own (Take keeps its own).
+struct ThreadMarks {
+    std::chrono::steady_clock::time_point wall{};
+    u64 tsc{};
+    bool cycles{};
+    std::array<u64, MaxThreads> last{};
+    std::array<u32, MaxThreads> serial{}; ///< 0 = none; a slot can go to another thread
+};
+/// The share of one processor core the busiest thread used since the last call with `marks`, -1
+/// for the first one. From the UI thread, now and then: it reads every thread's CPU time.
+[[nodiscard]] double BusiestThread(ThreadMarks& marks);
 
 /// Forgets the previous Take, so the next one starts a new window (after a pause or a hide).
 void Reset();
