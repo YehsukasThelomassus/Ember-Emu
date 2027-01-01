@@ -171,7 +171,8 @@ std::vector<u32> EmitRoutedGlobals(Stage stage, const char* mode) {
     Program fixture;
     fixture.program.stage = stage;
     auto& info = fixture.program.info;
-    info.used_storage_buffer_types = IR::Type::U32;
+    // All three, as CollectShaderInfoPass sets them for a global access: each has its helpers.
+    info.used_storage_buffer_types = IR::Type::U32 | IR::Type::U32x2 | IR::Type::U32x4;
     info.storage_buffers_descriptors = {{0, 0x340, 1, true}, {0, 0x400, 1, true}};
     info.nvn_buffer_base = 0x310;
     info.nvn_buffer_used.set(3);
