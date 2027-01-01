@@ -33,11 +33,11 @@
 <section class="hero">
   <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <img class="flame" src="ember.svg" alt="" width="150" height="150">
-  <h1>Built for one kind of PC. Yours, if it's red.</h1>
+  <h1>Ember for Radeon.</h1>
   <p class="lead">Ember is a Switch and Switch 2 emulator for Windows 11 with AMD Radeon graphics: an unofficial build based on Fritchii 6.5 that sets itself up, plays with mouse and keyboard, and shows you how it really runs.</p>
   <p class="actions">
-    <a class="button" href="__DOWNLOAD__">Download for Windows</a>
-    <a class="quiet" href="https://github.com/__REPO__/releases">All files and checksums</a>
+    <a class="button" href="__DOWNLOAD__">Windows releases</a>
+    <a class="quiet" href="https://yehsukasthelomassus.github.io/ember/">Controls guide</a>
   </p>
   <p class="fine">__VERSION__ Free, open source, no ads, no tracking.</p>
 </section>
@@ -74,11 +74,19 @@
   <p>On NVIDIA or Intel graphics, use the official Fritchii or Lichii. They are made for those cards, too.</p>
 </section>
 
+<section aria-labelledby="controls">
+  <h2 id="controls">Make the camera feel right</h2>
+  <p>In Ocarina of Time 2.0.0, open <b>Tools → Mouse and Keyboard</b>. Try the built-in layout, 14 sensitivity steps and motion aiming.</p>
+  <p>Start with Ember’s input settings. If you play on a related build, choose the one tool that fits your setup. Keep a backup of your profile.</p>
+  <details><summary>Mouse aim on Fritchii</summary><p>Hold the right button to aim and adjust sensitivity while playing. Check supported versions in <a href="https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera">Mouse Camera</a>.</p></details>
+  <details><summary>Custom keys on Lichii</summary><p>Match the prompts to your keyboard. Try stick mode before experimental native movement. See <a href="https://github.com/YehsukasThelomassus/oot-lichii-keyboard-mouse">Keyboard &amp; Mouse</a> for upstream credits and setup.</p></details>
+  <p><a href="https://yehsukasthelomassus.github.io/ember/">Compare all three paths</a> · <a href="https://yehsukasthelomassus.github.io/">More projects</a></p>
+</section>
 <section aria-labelledby="install">
   <h2 id="install">Three steps</h2>
   <ol class="steps">
-    <li><h3>Run the installer</h3><p>Or unpack the zip into a new folder. The zip is under "All files and checksums".</p></li>
-    <li><h3>Get past the blue box</h3><p>Windows doesn't know us, so it warns you. Choose <b>More info</b>, then <b>Run anyway</b>. <a href="#signed">Why it does that</a></p></li>
+    <li><h3>Check availability</h3><p>Use a published Windows build. When there is no release yet, the project is a source preview.</p></li>
+    <li><h3>Verify your copy</h3><p>Check the source, checksum and build provenance. <a href="#signed">Read the verification guide</a> before running anything.</p></li>
     <li><h3>Answer one question</h3><p>Auto Setup does the rest. Coming from Fritchii, Lichii or Eden? Ember copies your settings and saves if you ask it to. The old folder is never changed.</p></li>
   </ol>
   <p>You need games and keys from your own console. We don't have them and can't help you find them.</p>
@@ -90,15 +98,15 @@
     <li><h3>Less work in the processor emulation</h3><p>Two common estimate instructions take a short path: 8.6 to 2.7&nbsp;ns and 7.2 to 3.5&nbsp;ns per call.</p><p class="proof">Measured in a synthetic test on a Ryzen 7 5700X3D, with identical results for 18.4 billion inputs. Not measured in games.</p></li>
     <li><h3>Fewer graphics card barriers</h3><p>Games that copy command lists on the graphics card now wait once per batch, not once per copy.</p><p class="proof">Reviewed. In use in Lichii since December 2026. Not measured on AMD.</p></li>
     <li><h3>Closing works</h3><p>Closing a game while its shaders are being prepared could hang for good. And switching the monitor off could end the game. Both are fixed.</p><p class="proof">Both faults were found and explained on a Radeon RX 6950 XT. The fixes for the hang come from Lichii.</p></li>
-    <li><h3>Built for these processors</h3><p>AVX2, tuned for Zen 3, optimized across files and with a recorded profile.</p><p class="proof">Not compared with the official 6.5 package, which was built with a profile of its own.</p></li>
+    <li><h3>Built for these processors</h3><p>AVX2, tuned for Zen 3, optimized across files and with a recorded profile.</p><p class="proof">The profile was recorded from Ember in Ocarina of Time. The first comparison below used it.</p></li>
   </ul>
-  <p class="note"><b>No frame rate promises.</b> Nobody has compared Ember with Fritchii 6.5 in a game yet. When somebody does, the numbers go here, good or bad.</p>
+  <p class="note"><b>First comparison with Fritchii 6.5: 102.7 against 96.3 frames per second.</b> That is 6.8&nbsp;% more, and Ember was ahead in all four pairs. It is preliminary: one place in Ocarina of Time on one PC (Ryzen 7 5700X3D, Radeon RX 6950 XT) that was not quiet. The 95&nbsp;% interval runs from 0 to 14&nbsp;%. Stutter is not settled, and first visits to an area, where Fritchii prepares shaders ahead, were not tested. <a href="https://github.com/__REPO__/blob/ember/docs/ember/RESULTS.md">Every pass and the method</a></p>
   <p><a href="https://github.com/__REPO__/blob/ember/docs/ember/PATCHES.md">Every change, its author and its evidence</a></p>
 </section>
 
 <section aria-labelledby="faq">
   <h2 id="faq">Questions</h2>
-  <details id="signed" open><summary>Why does Windows warn me?</summary><p>The files are not code-signed, because a certificate costs money every year. The warning means "unknown publisher", not "virus found". You can check the file yourself: compare its SHA-256 with the one on the release page, or prove with GitHub's own tool that it was built from the public code. <a href="https://github.com/__REPO__#checking-your-download">How to check</a></p></details>
+  <details id="signed" open><summary>Why does Windows warn me?</summary><p>Unsigned software can trigger a warning. Stop if verification fails or the origin is unclear. <a href="https://github.com/__REPO__#checking-your-download">How to check the file</a></p></details>
   <details><summary>Why does it stutter in new places?</summary><p>Shaders are built the first time a game needs them, and kept on disk after that. The official Fritchii 6.5 prepares many ahead with recipes that may not be used in other builds. So expect more stutter than there on a first visit.</p></details>
   <details><summary>It's too slow. What do I change first?</summary><p>If the graphics card is at 95&nbsp;% or more, lower the render height: FSR scales the picture back up. If it isn't, the processor is the limit, and a lower resolution won't help.</p></details>
   <details><summary>Will it touch my other emulator?</summary><p>No. Ember has its own folder. It reads another one only when you ask it to import, and then it copies.</p></details>

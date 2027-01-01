@@ -55,5 +55,6 @@ with AVX2.
 
 - **More stutter than the official Fritchii 6.5 the first time you see an area.** Its shader recipes may not be used in
   other builds. Shaders are kept on disk, so it gets smoother as you play.
-- Nobody has compared the frame rate with the official build yet, so we claim no gain.
+- A first comparison with the official 6.5 gave 6.8 % more frames per second in one place on one PC. It is preliminary:
+  see docs/ember/RESULTS.md.
 - The files are not code-signed, so Windows shows a warning on the first start.

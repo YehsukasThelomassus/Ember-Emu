@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center">A Nintendo Switch and Switch 2 emulator for Windows PCs with AMD Radeon graphics.<br>
 An unofficial build based on Fritchii 6.5.</p>
 <p align="center">
-<a href="../../releases/latest"><b>Download</b></a> ·
+<a href="../../releases"><b>Releases</b></a> ·
 <a href="https://yehsukasthelomassus.github.io/Ember-Emu/">Website</a> ·
 <a href="#troubleshooting">Troubleshooting</a> ·
 <a href="docs/ember/PATCHES.md">What we changed</a>
@@ -43,12 +43,26 @@ overlay and the first form of the settings backups come from Fritchii.
 
 Games, keys and firmware are not included, and we can't help you find them. Use only what you dumped from your own console.
 
+## One project, three control paths
+
+[Choose a setup](https://yehsukasthelomassus.github.io/ember/) · [Performance work](docs/ember/PATCHES.md)
+
+| Where you play | Start here | Focus |
+| --- | --- | --- |
+| Ember on Windows | **Tools → Mouse and Keyboard** | Camera, aiming and a ready-made layout, built in |
+| Fritchii or a supported Lichii build | [Mouse Camera](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) | Right-button aim, acceleration and sensitivity steps |
+| Lichii with remappable prompts | [Keyboard & Mouse](https://github.com/YehsukasThelomassus/oot-lichii-keyboard-mouse) | Layout editor, button hints and optional experimental native movement |
+
+**What’s integrated today.** Camera and keyboard are part of the emulator for Ocarina of Time 2.0.0. Choose **Tools → Mouse and Keyboard**. Input is opt-in. It includes a reversible layout, raw camera input, 14 speeds, optional acceleration and motion aiming. [Mouse tests](src/tests/yuzu/ember_mouse.cpp) and [input code](src/yuzu/fritchii/ember_mouse_input.cpp) live with the feature. Per-session performance reports and adaptive tuning are built in too. New work appears on [ember-next](https://github.com/YehsukasThelomassus/Ember-Emu/tree/ember-next) first. Check [published releases](../../releases) separately for availability.
+
+Use one input provider at a time. Keep a clean copy of your settings. An external helper's release applies to the builds it lists. The links do not certify every combination or install patches. For a useful comparison, include the emulator revision, control mode and a short repeatable movement. Omit game files, keys, paths and identifiers.
+
+Fritchii and Lichii supply the emulator lineage. The controls projects retain the original contributors and licence notices, including the work of joaobyss and exgde. Submit input-specific fixes to the matching repository so they remain useful independently.
+
 ## Install
 
-1. Download **`Ember-…-Setup.exe`** from the [latest release](../../releases/latest) and run it. (Or unpack
-   the `.zip` into a new folder: that copy works too.)
-2. Windows will probably show a blue **"Windows protected your PC"** box: choose **More info**, then **Run anyway**.
-   [Why, and how to check the file first](#checking-your-download).
+1. Check [published releases](../../releases). If none are available, this is a source preview. Wait for a tested build or use the build instructions below.
+2. [Verify the download](#checking-your-download) before running it. Stop if checks fail or Windows flags the file as unsafe.
 3. Start Ember and follow the first-run steps. If you already use Fritchii, Lichii or Eden, choose
    **Help > Import from Another Emulator Folder...** to copy your settings and saves. The other folder is never changed.
 
@@ -64,11 +78,12 @@ Games, keys and firmware are not included, and we can't help you find them. Use 
 | Closing a game while its shaders are still being prepared no longer hangs | The hang happened here in Ocarina of Time; its cause was found in the program's own stack report and fixed with Lichii's changes | Every way a game can hang |
 | A switched off monitor no longer ends the game (AMD's driver) | The driver's answer and the way around it, with a small test program on an RX 6950 XT | Other cards and drivers |
 | A game that gets stuck while closing no longer freezes the window for good | Tested by its author on Fritchii 5.8.4. In the hang above, the window closed after 70 seconds | |
-| Built for AVX2 processors, tuned for Zen 3, with link-time and profile-guided optimization | Every build reports how much of the profile fits | Speed against the official 6.5 package |
+| Built for AVX2 processors, tuned for Zen 3, with link-time and profile-guided optimization | Every build reports how much of the profile fits | Large, open areas; see the [first results](docs/ember/RESULTS.md) |
 
-**We do not claim that Ember is faster than Fritchii 6.5 in games.** Nobody has measured that yet. The official package
-was built with a private profile that fits its code better than the public one we use, so it may even be faster in
-places. If you compare the two in the same spot, please [tell us](../../issues/new/choose).
+**First comparison with Fritchii 6.5: 102.7 against 96.3 frames per second (+6.8 %), ahead in all four pairs.** This is
+preliminary: one easy place in *Ocarina of Time*, on one PC that was not quiet, with a 95 % interval from 0 to +14 %. Whether
+Ember stutters less is not settled. [Every pass, the method and the weak points](docs/ember/RESULTS.md). If you compare the two
+yourself, please [tell us](../../issues/new/choose), whatever comes out.
 
 **One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead. They belong to Frizti and may not
 be used in other builds, so Ember has none. Expect more stutter the first time you see an area. Shaders are kept on
@@ -104,8 +119,7 @@ Please don't take Ember's problems to Fritchii's or Lichii's authors.
 
 ## Checking your download
 
-Ember is **not code-signed**: a certificate costs money every year, and this is a free project. That is why Windows warns
-about it. The warning means "unknown publisher", not "virus found", and you should not take our word for that either:
+Windows can warn about an unsigned build. Verify the source and artifact independently before opening it.
 
 - **Compare the checksum.** In PowerShell, `Get-FileHash .\Ember-v1.0-Setup.exe` must show the value in the release's
   `SHA256SUMS.txt`.

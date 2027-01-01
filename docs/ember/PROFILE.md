@@ -10,7 +10,7 @@ A profile tells the compiler which code runs often (profile-guided optimization,
   the code that the short run did not reach.
 - **SHA-256:** `6a3a82f25503cb73002ef75203c6c2b54b4e6ed345b5257bf5f9da6abed09c31`
 - **Content:** function names and how often their parts ran. No game data, no paths or names from the PC it was trained on.
-- **Not measured yet:** whether it makes Ember as fast as the official Fritchii 6.5 package.
+- **First comparison** with the official Fritchii 6.5 package: [RESULTS.md](RESULTS.md).
 
 ## lichii-windows.profdata
 
