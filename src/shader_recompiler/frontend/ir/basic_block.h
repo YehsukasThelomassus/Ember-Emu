@@ -11,6 +11,7 @@
 #include <vector>
 #include <bit>
 #include <numeric>
+#include <boost/container/small_vector.hpp>
 #include <boost/intrusive/list.hpp>
 
 #include "common/common_types.h"
@@ -89,7 +90,7 @@ public:
     }
 
     /// The other variables the SSA pass tracks per block (predicates, flags, the indirect branch
-    /// target), by the pass's own slot numbers (EDEN_NX2_SSA_BLOCK_VALUES=1).
+    /// target), by the pass's own slot numbers (off with EDEN_NX2_SSA_BLOCK_VALUES=0).
     static constexpr size_t NumSsaOtherValues = 16;
     void SetSsaOtherValue(size_t slot, const Value& value) noexcept {
         ssa_other_values[slot] = value;
@@ -185,9 +186,9 @@ private:
     InstructionList instructions;
 
     /// Block immediate predecessors
-    std::vector<Block*> imm_predecessors;
+    boost::container::small_vector<Block*, 2> imm_predecessors;
     /// Block immediate successors
-    std::vector<Block*> imm_successors;
+    boost::container::small_vector<Block*, 2> imm_successors;
 
     /// Intrusively store the value of a register in the block.
     std::array<Value, NUM_REGS> ssa_reg_values;

@@ -13446,7 +13446,9 @@ void PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& fi
                   Common::FS::PathToUTF8String(temporary));
         return;
     }
-    file.exceptions(std::ifstream::failbit);
+    // badbit: what a full disk sets. Without it the loop below went on and the short file replaced
+    // the whole one.
+    file.exceptions(std::ios::failbit | std::ios::badbit);
     file.write(VULKAN_CACHE_MAGIC_NUMBER.data(), VULKAN_CACHE_MAGIC_NUMBER.size())
         .write(reinterpret_cast<const char*>(&cache_version), sizeof(cache_version));
 

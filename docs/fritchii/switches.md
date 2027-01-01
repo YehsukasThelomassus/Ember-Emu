@@ -8733,3 +8733,17 @@ ember_history). The copy before Reset to Defaults, a restore and Ember Auto Setu
 config/backups with qt-config.ini, frizti.ini, custom/*.ini and a note of what changed (ember-copy.ini); 6.5's backups
 there are listed too. Input profiles (config/input) are not part of a copy. Recent files, window layout, volume, game
 folders and favourites don't count as a change.
+
+### FRITCHII_JIT_SHORT_INTEGER
+
+Ember, boot, default 1 (from Lichii #4322; 0 = 6.5's code). x64 only: an add with a left shift by 1 to 3
+is one LEA, and adds, W register writes and zero extensions whose operand is still needed write a free
+register instead of pushing the operand to the stack. Exact: the guest sees the same results.
+- Synthetic guest loops, Ryzen 7 5700X3D, 6.5's shipped recompiler switches: 3-7% fewer ticks in four
+  loops, none in a fifth. Not measured in a game.
+
+### EDEN_NX2_SSA_BLOCK_VALUES
+
+Boot, default 1 in Ember (6.5: 0; Lichii always does it). The shader translator's SSA pass keeps the
+current value of each register in its block instead of in maps. Exact: the same SPIR-V, so the prepared
+pipelines stay valid. Synthetic: 12-18% less time from bytecode to SPIR-V.

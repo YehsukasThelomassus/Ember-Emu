@@ -185,6 +185,13 @@ bool Argument::IsInMemory(RegAlloc& reg_alloc) const noexcept {
     return HostLocIsSpill(*reg_alloc.ValueLocation(value.GetInst()));
 }
 
+bool Argument::IsLastUse(const RegAlloc& reg_alloc) const noexcept {
+    if (IsImmediate())
+        return true;
+    const auto loc = reg_alloc.ValueLocation(value.GetInst());
+    return loc && reg_alloc.hostloc_info[size_t(*loc)].IsLastUse();
+}
+
 void RegAlloc::Reset(std::bitset<32> new_gpr_order, std::bitset<32> new_xmm_order) noexcept {
     u32 regs = touched_regs;
     touched_regs = 0;

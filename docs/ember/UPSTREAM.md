@@ -26,6 +26,7 @@ The script lists new commits in the files we change. It changes nothing.
 2. `git cherry-pick -x <commit>`: this keeps the author and the origin.
 3. Check that it doesn't rely on an option or a commit that Ember lacks.
 4. Run the tests, and add a row to [PATCHES.md](PATCHES.md).
+5. Taken or not, add a row to the [registry](UPSTREAM_REGISTRY.md), so that nobody looks at it twice.
 
 ## Moving to a new Fritchii release
 
@@ -41,8 +42,10 @@ Lichii moves faster, but its render thread leaves out AMD's own Windows driver (
 when one of these is settled:
 
 - [#3405](https://github.com/zortos293/Lichii/pull/3405): render thread on AMD's Windows driver
-- [#4407](https://github.com/zortos293/Lichii/pull/4407): faster render thread
 - [#3393](https://github.com/zortos293/Lichii/issues/3393): FSR drops out on an RX 6950 XT
+
+[#4407](https://github.com/zortos293/Lichii/pull/4407), a faster render thread, was merged on December 31, 2026. Until #3405
+is merged too, AMD's Windows driver gets little of it.
 
 ## Moving to a newer Lichii base
 
@@ -64,6 +67,8 @@ So most of Ember is in files of its own and touches the emulator in few places. 
   `KProcess::GetOotMainCodeAddress` and the patch switch `setting_enabled` are missing there.
 - **Performance measurements.** The stutter counters (`common/nx2_hitch.*`, `common/frame_budget.*`) are Fritchii's.
 - **Patches taken from Lichii** are there already and simply go away.
+
+Feature by feature: the end of the [registry](UPSTREAM_REGISTRY.md).
 
 Before a move, compare both in the same scene: 30 seconds to warm up, 90 seconds measured, three runs each in the order A-B-B-A.
 Differences below 3% count as none.

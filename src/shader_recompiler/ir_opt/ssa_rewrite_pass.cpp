@@ -16,13 +16,14 @@
 //
 
 #include <deque>
-#include <map>
 #include <cstdlib>
 #include <span>
 #include "common/container/unordered_map.h"
 #include "common/hash.h"
 #include <variant>
 #include <vector>
+
+#include <boost/container/flat_map.hpp>
 
 #include "shader_recompiler/frontend/ir/basic_block.h"
 #include "shader_recompiler/frontend/ir/opcodes.h"
@@ -59,8 +60,8 @@ using Variant = std::variant<IR::Reg, IR::Pred, ZeroFlagTag, SignFlagTag, CarryF
 // TODO: majority of these require stable iterators, test with XC beforehand
 using ValueMap = std::unordered_map<IR::Block*, IR::Value>;
 
-// EDEN_NX2_SSA_BLOCK_VALUES=1 (the original "cheaper reads in the SSA rewrite", off by
-// default; read on the first translation, after nx2_switches.txt): predicates, flags and the
+// The original "cheaper reads in the SSA rewrite", on by default in Ember (off in Fritchii 6.5;
+// EDEN_NX2_SSA_BLOCK_VALUES=0 turns it off, read on the first translation): predicates, flags and the
 // indirect branch target are stored in the blocks like registers (IR::Block::SsaOtherValue)
 // instead of per-variable hash maps (a lookup, and an insertion on a miss, for every read of
 // one), and every read reuses one work stack instead of allocating its own. The ported change measured the
@@ -69,7 +70,7 @@ using ValueMap = std::unordered_map<IR::Block*, IR::Value>;
 bool SsaBlockValues() {
     static const bool enabled = [] {
         const char* value = std::getenv("EDEN_NX2_SSA_BLOCK_VALUES");
-        return value != nullptr && value[0] == '1';
+        return value == nullptr || value[0] != '0';
     }();
     return enabled;
 }
@@ -243,7 +244,7 @@ public:
     template <typename Type>
     IR::Value ReadVariable(Type variable, IR::Block* root_block) {
         // TODO: Windows commits sodoku if you use small_vector
-        // EDEN_NX2_SSA_BLOCK_VALUES=1: one stack for every read (allocating one per read was a
+        // With SsaBlockValues: one stack for every read (allocating one per read was a
         // heap allocation for each register a program reads). ReadVariable never runs inside
         // another ReadVariable (phi removal writes, it doesn't read), so it is free at entry.
         std::vector<ReadState> own_stack;
@@ -287,7 +288,12 @@ public:
                     IR::Inst* phi{&*block->PrependNewInst(block->begin(), IR::Opcode::Phi)};
                     phi->SetFlags(IR::TypeOf(UndefOpcode(variable)));
 
-                    incomplete_phis[block].insert_or_assign(variable, phi);
+                    auto& phis{incomplete_phis[block]};
+                    if (const auto it{phis.find(variable)}; it != phis.end()) {
+                        it->second = phi;
+                    } else {
+                        phis.emplace(variable, phi);
+                    }
                     stack.back().result = IR::Value{&*phi};
                 } else if (const std::span imm_preds = block->ImmPredecessors();
                            imm_preds.size() == 1) {
@@ -340,13 +346,15 @@ public:
     }
 
     void SealBlock(IR::Block* block) {
-        const auto it{incomplete_phis.find(block)};
-        if (it != incomplete_phis.end()) {
-            for (auto& pair : it->second) {
-                auto& variant{pair.first};
-                auto& phi{pair.second};
-                std::visit([&](auto& variable) { AddPhiOperands(variable, *phi, block); }, variant);
-            }
+        boost::container::flat_map<Variant, IR::Inst*> phis;
+        if (const auto it{incomplete_phis.find(block)}; it != incomplete_phis.end()) {
+            phis = std::move(it->second);
+            incomplete_phis.erase(it);
+        }
+        for (auto& pair : phis) {
+            auto& variant{pair.first};
+            auto& phi{pair.second};
+            std::visit([&](auto& variable) { AddPhiOperands(variable, *phi, block); }, variant);
         }
         block->SsaSeal();
     }
@@ -442,7 +450,8 @@ private:
     }
 
     // TODO: Windows dies with stack exhaustion?
-    std::unordered_map<IR::Block*, std::map<Variant, IR::Inst*>> incomplete_phis;
+    Common::unordered_map<IR::Block*, boost::container::flat_map<Variant, IR::Inst*>>
+        incomplete_phis;
     DefTable current_def;
     // ReadVariable never nests, so its walk stack can be shared
     std::vector<ReadState> read_stack;

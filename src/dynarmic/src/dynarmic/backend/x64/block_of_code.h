@@ -26,6 +26,7 @@
 #include "dynarmic/common/cast_util.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/cond.h"
+#include "dynarmic/ir/microinstruction.h"
 
 namespace Dynarmic::Backend::X64 {
 
@@ -183,6 +184,20 @@ public:
         for (const CoreRef which : {CoreRef::Callbacks, CoreRef::Jit, CoreRef::Conf}) {
             if (state_refs.values[size_t(which)] == arg) {
                 return CoreRefOffset(which);
+            }
+        }
+        return 0;
+    }
+
+    /// A64 shorter_integer_code: additions write a free register when their operands are still needed.
+    bool shorter_integer_code = false;
+    /// With it, per block: LogicalShiftLeft{32,64}(x, 1..3) whose only use is an Add{32,64} without
+    /// flags or carry, and the scale that add's LEA applies to x.
+    std::vector<std::pair<const IR::Inst*, u8>> folded_scaled_shifts;
+    u8 FoldedShiftScale(const IR::Inst* inst) const noexcept {
+        for (const auto& [shift, scale] : folded_scaled_shifts) {
+            if (shift == inst) {
+                return scale;
             }
         }
         return 0;

@@ -207,6 +207,10 @@ struct UserConfig {
     /// This is only used if fastmem_pointer is set.
     std::uint32_t fastmem_address_space_bits = 36;
 
+    /// x64 only. An add with a left shift by 1 to 3 is one LEA, and adds, W writes and zero
+    /// extensions put their result in a free register when the operand is still needed.
+    bool shorter_integer_code = true;
+
     // Minimum size is about 8MiB. Maximum size is about 128MiB (arm64 host) or 2GiB (x64 host).
     // Maximum size is limited by the maximum length of a x86_64 / arm64 jump.
     std::uint32_t code_cache_size = 128 * 1024 * 1024;  // bytes

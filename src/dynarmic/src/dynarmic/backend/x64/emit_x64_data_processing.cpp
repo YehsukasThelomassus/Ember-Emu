@@ -56,6 +56,13 @@ void EmitX64::EmitPack2x64To1x128(EmitContext& ctx, IR::Inst* inst) {
 void EmitX64::EmitLeastSignificantWord(EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
+    if (code.shorter_integer_code && !args[0].IsLastUse(ctx.reg_alloc)) {
+        const Xbyak::Reg64 source = ctx.reg_alloc.UseGpr(code, args[0]);
+        const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr(code);
+        code.mov(result.cvt32(), source.cvt32());
+        ctx.reg_alloc.DefineValue(code, inst, result);
+        return;
+    }
     // TODO: DefineValue directly on Argument
     const Xbyak::Reg64 res = ctx.reg_alloc.UseScratchGpr(code, args[0]);
     code.mov(res.cvt32(), res.cvt32());
@@ -265,6 +272,11 @@ void EmitX64::EmitReplicateBit64(Dynarmic::Backend::X64::EmitContext& ctx, IR::I
 }
 
 void EmitX64::EmitLogicalShiftLeft32(EmitContext& ctx, IR::Inst* inst) {
+    if (code.FoldedShiftScale(inst) != 0) {  // the add that uses it applies the shift
+        auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+        ctx.reg_alloc.DefineValue(code, inst, args[0]);
+        return;
+    }
     const auto carry_inst = inst->GetAssociatedPseudoOperation(IR::Opcode::GetCarryFromOp);
 
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
@@ -356,6 +368,11 @@ void EmitX64::EmitLogicalShiftLeft32(EmitContext& ctx, IR::Inst* inst) {
 }
 
 void EmitX64::EmitLogicalShiftLeft64(EmitContext& ctx, IR::Inst* inst) {
+    if (code.FoldedShiftScale(inst) != 0) {  // the add that uses it applies the shift
+        auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+        ctx.reg_alloc.DefineValue(code, inst, args[0]);
+        return;
+    }
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     auto& operand_arg = args[0];
     auto& shift_arg = args[1];
@@ -928,6 +945,29 @@ static void EmitAdd(BlockOfCode& code, EmitContext& ctx, IR::Inst* inst, size_t 
 
     // Consider using LEA.
     if (!carry_inst && !overflow_inst && !nzcv_inst && carry_in.IsImmediate() && !carry_in.GetImmediateU1()) {
+        const u8 scale1 = args[1].IsImmediate() ? 0 : code.FoldedShiftScale(inst->GetArg(1).GetInst());
+        const u8 scale0 = args[0].IsImmediate() || scale1 != 0 ? 0 : code.FoldedShiftScale(inst->GetArg(0).GetInst());
+        if (code.shorter_integer_code && (scale0 != 0 || scale1 != 0 || !args[0].IsLastUse(ctx.reg_alloc))) {
+            // Three operands: the sources stay as they are.
+            const Xbyak::Reg64 op1 = ctx.reg_alloc.UseGpr(code, args[0]);
+            if (args[1].IsImmediate() && args[1].FitsInImmediateS32()) {
+                const Xbyak::Reg result = ctx.reg_alloc.ScratchGpr(code).changeBit(bitsize);
+                code.lea(result, code.ptr[op1 + args[1].GetImmediateS32()]);
+                ctx.reg_alloc.DefineValue(code, inst, result);
+                return;
+            }
+            const Xbyak::Reg64 op2 = ctx.reg_alloc.UseGpr(code, args[1]);
+            const Xbyak::Reg result = ctx.reg_alloc.ScratchGpr(code).changeBit(bitsize);
+            if (scale1 != 0) {
+                code.lea(result, code.ptr[op1 + op2 * scale1]);
+            } else if (scale0 != 0) {
+                code.lea(result, code.ptr[op2 + op1 * scale0]);
+            } else {
+                code.lea(result, code.ptr[op1 + op2]);
+            }
+            ctx.reg_alloc.DefineValue(code, inst, result);
+            return;
+        }
         if (args[1].IsImmediate() && args[1].FitsInImmediateS32()) {
             Xbyak::Reg const result = ctx.reg_alloc.UseScratchGpr(code, args[0]).changeBit(bitsize);
             code.lea(result, code.ptr[result + args[1].GetImmediateS32()]);
@@ -1519,6 +1559,13 @@ void EmitX64::EmitZeroExtendHalfToLong(EmitContext& ctx, IR::Inst* inst) {
 
 void EmitX64::EmitZeroExtendWordToLong(EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    if (code.shorter_integer_code && !args[0].IsLastUse(ctx.reg_alloc)) {
+        const Xbyak::Reg64 source = ctx.reg_alloc.UseGpr(code, args[0]);
+        const Xbyak::Reg64 result = ctx.reg_alloc.ScratchGpr(code);
+        code.mov(result.cvt32(), source.cvt32());
+        ctx.reg_alloc.DefineValue(code, inst, result);
+        return;
+    }
     const Xbyak::Reg64 result = ctx.reg_alloc.UseScratchGpr(code, args[0]);
     code.mov(result.cvt32(), result.cvt32());  // x64 zeros upper 32 bits on a 32-bit move
     ctx.reg_alloc.DefineValue(code, inst, result);
