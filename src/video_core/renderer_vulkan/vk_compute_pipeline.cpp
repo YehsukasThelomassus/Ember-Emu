@@ -670,7 +670,7 @@ void ComputePipeline::SwapInOptimized() {
 
 int ComputePipeline::FastFirstMode() {
     const int value = VideoCore::Nx2Debug::SwitchValue(
-        VideoCore::Nx2Debug::g_compute_fast_first, "FRITCHII_COMPUTE_FAST_FIRST", 0);
+        VideoCore::Nx2Debug::g_compute_fast_first, "FRITCHII_COMPUTE_FAST_FIRST", 1);
     return value == 1 || value == 2 ? value : 0;
 }
 
