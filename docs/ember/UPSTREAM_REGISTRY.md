@@ -75,6 +75,8 @@ Read in this round and left out:
 
 | Change | Reason |
 | --- | --- |
+| Lichii [#4470](https://github.com/zortos293/Lichii/pull/4470) (uploads that overtake a command), [#4427](https://github.com/zortos293/Lichii/pull/4427) (constant buffers), [#4471](https://github.com/zortos293/Lichii/pull/4471) (cancelled write-backs), all open | Ember doesn't have these faults: 6.5 marks every such use, compares constant buffer pages with a copy, and has no write-backs of this kind |
+| Lichii [#4406](https://github.com/zortos293/Lichii/pull/4406) (less work for each draw), open | For Lichii's own NVN draw path, which 6.5 doesn't have |
 | Direct NVN and the vertex path of Lichii and Eglantine | [#4129](https://github.com/zortos293/Lichii/pull/4129) was slower in Ocarina of Time (theirs), Eglantine has an open crash in AMD's driver (#1025), and neither runs FSR there |
 | `9b068d4f43` (rest), `76bf4baf9a`, `d470f2e12c`, Eglantine's vertex and mesh rounding and shared memory order | They change the shader translator, so every player would have to prepare all shaders again. Worth it for a fault someone sees |
 | Fused ASTC to BC shaders `972acd48a1` | Only its barrier fix is taken. 6.5's two passes work on AMD, and Eglantine turned the fused one off there |
