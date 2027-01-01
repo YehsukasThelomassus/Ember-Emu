@@ -14,6 +14,15 @@
 
 namespace Core {
 
+/// Whether a zero-page pass (DeviceMemory::TrimZeroPages) is worth its work: it reads all of the
+/// game's resident memory (~7 GB, ~600 ms of a thread and its share of the memory bus). Always
+/// while passes still find much (`last_trimmed`, the boot), and when RAM is short.
+[[nodiscard]] constexpr bool ZeroPassWorthwhile(u64 last_trimmed, u64 available_ram) noexcept {
+    constexpr u64 Busy = u64{64} << 20;
+    constexpr u64 Plenty = u64{4} << 30;
+    return last_trimmed >= Busy || available_ram < Plenty;
+}
+
 namespace DramMemoryMap {
 enum : u64 {
     Base = 0x80000000ULL,

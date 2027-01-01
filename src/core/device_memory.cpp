@@ -117,6 +117,14 @@ void DeviceMemory::TrimZeroPages(std::stop_token stop) {
                            static_cast<double>(phases.longest_call_us) / 1e3, phases.guest_calls,
                            static_cast<double>(phases.longest_guest_us) / 1e3);
     };
+    // FRITCHII_EMBER_TRIM_IF_SHORT (boot, default 1): a pass is left out while the last one found
+    // little and Windows has RAM to spare. One session with 32 GB: 16 passes, each reading 5 to
+    // 7 GB in the middle of the game, for 3 to 49 MiB.
+    static const bool if_short = [] {
+        const char* const value = std::getenv("FRITCHII_EMBER_TRIM_IF_SHORT");
+        return value == nullptr || value[0] != '0';
+    }();
+    u64 last_trimmed = ~u64{0};
     while (true) {
         {
             std::unique_lock lock{mutex};
@@ -124,6 +132,12 @@ void DeviceMemory::TrimZeroPages(std::stop_token stop) {
         }
         if (stop.stop_requested()) {
             return;
+        }
+        if (if_short && !ZeroPassWorthwhile(last_trimmed,
+                                            Common::GetProcessMemoryUsage().available_physical)) {
+            // Asked again within a minute: RAM may run short at any time.
+            interval = (std::min)(interval * 2, std::chrono::seconds{60});
+            continue;
         }
         // Busy: over 32 MiB mapped, unmapped or protected in the last half second. At most 10
         // waits (5 s), then the pass runs anyway.
@@ -162,6 +176,7 @@ void DeviceMemory::TrimZeroPages(std::stop_token stop) {
         }
         Common::Nx2Hitch::ZeroTrimEnd();
         const auto [resident, trimmed] = result;
+        last_trimmed = trimmed;
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                             std::chrono::steady_clock::now() - start)
                             .count();

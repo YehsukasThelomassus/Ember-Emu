@@ -8718,6 +8718,18 @@ counts (one page file, managed by Windows or with a maximum of its own, and neve
 ceiling EDEN_NX2_TC_CEILING_MIB goes from its default 7680 to 10240 with a memory budget of 14 GiB or more on the card and
 32 GiB of RAM. Log: "Host memory: n MiB of commit left, n MiB of it by growing the page file".
 
+### FRITCHII_EMBER_TRIM_IF_SHORT
+
+Boot, default 1 (0 = as in Fritchii 6.5). The zero-page pass reads all of the game's resident memory to find pages of zeros
+it can give back to Windows. In one session with 32 GB of RAM 16 passes read 5 to 7 GB each, about 600 ms of a thread and a
+share of the memory bus, for 3 to 49 MiB. A pass is now left out while the last one found under 64 MiB and Windows has 4 GiB
+of RAM or more to spare; that is asked again at least once a minute.
+
+### FRITCHII_EMBER_NO_MENU_BLACK
+
+Boot, default 0. 1 = without the built-in patch "Item menu closing without a black flash" (Ocarina of Time v2.0.0, from
+Lichii #3899).
+
 ### FRITCHII_EMBER_PENDING_TARGETS
 
 Boot, default 1 (0 = as in Fritchii 6.5). A clear makes all the render targets that are bound, also those it does not
