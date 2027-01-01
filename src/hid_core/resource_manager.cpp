@@ -20,6 +20,7 @@
 #include "hid_core/resources/keyboard/keyboard.h"
 #include "hid_core/resources/mouse/debug_mouse.h"
 #include "hid_core/resources/mouse/mouse.h"
+#include "hid_core/resources/mouse/mouse_play_hid.h"
 #include "hid_core/resources/npad/npad.h"
 #include "hid_core/resources/palma/palma.h"
 #include "hid_core/resources/shared_memory_format.h"
@@ -490,6 +491,7 @@ void ResourceManager::UpdateNpad(std::chrono::nanoseconds ns_late) {
 
 void ResourceManager::UpdateMouseKeyboard(std::chrono::nanoseconds ns_late) {
     auto& core_timing = system.CoreTiming();
+    MousePlayHid::ReadGame(system);
     mouse->OnUpdate(core_timing);
     debug_mouse->OnUpdate(core_timing);
     keyboard->OnUpdate(core_timing);

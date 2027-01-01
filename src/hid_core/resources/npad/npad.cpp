@@ -20,6 +20,7 @@
 #include "hid_core/hid_core.h"
 #include "hid_core/hid_result.h"
 #include "hid_core/hid_util.h"
+#include "hid_core/resources/mouse/mouse_play_hid.h"
 #include "hid_core/resources/applet_resource.h"
 #include "hid_core/resources/npad/npad.h"
 #include "hid_core/resources/npad/npad_vibration.h"
@@ -486,6 +487,10 @@ void NPad::RequestPadStateUpdate(Kernel::KernelCore& kernel, u64 aruid, Core::HI
         pad_entry.npad_buttons.zr.Assign(button_state.r);
         pad_entry.npad_buttons.l.Assign(button_state.zl);
         pad_entry.npad_buttons.r.Assign(button_state.zr);
+    }
+
+    if (npad_id == Core::HID::NpadIdType::Player1 || npad_id == Core::HID::NpadIdType::Handheld) {
+        MousePlayHid::ApplyOverride(pad_entry.npad_buttons, pad_entry.l_stick, pad_entry.r_stick);
     }
 
     if (pad_entry.npad_buttons.raw != Core::HID::NpadButton::None) {
