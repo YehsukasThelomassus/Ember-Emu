@@ -10,28 +10,20 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QBuffer>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
-#include <QFont>
-#include <QFontDatabase>
 #include <QIcon>
-#include <QImageReader>
 #include <QLocale>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProcess>
-#include <QPalette>
-#include <QPixmap>
-#include <QProxyStyle>
 #include <QPushButton>
 #include <QUrl>
 #include <QScrollArea>
-#include <QStyleFactory>
 
 #include "common/fs/atomic_file.h"
 #include "common/fs/fs_paths.h"
@@ -53,71 +45,6 @@
 namespace FritchiiUi {
 namespace {
 
-// Graphite
-const QColor Background{0x11, 0x11, 0x13};
-const QColor Raised{0x1b, 0x1b, 0x1f};
-const QColor Field{0x18, 0x18, 0x1b};
-const QColor Button{0x1f, 0x1f, 0x24};
-const QColor Text{0xec, 0xec, 0xf1};
-const QColor TextSecondary{0x9a, 0x9a, 0xa8};
-const QColor TextDisabled{0x55, 0x55, 0x5f};
-const QColor IconIdle{0x6b, 0x6b, 0x78};
-const QColor Accent{0xa7, 0x8b, 0xfa};
-const QColor OnAccent{0x1c, 0x14, 0x33};
-
-QPalette GraphitePalette() {
-    QPalette p;
-    p.setColor(QPalette::Window, Background);
-    p.setColor(QPalette::WindowText, Text);
-    p.setColor(QPalette::Base, Field);
-    p.setColor(QPalette::AlternateBase, Raised);
-    p.setColor(QPalette::Text, Text);
-    p.setColor(QPalette::Button, Button);
-    p.setColor(QPalette::ButtonText, Text);
-    p.setColor(QPalette::BrightText, Text);
-    p.setColor(QPalette::ToolTipBase, Button);
-    p.setColor(QPalette::ToolTipText, Text);
-    p.setColor(QPalette::PlaceholderText, IconIdle);
-    p.setColor(QPalette::Highlight, Accent);
-    p.setColor(QPalette::HighlightedText, OnAccent);
-    p.setColor(QPalette::Link, Accent);
-    p.setColor(QPalette::LinkVisited, Accent);
-    p.setColor(QPalette::Light, QColor(0x2e, 0x2e, 0x35));
-    p.setColor(QPalette::Midlight, QColor(0x26, 0x26, 0x2c));
-    p.setColor(QPalette::Mid, QColor(0x22, 0x22, 0x27));
-    p.setColor(QPalette::Dark, QColor(0x0c, 0x0c, 0x0e));
-    p.setColor(QPalette::Shadow, QColor(0x05, 0x05, 0x06));
-    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
-        p.setColor(QPalette::Disabled, role, TextDisabled);
-    }
-    return p;
-}
-
-/// Fusion without the always-on mnemonic underlines.
-class GraphiteStyle final : public QProxyStyle {
-public:
-    GraphiteStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
-    int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
-                  QStyleHintReturn* data) const override {
-        if (hint == SH_UnderlineShortcut) {
-            return 0;
-        }
-        return QProxyStyle::styleHint(hint, option, widget, data);
-    }
-};
-
-QPixmap RenderSvg(QByteArray svg, const QColor& color, int px) {
-    svg.replace("currentColor", color.name().toLatin1());
-    QBuffer buffer(&svg);
-    buffer.open(QIODevice::ReadOnly);
-    QImageReader reader(&buffer, "svg");
-    const qreal ratio = qApp->devicePixelRatio();
-    reader.setScaledSize(QSize(px, px) * ratio);
-    QPixmap pixmap = QPixmap::fromImage(reader.read());
-    pixmap.setDevicePixelRatio(ratio);
-    return pixmap;
-}
-
 void Rename(QAction* action, const QString& text) {
     if (action) {
         action->setText(text);
@@ -134,64 +61,6 @@ bool Enabled() {
         return Common::IsFritchiiBuild();
     }();
     return enabled;
-}
-
-bool ApplyTheme() {
-    if (!Enabled()) {
-        return false;
-    }
-    static bool once = false;
-    if (!once) {
-        once = true;
-        QFontDatabase::addApplicationFont(QStringLiteral(":/fritchii/fonts/Inter-Regular.ttf"));
-        QFontDatabase::addApplicationFont(QStringLiteral(":/fritchii/fonts/Inter-Medium.ttf"));
-        QApplication::setStyle(new GraphiteStyle);
-    }
-    QFont font(QStringLiteral("Inter"));
-    font.setPixelSize(14);
-    QApplication::setFont(font);
-    QApplication::setPalette(GraphitePalette());
-    // Folder and refresh icons come from the dark icon set.
-    QIcon::setThemeName(QStringLiteral("colorful_dark"));
-
-    QFile qss(QStringLiteral(":/fritchii/style.qss"));
-    if (qss.open(QFile::ReadOnly | QFile::Text)) {
-        qApp->setStyleSheet(QString::fromUtf8(qss.readAll()));
-    }
-    return true;
-}
-
-QIcon IconTinted(const QString& name, const QColor& color, int px) {
-    QFile file(QStringLiteral(":/fritchii/icons/%1.svg").arg(name));
-    if (!file.open(QFile::ReadOnly)) {
-        return {};
-    }
-    return QIcon(RenderSvg(file.readAll(), color, px));
-}
-
-QIcon Icon(const QString& name, int px) {
-    QFile file(QStringLiteral(":/fritchii/icons/%1.svg").arg(name));
-    if (!file.open(QFile::ReadOnly)) {
-        return {};
-    }
-    const QByteArray svg = file.readAll();
-    QIcon icon;
-    const QPixmap idle = RenderSvg(svg, IconIdle, px);
-    const QPixmap hover = RenderSvg(svg, Text, px);
-    const QPixmap on = RenderSvg(svg, Accent, px);
-    icon.addPixmap(idle, QIcon::Normal, QIcon::Off);
-    icon.addPixmap(hover, QIcon::Active, QIcon::Off);
-    icon.addPixmap(on, QIcon::Normal, QIcon::On);
-    icon.addPixmap(on, QIcon::Active, QIcon::On);
-    return icon;
-}
-
-QIcon Glyph(const QString& name, unsigned rgb, int px) {
-    QFile file(QStringLiteral(":/fritchii/icons/%1.svg").arg(name));
-    if (!file.open(QFile::ReadOnly)) {
-        return {};
-    }
-    return QIcon(RenderSvg(file.readAll(), QColor::fromRgb(rgb), px));
 }
 
 void RestructureMenus(Ui::MainWindow& ui, QMainWindow& window, const MenuHooks& hooks) {
@@ -447,20 +316,6 @@ QWidget* SettingsPage(QWidget* page) {
     area->setAccessibleName(page->accessibleName());
     page->setProperty("FritchiiScroll", QVariant::fromValue<QObject*>(area));
     return area;
-}
-
-const char* LoadingBarStyle() {
-    return R"(
-QProgressBar {
-  background-color: rgba(255, 255, 255, 30);
-  border: none;
-  border-radius: 3px;
-  max-height: 6px;
-}
-QProgressBar::chunk {
-  background-color: #a78bfa;
-  border-radius: 3px;
-})";
 }
 
 namespace {

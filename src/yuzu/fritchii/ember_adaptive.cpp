@@ -666,6 +666,23 @@ bool ShowWindow(QWidget* parent, bool game_running) {
     return undone || switched;
 }
 
+QString StatusText() {
+    if (!Wanted()) {
+        return QObject::tr("Measuring is off.");
+    }
+    const History history = Load();
+    if (history.sessions.empty()) {
+        return QObject::tr("Measures while you play and suggests what would help.");
+    }
+    const Ember::Session& last = history.sessions.back();
+    if (last.mean_ms <= 0 || last.p99_ms <= 0) {
+        return QObject::tr("Measures while you play and suggests what would help.");
+    }
+    return QObject::tr("Last time: %1 FPS, slowest 1% at %2")
+        .arg(std::lround(1000.0 / last.mean_ms))
+        .arg(std::lround(1000.0 / last.p99_ms));
+}
+
 void StartOver() {
     History history = Load();
     history.StartOver();

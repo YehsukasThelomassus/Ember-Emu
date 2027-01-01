@@ -216,6 +216,8 @@ add_executable(yuzu
     fritchii/ember_plan.h
     fritchii/ember_setup.cpp
     fritchii/ember_setup.h
+    fritchii/ember_theme.cpp
+    fritchii/ember_theme.h
     fritchii/ember_tuning.cpp
     fritchii/ember_tuning.h
     fritchii/known_issues.cpp
