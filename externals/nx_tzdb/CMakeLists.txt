@@ -57,10 +57,25 @@ elseif (MSVC AND NOT CXX_CLANG AND ENABLE_LTO)
         DESTINATION
             ${NX_TZDB_BASE_DIR})
 else()
-    message(STATUS "Downloading time zone data...")
-    AddJsonPackage(tzdb)
+    # Ember: the archive cpmfile.json pins is part of the source. Its server refuses some machines
+    # (GitHub's, 2027-01-01). Another pinned version is downloaded as before.
+    file(READ "${PROJECT_SOURCE_DIR}/cpmfile.json" NX_TZDB_PINS)
+    string(JSON NX_TZDB_VERSION GET "${NX_TZDB_PINS}" tzdb version)
+    string(JSON NX_TZDB_HASH GET "${NX_TZDB_PINS}" tzdb hash)
+    set(NX_TZDB_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/${NX_TZDB_VERSION}.tar.gz")
+    if (EXISTS "${NX_TZDB_ARCHIVE}")
+        file(SHA512 "${NX_TZDB_ARCHIVE}" NX_TZDB_ARCHIVE_HASH)
+        if (NOT NX_TZDB_ARCHIVE_HASH STREQUAL NX_TZDB_HASH)
+            message(FATAL_ERROR "${NX_TZDB_ARCHIVE} doesn't have the checksum in cpmfile.json")
+        endif()
+        file(ARCHIVE_EXTRACT INPUT "${NX_TZDB_ARCHIVE}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/data")
+        set(NX_TZDB_BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}/data/nx-tzdb-${NX_TZDB_VERSION}")
+    else()
+        message(STATUS "Downloading time zone data...")
+        AddJsonPackage(tzdb)
 
-    set(NX_TZDB_BASE_DIR "${nx_tzdb_SOURCE_DIR}")
+        set(NX_TZDB_BASE_DIR "${nx_tzdb_SOURCE_DIR}")
+    endif()
 endif()
 
 set(NX_TZDB_TZ_DIR "${NX_TZDB_BASE_DIR}/zoneinfo")

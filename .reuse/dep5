@@ -194,3 +194,9 @@ License: GPL-3.0-or-later
 Comment: CPM.cmake has had additional modifications from crueter to better work with CPMUtil
          https://git.crueter.xyz/CMake/CPMUtil
          https://git.crueter.xyz/CMake/Modules
+
+Files: externals/nx_tzdb/*.tar.gz
+Copyright: None, public domain
+License: CC0-1.0
+Comment: IANA time zone data in the console's format, made with tzdb_to_nx. Unchanged release 230326 from
+         https://git.eden-emu.dev/eden-emu/tzdb_to_nx, see also https://github.com/lat9nq/tzdb_to_nx
