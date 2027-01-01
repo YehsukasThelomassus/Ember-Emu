@@ -53,6 +53,7 @@ QString OwnName(const std::string& label) {
         {"ember_history", QT_TRANSLATE_NOOP("EmberSettings", "Settings History")},
         {"show_perf_overlay", QT_TRANSLATE_NOOP("EmberSettings", "Performance Overlay")},
         {"perf_overlay_times", QT_TRANSLATE_NOOP("EmberSettings", "Overlay: Frame Times")},
+        {"perf_overlay_low", QT_TRANSLATE_NOOP("EmberSettings", "Overlay: 1% low")},
     };
     const auto it = names.find(label);
     return it == names.end() ? QString{}

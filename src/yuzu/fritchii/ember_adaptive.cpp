@@ -86,9 +86,11 @@ bool Wanted() {
            UISettings::values.ember_tuning.GetValue() != Off;
 }
 
-/// The performance report reads the same play.
+/// The performance report and the overlay's 1% low read the same play.
 bool Measuring() {
-    return Wanted() || EmberReport::Wanted();
+    return Wanted() || EmberReport::Wanted() ||
+           (UISettings::values.show_perf_overlay.GetValue() &&
+            UISettings::values.perf_overlay_low.GetValue());
 }
 
 double Seconds(Clock::duration time) {
@@ -517,6 +519,16 @@ QString PlaytestText() {
     };
     return QObject::tr("Playtest: %1 of %2 played")
         .arg(clock(static_cast<int>(g_run.collector.ActiveSeconds())), clock(PlaytestSeconds()));
+}
+
+LiveResult Live() {
+    if (!g_run.on) {
+        return {};
+    }
+    const double low_ms = g_run.collector.LowSoFarMs();
+    return {.on = true,
+            .low_fps = low_ms > 0 ? 1000.0 / low_ms : 0,
+            .state = g_run.collector.State()};
 }
 
 bool GameStopped(const QWidget* window, const std::vector<VkDeviceInfo::Record>& records) {

@@ -14,6 +14,7 @@
 #include <QTimer>
 
 #include "core/core.h"
+#include "qt_common/config/uisettings.h"
 #include "qt_common/qt_common.h"
 #include "qt_common/util/game.h"
 #include "ui_main.h"
@@ -74,6 +75,19 @@ void MainWindow::SetUpFritchiiUi() {
              }});
 
     // Ember's own entries, put in here to leave RestructureMenus alone.
+    const auto insert_after = [](QMenu* menu, const QAction* before, QAction* action) {
+        const QList<QAction*> actions = menu->actions();
+        menu->insertAction(actions.value(actions.indexOf(before) + 1), action);
+    };
+    auto* overlay_low = new QAction(tr("1% &Low"), this);
+    overlay_low->setToolTip(tr("Shows the 1% low of real play on the Performance Overlay, in "
+                               "Ocarina of Time."));
+    overlay_low->setCheckable(true);
+    overlay_low->setChecked(UISettings::values.perf_overlay_low.GetValue());
+    connect(overlay_low, &QAction::toggled, this,
+            [](bool checked) { UISettings::values.perf_overlay_low = checked; });
+    insert_after(ui->menu_View, ui->action_Show_Frame_Times, overlay_low);
+
     auto* report = new QAction(tr("Performance &Report..."), this);
     connect(report, &QAction::triggered, this, [this] {
         if (EmberReport::ShowWindow(this, emulation_running || boot_in_progress)) {

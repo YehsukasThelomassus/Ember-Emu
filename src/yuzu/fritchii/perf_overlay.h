@@ -31,8 +31,9 @@ bool QueryVideoMemory(double& used_gb, double& left_gb);
 /// last minute and a half against the target (60, or 30 with OoT at 30 FPS), plus Fritchii's RAM
 /// and VRAM with what is left of each (Windows). Freezes and loading screens break the line instead of pulling
 /// it to zero. With View > Frame Times, four rows say where each frame's time goes (GPU, CPU, the
-/// front, back, game and render threads) and what limits the frame rate. Drag it anywhere;
-/// right-click hides it.
+/// front, back, game and render threads) and what limits the frame rate. With View > 1% Low, OoT's
+/// 1% low of real play replaces the recent low (ember_adaptive.h). Drag it anywhere; right-click
+/// hides it.
 class PerfOverlay : public QWidget {
     Q_OBJECT
 public:

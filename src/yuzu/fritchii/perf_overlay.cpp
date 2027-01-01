@@ -16,6 +16,7 @@
 #include "common/settings.h"
 #include "core/perf_stats.h"
 #include "qt_common/config/uisettings.h"
+#include "yuzu/fritchii/ember_adaptive.h"
 #include "yuzu/main_window.h"
 
 #ifdef _WIN32
@@ -218,8 +219,19 @@ void PerfOverlay::paintEvent(QPaintEvent*) {
     }
     const QFont value = InterFont(17, QFont::Medium);
     const QString frametime_text = tr("%1 ms").arg(frametime_ms, 0, 'f', 1);
-    const QString low_text =
-        std::isinf(low) ? QString{} : tr("low %1").arg(std::lround(low));
+    QString low_text = std::isinf(low) ? QString{} : tr("low %1").arg(std::lround(low));
+    if (const auto live = EmberAdaptive::Live();
+        live.on && UISettings::values.perf_overlay_low.GetValue()) {
+        // View > 1% Low: of real play so far, with a word while nothing is counted.
+        low_text = live.low_fps > 0 ? tr("1% low %1").arg(std::lround(live.low_fps))
+                                    : tr("1% low ...");
+        using Ember::Collector;
+        if (live.state == Collector::Now::Menu) {
+            low_text = tr("menu \u00b7 %1").arg(low_text);
+        } else if (live.state == Collector::Now::LeftAlone) {
+            low_text = tr("idle \u00b7 %1").arg(low_text);
+        }
+    }
     const int right = Width - Pad;
     painter.setFont(value);
     painter.setPen(Text);
