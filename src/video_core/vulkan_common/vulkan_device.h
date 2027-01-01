@@ -291,9 +291,8 @@ public:
         return buffer_allocator != nullptr;
     }
 
-    /// EDEN_NX2_ASYNC_IMAGE_FREE (boot, default on; =0 off): the allocator was made without
-    /// VMA_ALLOCATOR_CREATE_EXTERNALLY_SYNCHRONIZED_BIT, so VMA locks internally and images may be
-    /// destroyed off the GPU thread (TextureCacheRuntime's image free queue).
+    /// EDEN_NX2_ASYNC_IMAGE_FREE (boot, default off; =1 on): images may be destroyed off the GPU
+    /// thread (TextureCacheRuntime's image free queue).
     [[nodiscard]] bool IsAllocatorThreadSafe() const noexcept {
         return allocator_thread_safe;
     }
