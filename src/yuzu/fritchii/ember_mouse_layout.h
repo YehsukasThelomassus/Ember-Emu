@@ -49,6 +49,9 @@ struct PadButtons {
                                         const Bindings& recommended);
 /// A binding of the helper program (a network controller on this PC, port 26760).
 [[nodiscard]] bool PointsAtHelper(std::string_view binding);
+/// Whether the helper program serves an emulator with this file name. It goes by how the name
+/// starts and does not know "ember": its buttons then never arrive, though it is running.
+[[nodiscard]] bool HelperServes(std::string_view program);
 [[nodiscard]] bool UsesKeyboard(const Bindings& bindings);
 /// The same buttons, whatever order a settings page wrote their parts in.
 [[nodiscard]] bool SameButtons(const Bindings& a, const Bindings& b);

@@ -535,6 +535,10 @@ TEST_CASE("Mouse: the recommended layout", "[ember_mouse]") {
         own.buttons[A] = own.buttons[X] = own.buttons[Plus] = own.sticks[1] = helper;
         CHECK(Ember::PointsAtHelper(helper));
         CHECK_FALSE(Ember::PointsAtHelper(own.buttons[L]));
+        CHECK(Ember::HelperServes("fritchii.exe"));
+        CHECK(Ember::HelperServes("Eden.exe"));
+        CHECK_FALSE(Ember::HelperServes("ember.exe"));
+        CHECK_FALSE(Ember::HelperServes(""));
         CHECK_FALSE(Ember::PointsAtHelper("engine:cemuhookudp,guid:0000000000000000000000007f000001,port:26761"));
         const auto pad = Ember::MouseButtonsOnly(own, Ember::PadButtons{"pad a", "pad x", "pad +"}, layout);
         CHECK(pad.buttons[A] == "pad a");

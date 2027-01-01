@@ -16,11 +16,14 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QDialog>
+#include <QFileInfo>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMainWindow>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSlider>
 #include <QStatusBar>
@@ -96,9 +99,11 @@ bool SwitchedOff() {
     return value != nullptr && std::string_view{value} == "0";
 }
 
-/// The standalone helper, by the names of its two windows; nothing else of it is looked at.
+/// The standalone helper, by the names of its two windows, if it serves a program with this name.
 bool HelperRunning() {
-    return FindWindowW(L"ZeldaMouseMessage", nullptr) || FindWindowW(L"ZeldaMouseOverlay", nullptr);
+    static const bool serves = Ember::HelperServes(
+        QFileInfo(QCoreApplication::applicationFilePath()).fileName().toStdString());
+    return serves && (FindWindowW(L"ZeldaMouseMessage", nullptr) || FindWindowW(L"ZeldaMouseOverlay", nullptr));
 }
 
 Ember::BindingsBackup Backup() {
@@ -185,6 +190,7 @@ public:
         helper_seen = false;
         told_why = false;
         LookAtBindings();
+        WarnOfDeadButtons();
         if (input) {
             input->NewGame();
         }
@@ -266,6 +272,28 @@ private:
                 render->setCursor(QCursor(Qt::BlankCursor));
             }
         }
+    }
+
+    /// Buttons that wait for the helper while it does not serve this program: nothing would happen
+    /// when they are pressed, not even on the title screen.
+    void WarnOfDeadButtons() {
+        if (HelperRunning() || !std::ranges::any_of(Current().buttons, [](const std::string& b) {
+                return Ember::PointsAtHelper(b);
+            })) {
+            return;
+        }
+        LOG_WARNING(Frontend, "Mouse and keyboard: some buttons of Player 1 belong to the ZeldaMouse "
+                              "helper, which does not serve this program");
+        auto* const box = new QMessageBox(
+            QMessageBox::Warning, QStringLiteral("Ember"),
+            QObject::tr("Some of Player 1's buttons will not work."), QMessageBox::Ok, window);
+        box->setInformativeText(
+            QObject::tr("They come from the ZeldaMouse helper, which is not running or does not know "
+                        "this program.\n\nStop the game, open Mouse and Keyboard and choose a "
+                        "layout. Your bindings are kept and can be restored there."));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setModal(false);
+        box->show();
     }
 
     void LookAtBindings() {

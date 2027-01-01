@@ -36,6 +36,8 @@ with AVX2.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
 - Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
   while closing for another reason, the window no longer freezes with it.
+- Buttons that belong to the ZeldaMouse helper no longer fail without a word. The helper does not know Ember by name, so
+  Ember says which buttons are affected, and its own mouse support no longer stays off for a helper that does not serve it.
 - Stopping a game and starting one again in the same window no longer reuses graphics memory of the first session. In 6.5
   that could crash the driver or show wrong pictures.
 - A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver).

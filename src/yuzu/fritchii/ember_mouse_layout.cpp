@@ -105,6 +105,17 @@ bool PointsAtHelper(std::string_view binding) {
            binding.find("7f000001") != std::string_view::npos;
 }
 
+bool HelperServes(std::string_view program) {
+    // mc_is_emulator() in the helper's mouse_capture.h
+    static constexpr std::array<std::string_view, 9> names{
+        "lichii", "fritchii", "eden", "yuzu", "citron", "sudachi", "suyu", "torzu", "eglantine"};
+    std::string lower{program};
+    std::ranges::transform(lower, lower.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
+    return std::ranges::any_of(names, [&](std::string_view name) { return lower.starts_with(name); });
+}
+
 bool UsesKeyboard(const Bindings& bindings) {
     const auto keyboard = [](const std::string& binding) {
         return binding.find("keyboard") != std::string::npos;
