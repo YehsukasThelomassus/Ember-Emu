@@ -134,6 +134,7 @@ add_executable(tests
     video_core/virtual_range_cache.cpp
     video_core/ocarina_known_depths.cpp
     video_core/ocarina_upscale.cpp
+    core/jit_fcma_half.cpp
     video_core/fsr4_support.cpp
     common/bit_field.cpp
     common/bit_util.cpp
