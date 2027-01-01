@@ -16,7 +16,7 @@ Ember is an unofficial build based on Fritchii 6.5, tuned for Windows 11 PCs wit
 
 ### What changed since Fritchii 6.5
 - The window filter's Auto setting no longer flips between two filters from one frame to the next.
-- Games that copy command lists on the GPU, such as Hyrule Warriors: Age of Imprisonment, need far fewer GPU barriers for it.
+- Games that copy command lists on the GPU, such as Hyrule Warriors: Age of Imprisonment, need fewer GPU barriers for it.
 - The processor emulation does less work for reciprocal and square root estimates and for long runs of register copies, and one division instruction no longer raises false errors.
 - Closing a game while its shaders are still being prepared no longer hangs.
 - When a closing game gets stuck for another reason, Ember waits longer for it, then ends instead of freezing the window.
