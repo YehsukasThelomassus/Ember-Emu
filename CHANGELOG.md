@@ -36,6 +36,11 @@ with AVX2.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
 - Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
   while closing for another reason, the window no longer freezes with it.
+- Aiming with the mouse is direct: slingshot, bow and hookshot now follow the hand instead of an imitated stick with its
+  dead zone and top speed. Ember passes the mouse to the game's own motion aiming, so every view that uses it works the
+  same way. Left click shoots while right click aims, and aiming has a speed of its own. Needs the game's option "Aim
+  with Motion Controls" (on by default). Not yet tried in the game.
+- "Only the mouse buttons" also gives the d-pad back when it belonged to the ZeldaMouse helper.
 - Buttons that belong to the ZeldaMouse helper no longer fail without a word. The helper does not know Ember by name, so
   Ember says which buttons are affected, and its own mouse support no longer stays off for a helper that does not serve it.
 - Stopping a game and starting one again in the same window no longer reuses graphics memory of the first session. In 6.5

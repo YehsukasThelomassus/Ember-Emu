@@ -9,6 +9,7 @@
 #include "hid_core/hid_core.h"
 #include "hid_core/hid_result.h"
 #include "hid_core/hid_util.h"
+#include "hid_core/resources/mouse/mouse_play_hid.h"
 #include "hid_core/resources/npad/npad.h"
 #include "hid_core/resources/shared_memory_format.h"
 #include "hid_core/resources/six_axis/six_axis.h"
@@ -56,7 +57,12 @@ void SixAxis::OnUpdate(const Core::Timing::CoreTiming& core_timing) {
                 continue;
             }
 
-            const auto& motion_state = controller.device->GetMotions();
+            auto motion_state = controller.device->GetMotions();
+            if (const auto id = IndexToNpadIdType(i);
+                id == Core::HID::NpadIdType::Player1 || id == Core::HID::NpadIdType::Handheld) {
+                MousePlayHid::ApplyMotion(motion_state, controller.sixaxis_sensor_enabled &&
+                                                            Settings::values.motion_enabled.GetValue());
+            }
             auto& sixaxis_fullkey_state = controller.sixaxis_fullkey_state;
             auto& sixaxis_handheld_state = controller.sixaxis_handheld_state;
             auto& sixaxis_dual_left_state = controller.sixaxis_dual_left_state;

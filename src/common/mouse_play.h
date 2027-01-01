@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "common/common_types.h"
+#include "common/mouse_aim.h"
 
 // Mouse and keyboard for Ocarina of Time: the decisions of the ZeldaMouse helper, ported from
 // helper/ZeldaMouse.c and helper/mouse_capture.h of
@@ -147,6 +148,7 @@ struct Input {
     bool pad_used{};   ///< a button or the left stick
     u32 pad_packet{};  ///< grows with every change of the controller
     bool keys_are_game{}; ///< the keyboard is bound as the controller: letters are fine
+    bool motion_aim{};    ///< the game aims with the motion sensor: no stick (not in the helper)
     bool talk_keys{true}; ///< Esc, and Space and click in conversations; off: buttons pass as they are
 };
 
@@ -256,6 +258,16 @@ void StopPointer();
 /// Grows with every movement, so that play with the mouse alone is seen as play.
 [[nodiscard]] u32 MoveCount();
 
+/// Input thread: the same movement in degrees for the virtual motion sensor, and the start of an aim.
+void TurnAim(double right, double down);
+void LevelAim();
+/// HID, one sensor sample. `reads`: the game has switched player 1's sensor on. Nothing while
+/// Ember's mouse is off or not meant to aim this way.
+[[nodiscard]] std::optional<MouseAim::Motion> SampleAim(bool reads);
+void SetMotionAim(bool on);
+/// Both: the setting is on and the game reads the sensor.
+[[nodiscard]] bool MotionAim();
+
 /// HID reads the patch's block with each sample; nothing else of the game is read. (Never logged.)
 void PublishCtx(const Ctx& ctx);
 [[nodiscard]] std::optional<Ctx> ReadCtx();
@@ -269,6 +281,8 @@ struct Override {
     u32 buttons{};
     bool back{};
     bool replace{}; ///< A, X, Y and + come from `buttons`; else the player's own stay
+    bool let_go{};  ///< ZR is up: a click shot (common/mouse_aim.h)
+    bool no_attack{}; ///< the click was a shot, not Y
 };
 void SetOverride(std::optional<Override> value);
 /// Nothing when the input thread has not said anything for a tenth of a second: a stuck thread

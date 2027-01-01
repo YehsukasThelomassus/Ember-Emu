@@ -42,6 +42,8 @@ public:
         bool keys_are_game{};///< the keyboard itself is the controller
         bool talk_keys{true};///< Esc, and Space and click in conversations
         bool invert{};       ///< up and down
+        double aim_speed{1}; ///< of the camera's degrees
+        bool click_shoots{}; ///< left click while "use item" is held
     };
     struct Events { ///< called from the input thread
         std::function<void(bool captured)> captured;
@@ -89,7 +91,9 @@ private:
     u32 rect_time{};
     int dpi{96};
     double moved_x{}, moved_y{}; ///< game pixels since the last step
-    bool invert{}, have_absolute{}, attack_was{}, attack_is_click{};
+    bool invert{}, have_absolute{}, attack_was{}, attack_is_click{}, aim_was{};
+    double aim_speed{1};
+    Common::MouseAim::Trigger trigger;
     LONG absolute_x{}, absolute_y{};
     u32 left_seen{};
     std::thread thread;

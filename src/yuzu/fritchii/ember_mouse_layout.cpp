@@ -86,12 +86,17 @@ Bindings MouseButtonsOnly(Bindings bindings, const std::optional<PadButtons>& pa
     PutMouseButtons(bindings);
     const auto free = [&](int button, const std::string PadButtons::*own) {
         if (PointsAtHelper(bindings.buttons[button])) {
-            bindings.buttons[button] = pad ? (*pad).*own : recommended.buttons[button];
+            bindings.buttons[button] =
+                pad && !((*pad).*own).empty() ? (*pad).*own : recommended.buttons[button];
         }
     };
     free(A, &PadButtons::a);
     free(X, &PadButtons::x);
     free(Plus, &PadButtons::plus);
+    free(DUp, &PadButtons::up);
+    free(DDown, &PadButtons::down);
+    free(DLeft, &PadButtons::left);
+    free(DRight, &PadButtons::right);
     auto& right = bindings.sticks[Settings::NativeAnalog::RStick];
     if (PointsAtHelper(right)) {
         right = Empty;

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "common/logging.h"
 #include "common/mouse_play.h"
 #include "common/text_probe.h"
 #include "core/core.h"
@@ -69,6 +70,12 @@ void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogS
     if (over->back) {
         buttons.raw |= Button::B;
     }
+    if (over->let_go) {
+        buttons.raw &= ~Button::ZR;
+    }
+    if (over->no_attack) {
+        buttons.raw &= ~Button::Y;
+    }
     if (over->stick != StickCentre) {
         // As the helper's stick came in: 0..255 with 127 in the middle, no dead zone, full range.
         const auto axis = [](u32 value) { return (static_cast<float>(value & 0xFF) - 127.0f) / 127.0f; };
@@ -80,6 +87,29 @@ void ApplyOverride(Core::HID::NpadButtonState& buttons, const Core::HID::AnalogS
         if (x > 0.5f) buttons.raw |= Button::StickRRight;
         if (y > 0.5f) buttons.raw |= Button::StickRUp;
         if (y < -0.5f) buttons.raw |= Button::StickRDown;
+    }
+}
+
+void ApplyMotion(std::array<Core::HID::ControllerMotion, 2>& motion, bool reads) {
+    const auto aim = SampleAim(reads);
+    static bool told{};
+    if (const bool on = aim && reads; on != told) {
+        told = on;
+        LOG_INFO(Input, "Mouse aim: the game {} the motion sensor", on ? "reads" : "no longer reads");
+    }
+    if (!aim) {
+        return;
+    }
+    const auto vec = [](const Common::MouseAim::Vec& v) {
+        return Common::Vec<f32, 3>{v[0], v[1], v[2]};
+    };
+    for (auto& state : motion) {
+        state.accel = vec(aim->accel);
+        state.gyro = vec(aim->gyro);
+        state.rotation = vec(aim->rotation);
+        state.orientation = {vec(aim->orientation[0]), vec(aim->orientation[1]),
+                             vec(aim->orientation[2])};
+        state.is_at_rest = aim->at_rest;
     }
 }
 

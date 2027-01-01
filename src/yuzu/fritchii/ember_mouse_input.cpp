@@ -148,6 +148,8 @@ void MouseInput::ReadRaw(LPARAM l) {
     moved_x += x;
     moved_y += y;
     MovePointer(x, y);
+    // The camera patch's own degrees, so that an aim turns as far as the camera does.
+    TurnAim(x * 0.15 * aim_speed, y * 0.13 * aim_speed);
 }
 
 Input MouseInput::ReadKeys(const Host& h, u32 now) {
@@ -199,6 +201,7 @@ void MouseInput::Look(u32 now) {
         }
     }
     invert = h.invert;
+    aim_speed = h.aim_speed;
     const HWND front = GetForegroundWindow(), root = front ? GetAncestor(front, GA_ROOT) : nullptr;
     const HWND top = h.picture ? GetAncestor(h.picture, GA_ROOT) : nullptr;
     const bool focused = top && root == top && !IsIconic(top);
@@ -286,12 +289,20 @@ void MouseInput::Run() {
         in.dx = std::exchange(moved_x, 0);
         in.dy = std::exchange(moved_y, 0);
         in.dt = dt;
+        in.motion_aim = MotionAim();
+        if (in.aim_held && !aim_was) LevelAim();
+        aim_was = in.aim_held;
+        const auto shot = trigger.Step(h.click_shoots, in.aim_held, in.click, now);
+        const bool no_attack = in.click && !shot.click;
+        in.click = shot.click;
         helper.zm_tick(in);
         const bool other_y = attack_was && !attack_is_click;
         SetOverride(Override{.stick = helper.stick,
                              .buttons = helper.pad_bits | (other_y && in.talk_keys ? OutY : 0U),
                              .back = helper.back,
-                             .replace = in.talk_keys});
+                             .replace = in.talk_keys,
+                             .let_go = shot.release,
+                             .no_attack = no_attack});
         overlay.Show({.active = true,
                       .help = helper.ui_help,
                       .strip = !helper.ui_played,

@@ -40,10 +40,10 @@ enum Place : int {
 
 /// For a keyboard that works as a gamepad, or keys of the player's own: only Y, ZR, ZL, B and the
 /// right stick's click go to the mouse. Whatever still points at the helper program's network
-/// controller moves too: A, X and + to `pad` (the gamepad's own) or else to the recommended keys,
+/// controller moves too: A, X, + and the d-pad to `pad` (the gamepad's own) or else to the recommended keys,
 /// and the right stick to nothing.
 struct PadButtons {
-    std::string a, x, plus;
+    std::string a, x, plus, up, down, left, right;
 };
 [[nodiscard]] Bindings MouseButtonsOnly(Bindings current, const std::optional<PadButtons>& pad,
                                         const Bindings& recommended);

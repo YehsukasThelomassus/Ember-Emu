@@ -393,7 +393,7 @@ void Helper::zm_tick(const Input& in) {
     const bool k = in.help_key && !in.ctrl && !in.alt;
     if (k && !k0) ui_help = !ui_help;
     k0 = k;
-    if (in.aim_held) {
+    if (in.aim_held && !in.motion_aim) {
         aim(aiming ? in.dx : 0, aiming ? in.dy : 0, in.dt > 0.05 ? 0.05 : in.dt);
         aiming = true;
     } else if (aiming) {
@@ -472,7 +472,8 @@ void Helper::NewGame() {
 namespace {
 std::atomic<CameraPatch> g_patch{CameraPatch::None};
 std::string g_why_not;
-std::atomic<bool> g_connected{}, g_captured{};
+std::atomic<bool> g_connected{}, g_captured{}, g_motion_aim{}, g_sensor_on{};
+MouseAim::VirtualPad g_aim;
 std::atomic<u32> g_moves{};
 std::mutex g_mutex;
 Pointer g_pointer;
@@ -523,6 +524,11 @@ CameraPatch GetPatch() {
 }
 
 void SetConnected(bool connected) {
+    if (!connected && g_connected) {
+        std::scoped_lock lock{g_mutex};
+        g_aim = {};
+        g_sensor_on = false;
+    }
     g_connected = connected;
 }
 
@@ -547,6 +553,33 @@ void MovePointer(double dx, double dy) {
 Point SamplePointer() {
     std::scoped_lock lock{g_mutex};
     return g_pointer.Sample();
+}
+
+void TurnAim(double right, double down) {
+    std::scoped_lock lock{g_mutex};
+    g_aim.Turn(right, down);
+}
+
+void LevelAim() {
+    std::scoped_lock lock{g_mutex};
+    g_aim.Level();
+}
+
+std::optional<MouseAim::Motion> SampleAim(bool reads) {
+    g_sensor_on = reads;
+    if (!Connected() || !g_motion_aim) {
+        return std::nullopt;
+    }
+    std::scoped_lock lock{g_mutex};
+    return g_aim.Sample();
+}
+
+void SetMotionAim(bool on) {
+    g_motion_aim = on;
+}
+
+bool MotionAim() {
+    return g_motion_aim && g_sensor_on;
 }
 
 void StopPointer() {

@@ -918,6 +918,11 @@ struct Values {
                                           Category::Controls};
     Setting<bool> mouse_play_invert{linkage, false, "mouse_play_invert", Category::Controls};
     Setting<bool> mouse_play_keys{linkage, true, "mouse_play_keys", Category::Controls};
+    // Aiming (common/mouse_aim.h): through the game's motion aiming, or as the right stick.
+    Setting<bool> mouse_play_aim{linkage, true, "mouse_play_aim", Category::Controls};
+    Setting<u16, true> mouse_play_aim_speed{linkage, 100, 25, 300, "mouse_play_aim_speed",
+                                            Category::Controls};
+    Setting<bool> mouse_play_fire{linkage, true, "mouse_play_fire", Category::Controls};
 
     Setting<u8, true> mouse_panning_x_sensitivity{
                                                   linkage, 50, 1, 100, "mouse_panning_x_sensitivity", Category::Controls};

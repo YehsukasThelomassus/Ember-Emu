@@ -172,6 +172,7 @@ public:
             Tell(QObject::tr("The mouse camera is off: %1").arg(QString::fromStdString(WhyNoPatch())));
         }
         SetConnected(camera && !helper_seen);
+        SetMotionAim(values.mouse_play_aim.GetValue());
         const bool free = QApplication::activeModalWidget() == nullptr &&
                           QApplication::activePopupWidget() == nullptr;
         input->SetHost({
@@ -183,6 +184,8 @@ public:
             .keys_are_game = keys_are_game,
             .talk_keys = values.mouse_play_keys.GetValue(),
             .invert = values.mouse_play_invert.GetValue(),
+            .aim_speed = values.mouse_play_aim_speed.GetValue() / 100.0,
+            .click_shoots = values.mouse_play_fire.GetValue(),
         });
     }
 
@@ -339,7 +342,8 @@ std::optional<Ember::PadButtons> OwnPad(const Bindings& now) {
             return it == map.end() ? std::string{} : it->second.Serialize();
         };
         // The automatic mapping goes by place: the lower button (Xbox A) is the Switch's B.
-        const Ember::PadButtons pad{.a = at(B), .x = at(Y), .plus = at(Plus)};
+        const Ember::PadButtons pad{.a = at(B), .x = at(Y), .plus = at(Plus), .up = at(DUp),
+                                    .down = at(DDown), .left = at(DLeft), .right = at(DRight)};
         if (!pad.a.empty() && !pad.x.empty() && !pad.plus.empty()) {
             return pad;
         }
@@ -385,7 +389,7 @@ QWidget* KeyTable() {
         {QObject::tr("%1 or Shift").arg(cap(names.talk)), QObject::tr("A: talk, dash, roll")},
         {QObject::tr("Left click"), QObject::tr("Y: attack")},
         {QObject::tr("Space"), QObject::tr("X: jump")},
-        {QObject::tr("Right click"), QObject::tr("ZR: use item, hold to aim")},
+        {QObject::tr("Right click"), QObject::tr("ZR: use item, hold to aim, left click shoots")},
         {cap(names.quick), QObject::tr("L, R: quick select")},
         {QObject::tr("Back side button"), QObject::tr("ZL: target, shield")},
         {QStringLiteral("1 2 3 4"), QObject::tr("D-pad: accessory, ocarina, Navi, boots")},
@@ -495,6 +499,28 @@ void ShowWindow(QWidget* parent) {
     check(QObject::tr("Invert up and down"), values.mouse_play_invert);
     check(QObject::tr("Esc opens the menu and goes back; Space and left click continue conversations"),
           values.mouse_play_keys);
+    check(QObject::tr("Aim directly with the mouse: slingshot, bow, hookshot (needs the game's option "
+                      "\"Aim with Motion Controls\")"),
+          values.mouse_play_aim);
+    check(QObject::tr("Left click shoots while you aim with right click"), values.mouse_play_fire);
+    auto* aim_row = new QHBoxLayout;
+    auto* aim = new QSlider(Qt::Horizontal);
+    aim->setRange(5, 60); // steps of 5%
+    aim->setPageStep(2);
+    aim->setValue(values.mouse_play_aim_speed.GetValue() / 5);
+    auto* aim_text = new QLabel;
+    const auto show_aim = [aim_text](int step) {
+        aim_text->setText(QObject::tr("Aim speed %1% of the camera's").arg(step * 5));
+    };
+    show_aim(aim->value());
+    aim_row->addWidget(aim_text);
+    aim_row->addWidget(aim, 1);
+    feel_layout->addLayout(aim_row);
+    QObject::connect(aim, &QSlider::valueChanged, &dialog, [&, show_aim, refresh](int step) {
+        show_aim(step);
+        values.mouse_play_aim_speed.SetValue(static_cast<u16>(step * 5));
+        refresh();
+    });
     feel->setEnabled(on->isChecked());
     layout->addWidget(feel);
     QObject::connect(speed, &QSlider::valueChanged, &dialog, [&, show_speed, refresh](int step) {

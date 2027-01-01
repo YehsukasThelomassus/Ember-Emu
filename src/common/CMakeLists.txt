@@ -114,6 +114,8 @@ add_library(
     math_util.h
     memory_detect.cpp
     memory_detect.h
+    mouse_aim.cpp
+    mouse_aim.h
     mouse_play.cpp
     mouse_play.h
     text_probe.cpp

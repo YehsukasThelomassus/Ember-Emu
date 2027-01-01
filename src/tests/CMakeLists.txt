@@ -235,6 +235,7 @@ add_test(NAME profile_migration_tests COMMAND profile_migration_tests)
 add_executable(ember_tests
     common/atomic_file.cpp
     common/frame_samples.cpp
+    common/mouse_aim.cpp
     yuzu/ember_history.cpp
     yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
