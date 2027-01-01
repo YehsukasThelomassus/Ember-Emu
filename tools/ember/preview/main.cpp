@@ -156,7 +156,8 @@ int main(int argc, char** argv) {
             ++failed;
         }
     };
-    const auto home = [&](bool games, QSize size, const char* name) {
+    const auto home = [&](bool games, QSize size, const char* name,
+                          const char* title = "The Legend of Zelda: Ocarina of Time") {
         QMainWindow window;
         window.setWindowIcon(QIcon(QStringLiteral(EMBER_ICON)));
         auto* central = new QWidget;
@@ -170,7 +171,7 @@ int main(int argc, char** argv) {
         placeholder->hide();
         QStandardItemModel model;
         if (games) {
-            AddGame(model, QStringLiteral("The Legend of Zelda: Ocarina of Time"),
+            AddGame(model, QString::fromUtf8(title),
                     0x0400486024DEC000ULL, Cover(QColor(0x3c, 0x7f, 0xc4), QColor(0x3f, 0x8a, 0x4a)));
             AddGame(model, QStringLiteral("Another game"), 1, Cover(QColor(0x8a, 0x4f, 0xb4), QColor(0x2b, 0x3c, 0x66)));
             AddGame(model, QStringLiteral("A third one"), 2, Cover(QColor(0xc4, 0x8a, 0x3c), QColor(0x6a, 0x3a, 0x22)));
@@ -200,6 +201,7 @@ int main(int argc, char** argv) {
         shot(window, name);
     };
     home(true, {1280, 760}, "home.png");
+    home(true, {1280, 640}, "site.png", "Your game"); // site/home.png
     home(true, {900, 620}, "home-small.png");
     home(false, {1280, 760}, "home-empty.png");
     QWidget* const gallery = Gallery();

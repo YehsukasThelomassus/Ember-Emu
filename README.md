@@ -19,6 +19,9 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
 
 ## What Ember focuses on
 
+- **Mouse and keyboard, built in.** In *Ocarina of Time* 2.0.0 the mouse turns the game's own camera and aims, as in a PC
+  game: raw movement, 14 speeds, optional acceleration. A ready-made key layout is one click away, and so are your old
+  bindings. Controllers keep working. It is off until you turn it on: **Tools > Mouse and Keyboard**, or in Auto Setup.
 - **Settings that take care of themselves.** On the first start, *Auto Setup* looks at your PC and offers Recommended, Best
   picture or Highest frame rate. Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran,
   with one-click undo. It changes nothing by itself unless you allow it.
@@ -28,11 +31,9 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
 - **Settings that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't leave
   half a file, and copies from another emulator only when you ask. *Settings History* keeps a copy at every change and
   says what changed. Saves are not part of it.
-- **Mouse and keyboard.** Until it is built in, our separate
-  [mouse camera for Ocarina of Time](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) adds mouse aiming,
-  adjustable speed and keyboard button icons.
 
-The performance overlay and the first form of the settings backups come from Fritchii.
+How that compares with Fritchii 6.5 and Lichii, with sources: [COMPARISON.md](docs/ember/COMPARISON.md). The performance
+overlay and the first form of the settings backups come from Fritchii.
 
 | | Made for | Also expected to start |
 | --- | --- | --- |
