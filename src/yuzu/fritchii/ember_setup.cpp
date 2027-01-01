@@ -8,17 +8,22 @@
 #include <cmath>
 #include <vector>
 
+#include <QApplication>
 #include <QButtonGroup>
 #include <QDialog>
+#include <QFileInfo>
+#include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QScreen>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QtConcurrent/QtConcurrentRun>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -29,6 +34,7 @@
 #include "qt_common/config/uisettings.h"
 #include "qt_common/util/vk.h"
 #include "yuzu/fritchii/cache_cleanup.h"
+#include "yuzu/fritchii/ember_adrenalin_read.h"
 #include "yuzu/fritchii/max_resolution.h"
 #include "yuzu/fritchii/occlusion_offer.h"
 
@@ -133,6 +139,79 @@ QLabel* Label(const QString& text, const char* object_name) {
     return label;
 }
 
+// ---- AMD Software's settings
+
+bool AsksDriver(const Ember::Facts& facts) {
+#ifdef _WIN32
+    return facts.vendor == Ember::Vendor::Amd && facts.amd_proprietary;
+#else
+    return false;
+#endif
+}
+
+std::wstring ProgramName() {
+    return QFileInfo(QCoreApplication::applicationFilePath()).fileName().toStdWString();
+}
+
+Ember::Adrenalin::State ReadDriver(const Ember::Facts& facts) {
+    return AsksDriver(facts) ? Ember::Adrenalin::Read(ProgramName(), facts.gpu_name)
+                             : Ember::Adrenalin::State{};
+}
+
+/// The settings as they are now, for the same questions a plan is asked.
+Ember::Plan PlanInUse() {
+    const auto& values = Settings::values;
+    Ember::Plan plan;
+    plan.anti_aliasing = values.oot_anti_aliasing.GetValue(true);
+    plan.fps30 = values.oot_30fps.GetValue();
+    plan.high_refresh = !plan.fps30 && values.oot_high_refresh.GetValue(true);
+    plan.refresh_cap = values.oot_high_refresh_cap.GetValue(true);
+    return plan;
+}
+
+QString Why(const Ember::Adrenalin::Advice& advice) {
+    return QObject::tr(advice.why).replace(QStringLiteral("%1"), QString::number(advice.number));
+}
+
+/// The findings as rich text, one paragraph each.
+QString DriverText(const std::vector<Ember::Adrenalin::Advice>& list, bool with_notes) {
+    using Ember::Adrenalin::Weight;
+    QStringList lines;
+    for (const auto& advice : list) {
+        const QString name = QObject::tr(advice.setting).toHtmlEscaped();
+        const QString why = Why(advice).toHtmlEscaped();
+        if (advice.weight == Weight::Fine) {
+            if (with_notes) {
+                lines << QObject::tr("%1: %2").arg(name, why);
+            }
+        } else {
+            lines << QStringLiteral("<b>%1 \u2192 %2</b><br>%3")
+                         .arg(name, QObject::tr(advice.want).toHtmlEscaped(), why);
+        }
+    }
+    return lines.join(QStringLiteral("<br>"));
+}
+
+bool NeedsChange(const std::vector<Ember::Adrenalin::Advice>& list, bool must) {
+    using Ember::Adrenalin::Weight;
+    return std::ranges::any_of(list, [must](const auto& advice) {
+        return advice.weight == Weight::Change || (!must && advice.weight == Weight::Better);
+    });
+}
+
+/// The way to the settings of this program alone; other games keep theirs.
+QString DriverPath(const Ember::Adrenalin::State& state) {
+    const QString program = QString::fromStdWString(ProgramName());
+    return state.own_entry
+               ? QObject::tr("In AMD Software: Gaming > Games > the entry for %1. Your other games "
+                             "keep their settings.")
+                     .arg(program)
+               : QObject::tr("In AMD Software: Gaming > Games > the three dots > Add A Game, and "
+                             "choose %1 in Ember's folder. Then change it in that entry: your other "
+                             "games keep their settings.")
+                     .arg(program);
+}
+
 } // Anonymous namespace
 
 bool Enabled() {
@@ -186,10 +265,16 @@ Ember::Facts ReadFacts(const QWidget* window, const std::vector<VkDeviceInfo::Re
 
 Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
     const Ember::Facts facts = ReadFacts(parent, records);
+    Ember::Adrenalin::State driver = ReadDriver(facts);
     std::array<Ember::Plan, Profiles.size()> plans;
-    std::ranges::transform(Profiles, plans.begin(), [&facts](Profile profile) {
-        return Ember::MakePlan(facts, profile);
-    });
+    const auto make_plans = [&] {
+        std::ranges::transform(Profiles, plans.begin(), [&](Profile profile) {
+            Ember::Plan plan = Ember::MakePlan(facts, profile);
+            Ember::Adrenalin::Fit(plan, driver, facts);
+            return plan;
+        });
+    };
+    make_plans();
 
     QDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("EmberSetup"));
@@ -213,19 +298,64 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
     auto* why = Label({}, "FritchiiLead");
     std::array<QRadioButton*, Profiles.size()> buttons{};
     auto* picture_group = new QButtonGroup(&dialog); // apart from the second question below
-    for (size_t i = 0; i < Profiles.size(); ++i) {
-        QString name = names[i];
-        if (i != 0 && plans[i].SameSettings(plans[0])) {
-            name = QObject::tr("%1 (the same on this PC)").arg(name);
+    const auto picked = [&buttons]() -> size_t {
+        const auto it = std::ranges::find_if(
+            buttons, [](const QRadioButton* button) { return button->isChecked(); });
+        return it == buttons.end() ? 0 : static_cast<size_t>(it - buttons.begin());
+    };
+    // AMD Software's part, below the reasons. Empty on other PCs.
+    auto* driver_box = new QWidget;
+    auto* driver_title = Label({}, "FritchiiMaxResYours");
+    auto* driver_text = Label({}, "FritchiiLead");
+    auto* driver_open = new QPushButton(QObject::tr("Open AMD Software"));
+    auto* driver_again = new QPushButton(QObject::tr("Check again"));
+    const auto show = [&] {
+        const Ember::Plan& plan = plans[picked()];
+        why->setText(Reasons(plan));
+        if (!AsksDriver(facts)) {
+            driver_box->hide();
+            return;
         }
-        buttons[i] = new QRadioButton(name);
+        const auto advice = Ember::Adrenalin::Check(driver, plan, facts);
+        const bool change = NeedsChange(advice, false);
+        driver_title->setText(!driver.read ? QObject::tr("AMD Software could not be read")
+                              : NeedsChange(advice, true)
+                                  ? QObject::tr("AMD Software holds Ember back")
+                              : change ? QObject::tr("AMD Software could suit Ember better")
+                                       : QObject::tr("AMD Software: nothing to change"));
+        QString text = DriverText(advice, true);
+        if (!driver.read) {
+            text = QObject::tr("Its settings for Ember are best left at their defaults, with Radeon "
+                               "Chill and the frame rate limit off.");
+        } else if (change) {
+            text += QStringLiteral("<br>") + DriverPath(driver).toHtmlEscaped();
+        }
+        driver_text->setText(text);
+        driver_text->setVisible(!text.isEmpty());
+        driver_open->setVisible(change);
+        driver_again->setVisible(change || !driver.read);
+    };
+    const auto label_buttons = [&] {
+        for (size_t i = 0; i < Profiles.size(); ++i) {
+            buttons[i]->setText(i != 0 && plans[i].SameSettings(plans[0])
+                                    ? QObject::tr("%1 (the same on this PC)").arg(names[i])
+                                    : names[i]);
+        }
+    };
+    const auto read_again = [&] {
+        driver = ReadDriver(facts);
+        make_plans();
+        label_buttons();
+        show();
+    };
+    for (size_t i = 0; i < Profiles.size(); ++i) {
+        buttons[i] = new QRadioButton;
         buttons[i]->setChecked(i == 0);
-        QObject::connect(buttons[i], &QRadioButton::toggled, &dialog,
-                         [why, text = Reasons(plans[i])](bool on) {
-                             if (on) {
-                                 why->setText(text);
-                             }
-                         });
+        QObject::connect(buttons[i], &QRadioButton::toggled, &dialog, [&show](bool on) {
+            if (on) {
+                show();
+            }
+        });
         picture_group->addButton(buttons[i]);
         layout->addWidget(buttons[i]);
     }
@@ -238,9 +368,37 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
         why->setText(Reasons(plan));
         tallest = std::max(tallest, why->heightForWidth(520));
     }
-    why->setText(Reasons(plans[0]));
     why->setMinimumHeight(tallest);
     why->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    auto* driver_layout = new QVBoxLayout(driver_box);
+    driver_layout->setContentsMargins(0, 0, 0, 0);
+    driver_layout->setSpacing(8);
+    driver_text->setTextFormat(Qt::RichText);
+    driver_layout->addWidget(driver_title);
+    driver_layout->addWidget(driver_text);
+    auto* driver_row = new QHBoxLayout;
+    driver_row->setSpacing(10);
+    driver_row->addWidget(driver_open);
+    driver_row->addWidget(driver_again);
+    driver_row->addStretch(1);
+    driver_layout->addLayout(driver_row);
+    layout->addWidget(driver_box);
+    driver_open->setAutoDefault(false);
+    driver_again->setAutoDefault(false);
+    label_buttons();
+    show();
+    QObject::connect(driver_again, &QPushButton::clicked, &dialog, read_again);
+    // Back from AMD Software: look again without being asked.
+    bool away = false;
+    QObject::connect(driver_open, &QPushButton::clicked, &dialog, [&away] {
+        away = Ember::Adrenalin::OpenSoftware();
+    });
+    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, &dialog,
+                     [&away, &read_again](Qt::ApplicationState state) {
+                         if (away && state == Qt::ApplicationActive) {
+                             read_again();
+                         }
+                     });
 #ifdef _WIN32
     layout->addWidget(Label(QObject::tr("How do you play?"), "FritchiiLead"));
     auto* play_group = new QButtonGroup(&dialog);
@@ -271,18 +429,37 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
         answer.choose_myself = true;
         dialog.reject();
     });
-    QObject::connect(use, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(use, &QPushButton::clicked, &dialog, [&] {
+        // Something in AMD Software still holds this choice back: ask once more, with the way out.
+        const auto advice = Ember::Adrenalin::Check(driver, plans[picked()], facts);
+        if (NeedsChange(advice, true)) {
+            QMessageBox box(&dialog);
+            box.setIcon(QMessageBox::Warning);
+            box.setWindowTitle(QObject::tr("AMD Software holds Ember back"));
+            box.setTextFormat(Qt::RichText);
+            box.setText(DriverText(advice, false));
+            box.setInformativeText(DriverPath(driver).toHtmlEscaped());
+            auto* const open =
+                box.addButton(QObject::tr("Change it now"), QMessageBox::RejectRole);
+            box.addButton(QObject::tr("Use these settings anyway"), QMessageBox::AcceptRole);
+            box.setDefaultButton(open);
+            box.exec();
+            if (box.clickedButton() == open || box.clickedButton() == nullptr) {
+                away = Ember::Adrenalin::OpenSoftware();
+                return;
+            }
+        }
+        // Told, and decided: the next launch does not repeat it.
+        UISettings::values.ember_driver_told.SetValue(Ember::Adrenalin::Signature(advice));
+        dialog.accept();
+    });
     row->addWidget(myself);
     row->addStretch(1);
     row->addWidget(use);
     layout->addLayout(row);
 
     if (dialog.exec() == QDialog::Accepted) {
-        const auto picked = std::ranges::find_if(
-            buttons, [](const QRadioButton* button) { return button->isChecked(); });
-        answer.plan = plans[picked == buttons.end()
-                                ? 0
-                                : static_cast<size_t>(picked - buttons.begin())];
+        answer.plan = plans[picked()];
 #ifdef _WIN32
         answer.mouse_and_keyboard = mouse->isChecked();
 #endif
@@ -292,6 +469,52 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
              facts.gpu_name.empty() ? "an unknown card" : facts.gpu_name, facts.vram_bytes >> 20,
              facts.cores, facts.display_height, facts.refresh_hz);
     return answer;
+}
+
+void WatchDriver(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records,
+                 std::function<bool()> may_ask, std::function<void()> run_setup,
+                 std::function<void()> save) {
+    const Ember::Facts facts = ReadFacts(parent, records);
+    if (!Enabled() || !AsksDriver(facts)) {
+        return;
+    }
+    auto* const watcher = new QFutureWatcher<Ember::Adrenalin::State>(parent);
+    QObject::connect(
+        watcher, &QFutureWatcherBase::finished, parent,
+        [parent, watcher, facts, may_ask = std::move(may_ask), run_setup = std::move(run_setup),
+         save = std::move(save)] {
+            watcher->deleteLater();
+            const Ember::Adrenalin::State driver = watcher->result();
+            const auto advice = Ember::Adrenalin::Check(driver, PlanInUse(), facts);
+            const std::string signature = Ember::Adrenalin::Signature(advice);
+            auto& told = UISettings::values.ember_driver_told;
+            // Not over a game or another window; and the same thing only once.
+            if (!driver.read || signature == told.GetValue() ||
+                QApplication::activeModalWidget() != nullptr || !parent->isActiveWindow() ||
+                !may_ask()) {
+                return;
+            }
+            told.SetValue(signature);
+            save();
+            if (signature.empty()) {
+                return; // repaired: a later relapse is said again
+            }
+            QMessageBox box(parent);
+            box.setIcon(QMessageBox::Warning);
+            box.setWindowTitle(QObject::tr("AMD Software holds Ember back"));
+            box.setTextFormat(Qt::RichText);
+            box.setText(DriverText(advice, false));
+            box.setInformativeText(DriverPath(driver).toHtmlEscaped());
+            auto* const setup =
+                box.addButton(QObject::tr("Open Auto Setup"), QMessageBox::AcceptRole);
+            box.addButton(QObject::tr("Leave it"), QMessageBox::RejectRole);
+            box.setDefaultButton(setup);
+            box.exec();
+            if (box.clickedButton() == setup) {
+                run_setup();
+            }
+        });
+    watcher->setFuture(QtConcurrent::run([facts] { return ReadDriver(facts); }));
 }
 
 void Apply(const Ember::Plan& plan) {
