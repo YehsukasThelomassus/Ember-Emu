@@ -134,7 +134,6 @@ add_executable(tests
     video_core/virtual_range_cache.cpp
     video_core/ocarina_known_depths.cpp
     video_core/ocarina_upscale.cpp
-    core/jit_long_block.cpp
     video_core/fsr4_support.cpp
     common/bit_field.cpp
     common/bit_util.cpp
@@ -221,6 +220,7 @@ if (TARGET dynarmic::dynarmic)
     target_sources(tests PRIVATE core/jit_fdiv_2s.cpp core/jit_vector_forwarding.cpp)
     target_sources(tests PRIVATE core/jit_rsqrt_estimate.cpp)
     target_sources(tests PRIVATE core/jit_recip_estimate.cpp)
+    target_sources(tests PRIVATE core/jit_round_int.cpp core/jit_long_block.cpp)
     target_sources(tests PRIVATE core/jit_codegen.cpp)
     target_link_libraries(tests PRIVATE dynarmic::dynarmic)
 endif()
