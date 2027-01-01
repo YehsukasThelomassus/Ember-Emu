@@ -3198,7 +3198,8 @@ the separate questions back; =ask shows the window at every plain launch.
 Ember Adaptive Tuning (Ember): collects every present's gap while OoT runs docked, without pauses,
 loads, shader builds and the first minute, and after a game may suggest one step of the render
 height (Tools > Ember Adaptive Tuning: suggest, automatic, off). Results: config/ember-tuning.ini;
-log: "Ember Adaptive Tuning: ...". FRITCHII_EMBER_TUNING=0 measures and asks nothing.
+log: "Ember Adaptive Tuning: ...". FRITCHII_EMBER_TUNING=0 decides and asks nothing; with the
+performance report and View > 1% Low off too, nothing is measured.
 
 Preparing shaders: the extensions change files the stamp hashes, but no prepared pipeline (every
 new SPIR-V path runs only for a variant made during play, never stored on disk; any other module
@@ -8708,4 +8709,22 @@ rendered the frame, also when it is already due.
 Boot, minutes (0 = off, the default; at most 120). The status bar counts how long somebody really played OoT:
 a button or stick used in the last 10 s, no pause, no loading screen. A sound tells when the minutes are reached.
 Adaptive Tuning leaves out time without input in the same way. Ember looks only at whether anything is held, not at
-which button, and stores nothing about it. Needs Adaptive Tuning on (Tools > Ember Adaptive Tuning).
+which button, and stores nothing about it. Needs Adaptive Tuning, the performance report or View > 1% Low on.
+
+### FRITCHII_EMBER_REPORT
+
+Boot, default 1. 0 keeps no session for Tools > Performance Report (also the checkbox there, UISettings ember_report).
+The last 20 sessions with at least a minute of play are in config/ember-sessions.ini. Switching 60 / 30 FPS, high refresh
+or docked mode while playing starts a new one. Thresholds, chosen and not measured: 5 minutes and 9000 frames for a
+comparison, 3% for a clear difference, 1000 frames for a 1% low, 10000 for a 0.1% low. "What held it back" looks at stretches
+of 4 seconds: the graphics card at 90% busy or more while the busiest emulation thread is under 80%, a thread at 85% or
+more while the card is under 80%, else "not clear". A cause is named for a stutter when it fills at least half of it.
+EDEN_NX2_HITCH_LOG=0 leaves all causes unknown.
+
+### FRITCHII_EMBER_HISTORY
+
+Boot, default 1. 0 makes no automatic copies for Tools > Settings History (also the checkbox there, UISettings
+ember_history). The copy before Reset to Defaults, a restore and Ember Auto Setup is made either way. Copies are folders in
+config/backups with qt-config.ini, frizti.ini, custom/*.ini and a note of what changed (ember-copy.ini); 6.5's backups
+there are listed too. Input profiles (config/input) are not part of a copy. Recent files, window layout, volume, game
+folders and favourites don't count as a change.

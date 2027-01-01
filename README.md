@@ -23,14 +23,16 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
   picture or Highest frame rate. Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran,
   with one-click undo. It changes nothing by itself unless you allow it.
 - **Performance numbers you can trust.** Only real play counts: menus, pauses, loading screens and a game left alone are
-  left out. The 1% low comes from single frames, not from averages. Everything stays on your PC.
+  left out. The 1% low comes from single frames, not from averages. *Performance Report* shows your last sessions and
+  compares two of them. Where the cause isn't clear, it says so. Everything stays on your PC.
 - **Settings that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't leave
-  half a file, and copies from another emulator only when you ask.
+  half a file, and copies from another emulator only when you ask. *Settings History* keeps a copy at every change and
+  says what changed. Saves are not part of it.
 - **Mouse and keyboard.** Until it is built in, our separate
   [mouse camera for Ocarina of Time](https://github.com/YehsukasThelomassus/oot-fritchii-mouse-camera) adds mouse aiming,
   adjustable speed and keyboard button icons.
 
-The performance overlay comes from Fritchii.
+The performance overlay and the first form of the settings backups come from Fritchii.
 
 | | Made for | Also expected to start |
 | --- | --- | --- |

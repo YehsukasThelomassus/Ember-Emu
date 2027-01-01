@@ -12,6 +12,12 @@ with AVX2.
 - **Auto Setup:** on the first start, one window looks at your PC and offers Recommended, Best picture or Highest frame rate.
 - **Adaptive Tuning:** after some play, Ember can suggest a better picture size. It changes nothing by itself unless you allow it.
   Menus, pauses and a game left alone don't count as play.
+- **Performance Report** (Tools): how your last sessions really ran. Average, 1% and 0.1% low, stutters with their likely
+  cause where Ember knows it, and what held the frame rate back. Two sessions can be compared side by side. "Copy as Text"
+  holds no names or folders.
+- **Settings History** (Tools): a copy whenever your settings change, what changed in plain words, and one click back. The
+  last 100 copies are kept and can have names. If your settings can't be saved first, nothing is restored or reset.
+- **Overlay:** View > 1% Low shows the 1% low of real play, and a small word while a menu or a game left alone isn't counted.
 - Shorter waits for new shaders when many are built at once. On AMD, a new object may appear a moment later instead of
   holding up the frame.
 - Fewer interruptions of the graphics card's work when the game waits for it. If something flickers, please report it.
