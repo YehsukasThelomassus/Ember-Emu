@@ -47,12 +47,12 @@ struct Facts {
 [[nodiscard]] u32 RdnaGeneration(std::string_view gpu_name);
 
 /// Cards slower than the Max Resolution prompt's bar (about an RTX 3070 / RX 6800) that may still
-/// have 8 GB. The same list as EntryLevel in max_resolution.cpp: keep them in step.
+/// have 8 GB. max_resolution.cpp asks here too.
 [[nodiscard]] bool BelowMaxResolutionBar(std::string_view gpu_name);
 
 enum class CardClass : u8 {
     Unknown,    ///< no card found, or one whose memory is unknown
-    Integrated,
+    Integrated, ///< graphics in the processor, but for the biggest (Ryzen AI Max)
     Small,      ///< under 6 GB
     Light,      ///< under 8 GB, or below the Max Resolution bar
     Capable,

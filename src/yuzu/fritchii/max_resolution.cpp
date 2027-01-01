@@ -24,6 +24,7 @@
 #include "qt_common/config/uisettings.h"
 #include "qt_common/util/vk.h"
 #include "yuzu/fritchii/cache_cleanup.h"
+#include "yuzu/fritchii/ember_plan.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 
 namespace FritchiiMaxResolution {
@@ -66,18 +67,6 @@ QString ShortName(const std::string& device_name) {
     return name.isEmpty() ? QString::fromStdString(device_name) : name;
 }
 
-/// Cards slower than about an RTX 3070 / RX 6800 that can still have 8 GB or more (owner
-/// 2026-11-18: the bar a notch above the RTX 3060 Ti / RX 6700 XT first used).
-bool EntryLevel(const QString& name) {
-    static const QRegularExpression pattern(
-        QStringLiteral(R"(\b(GTX|MX)\s*\d|\bRTX\s*([2-5]050|2060|3060)\b|)"
-                       R"(\bRTX\s*20[78]0\b(?!\s*Ti)|\bRTX\s*4060\b(?!\s*Ti)|\bRX\s*[45]\d\d\b|)"
-                       R"(\bRX\s*(5500|5600|5700|6400|6500|6600|6650|6700|6750|7600)\b|)"
-                       R"(\bVega\b|\bR[579]\s|\bArc\s*(A[357]\d\d|B5\d\d))"),
-        QRegularExpression::CaseInsensitiveOption);
-    return pattern.match(name).hasMatch();
-}
-
 /// The card a game would run on, in one line with a plain recommendation.
 CardLine DescribeCard(const std::vector<VkDeviceInfo::Record>& records) {
     if (records.empty()) {
@@ -104,7 +93,7 @@ CardLine DescribeCard(const std::vector<VkDeviceInfo::Record>& records) {
         return {QObject::tr("Your %1 has %2 GB: keep it off.").arg(name).arg(gb), Advice::Off,
                 log};
     }
-    if (EntryLevel(name)) {
+    if (Ember::BelowMaxResolutionBar(card.device_name)) {
         return {QObject::tr("Your %1 (%2 GB) may be too slow for it: keep it off.")
                     .arg(name)
                     .arg(gb),

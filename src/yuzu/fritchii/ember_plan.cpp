@@ -39,16 +39,17 @@ u32 RdnaGeneration(std::string_view name) {
     if (!Matches(name, R"(\bRadeon\b|\bRX\s*\d)")) {
         return 0;
     }
-    if (Matches(name, R"(\bRX\s*90[0-9]0\b)")) {
+    if (Matches(name, R"(\bRX\s*90[0-9]0M?\b|\bR9[0-9]00\b)")) {
         return 4;
     }
-    if (Matches(name, R"(\bRX\s*7[0-9]{3}[MS]?\b|\b(740|760|780|840|860|880|890)M\b)")) {
+    if (Matches(name, R"(\bRX\s*7[0-9]{3}[MS]?\b|\bW7[0-9]00\b|)"
+                      R"(\b(740|760|780|840|860|880|890)M\b|\b80[4-6]0S\b)")) {
         return 3;
     }
-    if (Matches(name, R"(\bRX\s*6[0-9]{3}[MS]?\b|\b(610|660|680)M\b)")) {
+    if (Matches(name, R"(\bRX\s*6[0-9]{3}[MS]?\b|\bW6[0-9]00M?\b|\b(610|660|680)M\b)")) {
         return 2;
     }
-    if (Matches(name, R"(\bRX\s*5[3-7]00M?\b)")) {
+    if (Matches(name, R"(\bRX\s*5[3-7]00M?\b|\bW5[57]00M?\b)")) {
         return 1;
     }
     return 0;
@@ -57,14 +58,20 @@ u32 RdnaGeneration(std::string_view name) {
 bool BelowMaxResolutionBar(std::string_view name) {
     return Matches(name,
                    R"(\b(GTX|MX)\s*\d|\bRTX\s*([2-5]050|2060|3060)\b|)"
-                   R"(\bRTX\s*20[78]0\b(?!\s*Ti)|\bRTX\s*4060\b(?!\s*Ti)|\bRX\s*[45]\d\d\b|)"
-                   R"(\bRX\s*(5500|5600|5700|6400|6500|6600|6650|6700|6750|7600)\b|)"
+                   R"(\bRTX\s*20[78]0\b(?!\s*Ti)|\bRTX\s*4060\b(?!\s*Ti)|\bRX\s*[45]\d\dX?\b|)"
+                   // Radeon RX 5000 to 9000: the M and S ones are for laptops, where a number means a
+                   // smaller chip than on the desktop (6800M: the 6700 XT's).
+                   R"(\bRX\s*(5[3-7]00M?|6[3-7]\d\d[MS]?|6800[MS]|6850M|7[3-6]\d\d[MS]?|7700S|90[3-5]0M?)\b|)"
+                   R"(\bRX\s*9060M?\b(?!\s*XT)|)"
+                   // Radeon Pro, and the last cards before RX 5000.
+                   R"(\bWX\s*\d|\bW(5[57]00|6[3-6]00|7[56]00)M?\b|\bRadeon VII\b|)"
                    R"(\bVega\b|\bR[579]\s|\bArc\s*(A[357]\d\d|B5\d\d))");
 }
 
 CardClass ClassOf(const Facts& facts) {
     if (facts.integrated) {
-        return CardClass::Integrated;
+        // Ryzen AI Max: as many units as a graphics card of this class, and memory to match.
+        return Matches(facts.gpu_name, R"(\b80[56]0S\b)") ? CardClass::Light : CardClass::Integrated;
     }
     if (!facts.discrete || facts.vram_bytes == 0) {
         return CardClass::Unknown;
@@ -177,7 +184,7 @@ Plan MakePlan(const Facts& facts, Profile profile) {
     if (profile == Profile::HighestFrameRate) {
         // High refresh is experimental and mostly limited by the processor, so only the profile
         // that is about frame rate turns it on, and says so.
-        if (facts.refresh_hz >= 70 && !few_cores) {
+        if (facts.refresh_hz >= 70 && !few_cores && card != CardClass::Integrated) {
             plan.high_refresh = true;
             plan.refresh_cap = CapFor(facts.refresh_hz);
             because("Above 60 FPS for your %1 Hz screen. This is experimental: some scenes may "

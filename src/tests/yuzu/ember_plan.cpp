@@ -48,6 +48,76 @@ TEST_CASE("Cards are sorted by the Max Resolution bar", "[ember_plan]") {
     CHECK(ClassOf({.integrated = true, .vram_bytes = 16 * GB}) == CardClass::Integrated);
 }
 
+TEST_CASE("Every kind of Radeon gets its class", "[ember_plan]") {
+    // The name as AMD's Windows driver gives it, the card's memory, and its class.
+    struct Card {
+        const char* name;
+        u64 gb;
+        CardClass expected;
+        u32 generation;
+    };
+    using enum CardClass;
+    constexpr Card Cards[]{
+        {"Radeon RX 580 Series", 8, Light, 0},
+        {"Radeon (TM) RX 480 Graphics", 8, Light, 0},
+        {"Radeon RX 560X", 4, Small, 0},
+        {"Radeon RX Vega", 8, Light, 0},
+        {"AMD Radeon VII", 16, Light, 0},
+        {"AMD Radeon R9 200 Series", 4, Small, 0},
+        {"AMD Radeon RX 5300M", 3, Small, 1},
+        {"AMD Radeon RX 5500 XT", 8, Light, 1},
+        {"AMD Radeon RX 5600M", 6, Light, 1},
+        {"AMD Radeon RX 5700 XT", 8, Light, 1},
+        {"AMD Radeon RX 6300", 2, Small, 2},
+        {"AMD Radeon RX 6600M", 8, Light, 2},
+        {"AMD Radeon RX 6650 XT", 8, Light, 2},
+        {"AMD Radeon RX 6700S", 8, Light, 2},
+        {"AMD Radeon RX 6750 XT", 12, Light, 2},
+        {"AMD Radeon RX 6800M", 12, Light, 2},
+        {"AMD Radeon RX 6850M XT", 12, Light, 2},
+        {"AMD Radeon RX 6800 XT", 16, Capable, 2},
+        {"AMD Radeon RX 6950 XT", 16, Capable, 2},
+        {"AMD Radeon RX 7400", 8, Light, 3},
+        {"AMD Radeon RX 7600M XT", 8, Light, 3},
+        {"AMD Radeon RX 7600 XT", 16, Light, 3},
+        {"AMD Radeon RX 7650 GRE", 8, Light, 3},
+        {"AMD Radeon RX 7700S", 8, Light, 3},
+        {"AMD Radeon RX 7700 XT", 12, Capable, 3},
+        {"AMD Radeon RX 7900 GRE", 16, Capable, 3},
+        {"AMD Radeon RX 7900M", 16, Capable, 3},
+        {"AMD Radeon RX 9060", 8, Light, 4},
+        {"AMD Radeon RX 9060 XT", 8, Capable, 4},
+        {"AMD Radeon RX 9070 GRE", 12, Capable, 4},
+        {"AMD Radeon RX 9070 XT", 16, Capable, 4},
+        {"AMD Radeon AI PRO R9700", 32, Capable, 4},
+        {"Radeon (TM) Pro WX 7100 Graphics", 8, Light, 0},
+        {"AMD Radeon PRO W6600", 8, Light, 2},
+        {"AMD Radeon PRO W6800", 32, Capable, 2},
+        {"AMD Radeon PRO W7600", 8, Light, 3},
+        {"AMD Radeon PRO W7900", 48, Capable, 3},
+    };
+    for (const Card& card : Cards) {
+        INFO(card.name);
+        CHECK(ClassOf(Radeon(card.name, card.gb)) == card.expected);
+        CHECK(RdnaGeneration(card.name) == card.generation);
+    }
+    for (const char* name : {"AMD Radeon(TM) Graphics", "AMD Radeon(TM) Vega 8 Graphics",
+                             "AMD Radeon 780M Graphics", "AMD Radeon(TM) 890M Graphics"}) {
+        INFO(name);
+        Facts facts{.vendor = Vendor::Amd, .gpu_name = name, .integrated = true,
+                    .amd_proprietary = true, .vram_bytes = 8 * GB, .cores = 8, .refresh_hz = 120};
+        CHECK(ClassOf(facts) == CardClass::Integrated);
+        // A handheld's graphics do not reach 60 easily: nothing above it is tried.
+        CHECK_FALSE(MakePlan(facts, Profile::HighestFrameRate).high_refresh);
+    }
+    const Facts max{.vendor = Vendor::Amd, .gpu_name = "AMD Radeon(TM) 8060S Graphics",
+                    .integrated = true, .amd_proprietary = true, .vram_bytes = 32 * GB,
+                    .cores = 16};
+    CHECK(ClassOf(max) == CardClass::Light);
+    CHECK_FALSE(MakePlan(max, Profile::Recommended).fps30);
+    CHECK(MakePlan(max, Profile::Recommended).occlusion == Occlusion::Standard);
+}
+
 TEST_CASE("Without GPU information the picture stays at its defaults", "[ember_plan]") {
     for (const Profile profile : All) {
         const Plan plan = MakePlan({}, profile);
