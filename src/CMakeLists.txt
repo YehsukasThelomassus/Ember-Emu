@@ -172,9 +172,10 @@ else()
         # apart with dynamic_cast.
     endif()
 
-    # clang-cl reads a plain -Wall as -Weverything: hundreds of megabytes of build log.
+    # clang-cl reads a plain -Wall as -Weverything: hundreds of megabytes of build log. Its /W3 is clang's
+    # -Wall. Not "/clang:-Wall": ccache does not cache a compilation with a /clang: option.
     if (MSVC)
-        set(WARN_ALL "/clang:-Wall")
+        set(WARN_ALL "/W3")
     else()
         set(WARN_ALL "-Wall")
     endif()

@@ -189,6 +189,7 @@ jobs:
           key: ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('*-windows.profdata') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-${{ hashFiles('*-windows.profdata') }}-
+            ember-objects-v1-${{ inputs.variant || 'v3' }}-${{ inputs.pgo_train && 'train' || 'use' }}-
 
       - name: Configure
         env:
