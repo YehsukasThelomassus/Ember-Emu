@@ -446,6 +446,9 @@ void RendererVulkan::RenderAppletCaptureLayer(
     scheduler.RequestOutsideRenderPassOperationContext();
     blit_applet.DrawToFrame(device, rasterizer, &applet_frame, capture_layers, VideoCore::Capture::Layout, 1,
                             CaptureFormat);
+    // With the window hidden no submission follows, and the game keeps recording in this command
+    // buffer: its next draw must bind its pipeline and state again.
+    scheduler.InvalidateState();
 }
 
 #ifdef EGLANTINE_STREAMLINE
