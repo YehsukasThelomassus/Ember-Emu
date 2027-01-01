@@ -47,7 +47,8 @@ env:
     libasound2-dev ccache python3-zstandard libxcb-cursor0 libxcb-icccm4 libxcb-image0
     libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
     libdecor-0-dev libdrm-dev libgbm-dev libgles-dev libibus-1.0-dev libjack-jackd2-dev
-    libpipewire-0.3-dev libsndio-dev libx11-xcb-dev
+    libpipewire-0.3-dev libsndio-dev libx11-xcb-dev libxcb-xinput-dev libxcb-shape0-dev
+    libxcb-xtest0-dev xvfb
 
 defaults:
   run:
@@ -155,6 +156,10 @@ jobs:
       - name: Run the small test programs
         if: ${{ !cancelled() && github.job == 'tests' }}
         run: ctest --test-dir build/out --output-on-failure --no-tests=error --timeout 900 --parallel 4 --exclude-regex '^(zlib_.*|tests)$'
+
+      - name: Mouse and keyboard play against a real X server
+        if: ${{ !cancelled() && github.job == 'tests' }}
+        run: xvfb-run -a --server-args="-screen 0 1280x720x24" build/out/bin/ember_mouse_x11_tests
 
       - name: Run the large test program
         if: ${{ !cancelled() && github.job == 'tests' }}
