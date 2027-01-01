@@ -399,7 +399,7 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
                              read_again();
                          }
                      });
-#ifdef _WIN32
+#if defined(_WIN32) || defined(EMBER_MOUSE_X11)
     layout->addWidget(Label(QObject::tr("How do you play?"), "FritchiiLead"));
     auto* play_group = new QButtonGroup(&dialog);
     auto* controller = new QRadioButton(QObject::tr("Controller"));
@@ -460,7 +460,7 @@ Answer Ask(QWidget* parent, const std::vector<VkDeviceInfo::Record>& records) {
 
     if (dialog.exec() == QDialog::Accepted) {
         answer.plan = plans[picked()];
-#ifdef _WIN32
+#if defined(_WIN32) || defined(EMBER_MOUSE_X11)
         answer.mouse_and_keyboard = mouse->isChecked();
 #endif
     }

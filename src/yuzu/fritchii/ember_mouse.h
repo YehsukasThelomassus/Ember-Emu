@@ -22,7 +22,7 @@ class InputSubsystem;
 // Settings (group Controls): mouse_play and mouse_play_*. The old bindings are in
 // config/ember-bindings.txt. FRITCHII_EMBER_MOUSE=0 turns all of it off.
 // Beside a running ZeldaMouse.exe Ember's own support stays off for that game.
-// Windows only; elsewhere the functions do nothing.
+// Windows, and Linux with X11 windows; elsewhere the functions do nothing.
 namespace EmberMouse {
 
 struct Hooks {
