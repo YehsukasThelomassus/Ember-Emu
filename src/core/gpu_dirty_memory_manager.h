@@ -18,7 +18,10 @@ namespace Core {
 
 class GPUDirtyMemoryManager {
 public:
-    GPUDirtyMemoryManager() : current{default_transform} {
+    GPUDirtyMemoryManager() {
+        for (auto& slot : current) {
+            slot.store(default_transform, std::memory_order_relaxed);
+        }
         back_buffer.reserve(256);
         front_buffer.reserve(256);
     }
@@ -26,27 +29,15 @@ public:
     ~GPUDirtyMemoryManager() = default;
 
     void Collect(PAddr address, size_t size) {
-        TransformAddress t = BuildTransform(address, size);
-        TransformAddress tmp, original;
-        do {
-            tmp = current.load(std::memory_order_acquire);
-            original = tmp;
-            if (tmp.address != t.address) {
-                if (IsValid(tmp.address)) {
-                    std::scoped_lock lk(guard);
-                    back_buffer.emplace_back(tmp);
-                    current.exchange(t, std::memory_order_relaxed);
-                    return;
-                }
-                tmp.address = t.address;
-                tmp.mask = 0;
-            }
-            if ((tmp.mask | t.mask) == tmp.mask) {
-                return;
-            }
-            tmp.mask |= t.mask;
-        } while (!current.compare_exchange_weak(original, tmp, std::memory_order_release,
-                                                std::memory_order_relaxed));
+        // A transform covers one page: a write past its page goes in a page at a time. Its mask
+        // was otherwise built with shifts of 32 or more, which could leave it empty and lose the
+        // write (Lichii #4435).
+        while (size != 0) {
+            const size_t in_page = (std::min<size_t>)(size, page_size - (address & page_mask));
+            CollectInPage(address, in_page);
+            address += in_page;
+            size -= in_page;
+        }
     }
 
     /// Calls `callback` for each write collected and not yet applied, without consuming them: those
@@ -58,9 +49,11 @@ public:
             std::scoped_lock lk(guard);
             pending = back_buffer;
             pending.insert(pending.end(), front_buffer.begin(), front_buffer.end());
-            const TransformAddress t = current.load(std::memory_order_acquire);
-            if (IsValid(t.address)) {
-                pending.push_back(t);
+            for (const auto& slot : current) {
+                const TransformAddress t = slot.load(std::memory_order_acquire);
+                if (IsPopulated(t)) {
+                    pending.push_back(t);
+                }
             }
         }
         for (const auto& transform : pending) {
@@ -77,16 +70,24 @@ public:
             // Nothing collected (front_buffer is always empty here): nothing to take, and no
             // clear for the store memo to hear of. A Collect landing after this look is the next
             // gather's, as if this one had run just before it (the exchange below races it the
-            // same way); `current` already holds the empty word NothingCollected relies on.
-            if (!IsValid(current.load(std::memory_order_acquire).address) && back_buffer.empty()) {
+            // same way); `current` already holds the empty words NothingCollected relies on.
+            if (back_buffer.empty() && NothingCollected()) {
                 return;
             }
             // FRITCHII_STORE_MEMO: the collected writes are taken here (g_store_memo_epoch).
             const Common::StoreMemoClear clear{Common::StoreMemoGatherGen};
-            TransformAddress t = current.exchange(default_transform, std::memory_order_relaxed);
             front_buffer.swap(back_buffer);
-            if (IsValid(t.address)) {
-                front_buffer.emplace_back(t);
+            for (auto& slot : current) {
+                // Relaxed: only Gather empties a slot, under gather_guard. One filled after this
+                // look is the next gather's.
+                if (!IsPopulated(slot.load(std::memory_order_relaxed))) {
+                    continue;
+                }
+                const TransformAddress t =
+                    slot.exchange(default_transform, std::memory_order_relaxed);
+                if (IsPopulated(t)) {
+                    front_buffer.emplace_back(t);
+                }
             }
         }
         // FRITCHII_WRITE_REMARK: the collected writes are taken, and their pages read from guest
@@ -102,20 +103,25 @@ public:
 
     /// FRITCHII_GATHER_EMPTY_TEST: true when no collected write waits for a gather, without a lock.
     /// Only Gather stores the empty word, in the locked section that also takes back_buffer;
-    /// every Collect that adds bits leaves `current` holding a word that is not the empty one
-    /// (its CAS, or the push's exchange, made in the same locked section as the push). So a
-    /// Collect that happens before this load is seen as its own store or a later one: another
-    /// Collect's (not empty) or a Gather's empty word, which took it (atomics' coherence).
+    /// every Collect that adds bits leaves its page's slot of `current` holding a word that is not
+    /// the empty one (its CAS, or the push's exchange, made in the same locked section as the
+    /// push). So a Collect that happens before this load is seen as its own store or a later one
+    /// to that slot: another Collect's (not empty) or a Gather's empty word, which took it
+    /// (atomics' coherence). The slots fill one cache line, so this costs what one word did.
     [[nodiscard]] bool NothingCollected() const noexcept {
-        const TransformAddress t = current.load(std::memory_order_acquire);
-        return t.address == default_transform.address && t.mask == default_transform.mask;
+        for (const auto& slot : current) {
+            if (IsPopulated(slot.load(std::memory_order_acquire))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Returns true when collected writes not yet gathered overlap [address, address + size).
     bool Overlaps(PAddr address, size_t size) {
         const PAddr end = address + size;
         const auto overlaps = [&](TransformAddress t) {
-            if (!IsValid(t.address)) {
+            if (!IsPopulated(t)) {
                 return false;
             }
             const PAddr begin = static_cast<PAddr>(t.address) << page_bits;
@@ -127,8 +133,10 @@ public:
             return (t.mask & CreateMask<u32>(top_bit, minor_bit)) != 0;
         };
         std::scoped_lock lk(guard);
-        if (overlaps(current.load(std::memory_order_acquire))) {
-            return true;
+        for (const auto& slot : current) {
+            if (overlaps(slot.load(std::memory_order_acquire))) {
+                return true;
+            }
         }
         for (const TransformAddress& t : back_buffer) {
             if (overlaps(t)) {
@@ -143,6 +151,39 @@ private:
         u32 address;
         u32 mask;
     };
+
+    /// Pages a core can write in turns without a lock. Lichii #4435 has 32; 8 fill one cache line,
+    /// which the GPU threads read in NothingCollected.
+    static constexpr size_t NumSlots = 8;
+
+    /// [address, address + size) lies in one page and size is not 0, so the mask has bits.
+    void CollectInPage(PAddr address, size_t size) {
+        const TransformAddress t = BuildTransform(address, size);
+        auto& slot = current[t.address % NumSlots];
+        TransformAddress seen = slot.load(std::memory_order_acquire);
+        while (true) {
+            TransformAddress next = t;
+            if (seen.address == t.address) {
+                next.mask |= seen.mask;
+                if (next.mask == seen.mask) {
+                    return;
+                }
+            } else if (IsPopulated(seen)) {
+                std::scoped_lock lk(guard);
+                // What the exchange returns, not `seen`: another thread of this core's manager
+                // may have added bits or changed the page since.
+                const TransformAddress evicted = slot.exchange(t, std::memory_order_acq_rel);
+                if (IsPopulated(evicted)) {
+                    back_buffer.emplace_back(evicted);
+                }
+                return;
+            }
+            if (slot.compare_exchange_weak(seen, next, std::memory_order_release,
+                                           std::memory_order_acquire)) {
+                return;
+            }
+        }
+    }
 
     template <typename Func>
     static void ForEachRun(const TransformAddress& transform, Func&& callback) {
@@ -169,8 +210,8 @@ private:
     constexpr static size_t align_mask = align_size - 1;
     constexpr static TransformAddress default_transform = {.address = ~0U, .mask = 0U};
 
-    bool IsValid(PAddr address) {
-        return address < (1ULL << 39);
+    static constexpr bool IsPopulated(const TransformAddress& t) noexcept {
+        return t.mask != 0;
     }
 
     template <typename T>
@@ -193,8 +234,8 @@ private:
         return result;
     }
 
-    std::atomic<TransformAddress> current{};
-    std::mutex guard;
+    alignas(64) std::array<std::atomic<TransformAddress>, NumSlots> current{};
+    alignas(64) std::mutex guard;
     std::mutex gather_guard;
     std::vector<TransformAddress> back_buffer;
     std::vector<TransformAddress> front_buffer;
