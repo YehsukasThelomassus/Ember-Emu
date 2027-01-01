@@ -178,6 +178,9 @@ struct ImageBase {
     /// Made where a GPU-written image was dropped without a write-back (TextureCache's lost
     /// contents counter): bits of TextureCache::LostBits, 0 once counted or overwritten whole.
     u8 lost_contents = 0;
+    /// Made as a bound target of a clear that does not write it: still CpuModified, its upload
+    /// from guest memory waits for the first use that needs it (pending_target.h).
+    bool target_pending = false;
     /// Why a drop path deleted it without a write-back (TextureCache::LostWhy), for the lost
     /// contents counter's attribution; 0 = no write-back was tried.
     u8 lost_drop_why = 0;

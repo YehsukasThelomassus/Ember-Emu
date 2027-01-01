@@ -409,6 +409,7 @@ add_library(video_core STATIC
     texture_cache/image_view_info.h
     texture_cache/relocation_memory.cpp
     texture_cache/relocation_memory.h
+    texture_cache/pending_target.h
     texture_cache/render_targets.h
     texture_cache/samples_helper.h
     texture_cache/texture_cache.cpp

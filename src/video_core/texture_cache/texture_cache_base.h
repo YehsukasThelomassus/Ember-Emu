@@ -37,6 +37,7 @@
 #include "common/scratch_buffer.h"
 #include "common/slot_vector.h"
 #include "video_core/texture_cache/pending_download.h"
+#include "video_core/texture_cache/pending_target.h"
 #include "common/thread_worker.h"
 #include "core/gpu_dirty_memory_manager.h"
 #include "video_core/compatible_formats.h"
@@ -375,6 +376,15 @@ public:
 
     /// One pass of UpdateRenderTargets.
     void PrepareRenderTargets(bool is_clear);
+
+    /// Prepares one bound target (`index`, NUM_RT: depth) for a draw or a clear.
+    void PrepareRenderTarget(size_t index, ImageViewId view_id, bool is_clear);
+
+    /// Whether a clear of the bound targets reaches every texel of `image`.
+    [[nodiscard]] bool SmallestTargetCovers(const ImageBase& image) const;
+
+    /// What the guest's clear registers write.
+    [[nodiscard]] ClearTargets CurrentClearTargets() const noexcept;
 
     /// Whether a bound render target has no image because the device ran out of memory for it
     /// (FindRenderTargetView gave the null view, which only happens when JoinImages could not
@@ -729,6 +739,8 @@ public:
         u64 framebuffer_ns{};       ///< New framebuffers
         u64 framebuffer_map_size{}; ///< At TakeRenderTargetStats
         u64 image_count{};
+        u32 pending_targets{};      ///< New targets left without their upload (pending_target.h)
+        const char* upload_reason{""}; ///< Why the last new image was uploaded all the same
     };
     void ResetRenderTargetStats() noexcept {
         rt_stats = {};

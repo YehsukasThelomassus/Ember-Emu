@@ -3934,11 +3934,9 @@ void TextureCache<P>::PrepareRenderTargets(bool is_clear) {
             return;
         }
         for (size_t index = 0; index < NUM_RT; ++index) {
-            ImageViewId& color_buffer_id = render_targets.color_buffer_ids[index];
-            PrepareImageView(color_buffer_id, true, is_clear && IsFullClear(color_buffer_id));
+            PrepareRenderTarget(index, render_targets.color_buffer_ids[index], is_clear);
         }
-        const ImageViewId depth_buffer_id = render_targets.depth_buffer_id;
-        PrepareImageView(depth_buffer_id, true, is_clear && IsFullClear(depth_buffer_id));
+        PrepareRenderTarget(NUM_RT, render_targets.depth_buffer_id, is_clear);
         if (is_clear) {
             NoteFullClears();
             rt_prepared.valid = false;
@@ -3958,12 +3956,10 @@ void TextureCache<P>::PrepareRenderTargets(bool is_clear) {
     }
 
     for (size_t index = 0; index < NUM_RT; ++index) {
-        ImageViewId& color_buffer_id = render_targets.color_buffer_ids[index];
-        PrepareImageView(color_buffer_id, true, is_clear && IsFullClear(color_buffer_id));
+        PrepareRenderTarget(index, render_targets.color_buffer_ids[index], is_clear);
     }
     const ImageViewId depth_buffer_id = render_targets.depth_buffer_id;
-
-    PrepareImageView(depth_buffer_id, true, is_clear && IsFullClear(depth_buffer_id));
+    PrepareRenderTarget(NUM_RT, depth_buffer_id, is_clear);
     if (is_clear) {
         NoteFullClears();
     }
@@ -4020,6 +4016,59 @@ void TextureCache<P>::PrepareRenderTargets(bool is_clear) {
     }
 
     flags[Dirty::DepthBiasGlobal] = true;
+}
+
+template <class P>
+ClearTargets TextureCache<P>::CurrentClearTargets() const noexcept {
+    const auto& clear = maxwell3d->regs.clear_surface;
+    return {
+        .color = clear.R || clear.G || clear.B || clear.A,
+        .depth = clear.Z || clear.S,
+        .color_rt = clear.RT,
+    };
+}
+
+template <class P>
+bool TextureCache<P>::SmallestTargetCovers(const ImageBase& image) const {
+    // The clear covers the framebuffer's render area: the smallest bound target.
+    const auto covers = [&](ImageViewId id) {
+        if (!id || id == NULL_IMAGE_VIEW_ID) {
+            return true;
+        }
+        const Extent3D& size = slot_image_views[id].size;
+        return size.width >= image.info.size.width && size.height >= image.info.size.height;
+    };
+    return std::ranges::all_of(render_targets.color_buffer_ids, covers) &&
+           covers(render_targets.depth_buffer_id);
+}
+
+template <class P>
+void TextureCache<P>::PrepareRenderTarget(size_t index, ImageViewId view_id, bool is_clear) {
+    bool invalidate = is_clear && IsFullClear(view_id);
+    if (is_clear && view_id && !slot_image_views[view_id].IsBuffer()) {
+        Image& image = slot_images[slot_image_views[view_id].image_id];
+        if (image.target_pending && True(image.flags & ImageFlagBits::CpuModified)) {
+            if (!ClearWritesTarget(CurrentClearTargets(), index, NUM_RT)) {
+                // Still waiting for its own clear or its first use; this clear leaves it alone.
+                TouchImageLru(image);
+                return;
+            }
+            // Its upload may only be dropped by a clear of everything it holds.
+            const auto& clear = maxwell3d->regs.clear_surface;
+            const auto type = VideoCore::Surface::GetFormatType(image.info.format);
+            using VideoCore::Surface::SurfaceType;
+            const bool depth = type == SurfaceType::Depth || type == SurfaceType::DepthStencil;
+            const bool stencil = type == SurfaceType::Stencil || type == SurfaceType::DepthStencil;
+            invalidate = invalidate && clear.layer == 0 &&
+                         (index == NUM_RT
+                              ? (!depth || clear.Z) &&
+                                    (!stencil ||
+                                     (clear.S && maxwell3d->regs.stencil_front_mask == 0xFF))
+                              : clear.R && clear.G && clear.B && clear.A &&
+                                    SmallestTargetCovers(image));
+        }
+    }
+    PrepareImageView(view_id, true, invalidate);
 }
 
 template <class P>
@@ -5331,6 +5380,7 @@ void TextureCache<P>::RefreshContents(Image& image, ImageId image_id) {
         // Only upload modified images
         return;
     }
+    image.target_pending = false;
     // FRITCHII_ONEF_INVAL_E: pages E wrote after R's place, in an invalidation it ran without
     // R (must be 0): the image takes that write as WriteMemory would have at its place, once
     // this upload is done, so its next use uploads again.
@@ -7515,6 +7565,43 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
     const bool copy_skip = !clear_skip && (VideoCore::Nx2Debug::Experiment(8) & 2) != 0 &&
                            (overwritten_by_copies() || overwritten_by_layer_copies());
     const bool depth_skip = !clear_skip && !copy_skip && depth_noupload();
+    // A new target that is only bound while the clear writes another one (pending_target.h). Not
+    // with copies to take in: the upload comes before them, never after.
+    const auto pending_target = [&] {
+        static const bool enabled = [] {
+            const char* const value = std::getenv("FRITCHII_EMBER_PENDING_TARGETS");
+            return value == nullptr || std::atoi(value) != 0;
+        }();
+        if (!enabled || !clearing_render_targets || !render_target_lookup ||
+            !join_copies_to_do.empty() || !join_left_aliased_ids.empty() ||
+            !join_right_aliased_ids.empty() || new_info.type != ImageType::e2D ||
+            new_info.resources.levels != 1 || new_info.resources.layers != 1 ||
+            new_info.num_samples != 1 ||
+            True(new_image.flags & (ImageFlagBits::Sparse | ImageFlagBits::SparseLayers |
+                                    ImageFlagBits::SparseTiles | ImageFlagBits::Unbacked))) {
+            return false;
+        }
+        // By address: the same memory bound in two places counts as written.
+        const auto& regs = maxwell3d->regs;
+        const ClearTargets clear = CurrentClearTargets();
+        bool bound = false;
+        if (regs.zeta_enable && regs.zeta.Address() == gpu_addr) {
+            if (clear.depth) {
+                return false;
+            }
+            bound = true;
+        }
+        for (u32 index = 0; index < regs.rt_control.count && index < NUM_RT; ++index) {
+            if (regs.rt[index].Address() == gpu_addr) {
+                if (ClearWritesTarget(clear, index, NUM_RT)) {
+                    return false;
+                }
+                bound = true;
+            }
+        }
+        return bound;
+    };
+    const bool pending_skip = !clear_skip && !copy_skip && !depth_skip && pending_target();
     if (VideoCore::Nx2Debug::Experiment(7) != 0 && new_image.guest_size_bytes >= 1_MiB)
         [[unlikely]] {
         // Why a large new image was (or was not) uploaded from guest memory.
@@ -7540,6 +7627,7 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
                         clear_skip   ? "skipped (clear)"
                         : copy_skip  ? "skipped (copies)"
                         : depth_skip ? "skipped (depth)"
+                        : pending_skip ? "left for its first use"
                                      : "done",
                         clear_skip || clear_refusal[0] == '\0' ? "" : ", clear refused: ",
                         clear_skip ? "" : clear_refusal);
@@ -7550,6 +7638,12 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
         // Stays CpuModified: UpdateRenderTargets' PrepareImage drops the upload only when
         // IsFullClear agrees the clear covers the whole image, and uploads it otherwise.
         runtime.TransitionImageLayout(new_image);
+    } else if (pending_skip) {
+        // Stays CpuModified: its own clear drops the upload, any other use makes it
+        // (PrepareRenderTarget, PrepareImage). The framebuffer needs its layout already.
+        new_image.target_pending = true;
+        runtime.TransitionImageLayout(new_image);
+        ++rt_stats.pending_targets;
     } else if (copy_skip || depth_skip) {
         // As RefreshContents leaves it, with the contents the copies write (depth_skip: and
         // undefined elsewhere; also when a partial clear creates it, PrepareImage would upload it).
@@ -7558,6 +7652,7 @@ ImageId TextureCache<P>::JoinImages(const ImageInfo& info, GPUVAddr gpu_addr, DA
         runtime.TransitionImageLayout(new_image);
     } else {
         // TODO: Only upload what we need
+        rt_stats.upload_reason = clear_refusal;
         RefreshContents(new_image, new_image_id);
     }
     rt_stats.refresh_ns += NsSince(refresh_start);
@@ -9496,6 +9591,7 @@ void TextureCache<P>::PrepareImage(ImageId image_id, bool is_modification, bool 
     }
     if (invalidate) {
         image.flags &= ~(ImageFlagBits::CpuModified | ImageFlagBits::GpuModified);
+        image.target_pending = false;
         if (False(image.flags & ImageFlagBits::Tracked)) {
             TrackImage(image, image_id);
         }
