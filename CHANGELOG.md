@@ -36,6 +36,8 @@ with AVX2.
 - The window filter's Auto choice can no longer flip between two filters from frame to frame.
 - Closing a game while its shaders are still being prepared works. In 6.5 that could hang for good. If a game gets stuck
   while closing for another reason, the window no longer freezes with it.
+- Stopping a game and starting one again in the same window no longer reuses graphics memory of the first session. In 6.5
+  that could crash the driver or show wrong pictures.
 - A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver).
 - One question or note per start at most, and none of them locks its button any more.
 - Ember has its own data folder and never changes a Fritchii, Lichii or Eden folder. Updates come from this repository and

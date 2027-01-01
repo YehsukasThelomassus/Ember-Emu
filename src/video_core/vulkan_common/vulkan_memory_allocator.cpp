@@ -362,7 +362,8 @@ VkResult TimedVmaCreateImage(const Device &device, VmaAllocator allocator,
 // The NPC-pass dips (night market): a new D32 target nearly every frame, and its vmaBindImageMemory
 // took 1.35 ms on average against 0.11 ms for colour targets (IMAGE_ALLOC_TIMING): the driver
 // readies the memory for depth on each bind, which memory that held depth before may skip. The
-// pools live as long as the VMA allocator (never destroyed: images may outlive this object).
+// pools live as long as the VMA allocator: images may outlive this object, so the device gives them
+// back (DestroyAttachmentPools).
 // At file scope so the owners line's slack split and FRITCHII_VRAM_TRIM can walk them.
 struct DepthPoolEntry {
     VmaAllocator owner;
@@ -484,8 +485,8 @@ struct KillPoolEntry {
 std::mutex g_kill_pool_mutex;
 std::vector<KillPoolEntry> g_kill_pools;
 
-// One pool per allocator and memory type, never destroyed (images may outlive the allocator
-// object). FRITCHII_KILL_RT_POOL_BLOCKS (boot, default 2, at most 8 = 512 MiB): blocks the pool
+// One pool per allocator and memory type. Images may outlive the allocator object, so the device
+// gives the pools back (DestroyAttachmentPools). FRITCHII_KILL_RT_POOL_BLOCKS (boot, default 2, at most 8 = 512 MiB): blocks the pool
 // makes at once and never gives back, so the first targets of a fight find memory already made.
 VmaPool ColourAttachmentPool(VmaAllocator allocator, const VkImageCreateInfo& ci,
                              const VmaAllocationCreateInfo& alloc_ci) {
@@ -525,6 +526,39 @@ VmaPool ColourAttachmentPool(VmaAllocator allocator, const VkImageCreateInfo& ci
     g_kill_pools.push_back({allocator, type, pool});
     return pool;
 }
+
+} // Anonymous namespace
+
+void DestroyAttachmentPools(VmaAllocator owner) {
+    if (owner == nullptr) {
+        return;
+    }
+    {
+        std::scoped_lock lock{g_depth_pool_mutex};
+        std::erase_if(g_depth_pools, [owner](const DepthPoolEntry& entry) {
+            if (entry.owner != owner) {
+                return false;
+            }
+            vmaDestroyPool(owner, entry.pool);
+            return true;
+        });
+    }
+    std::scoped_lock lock{g_kill_pool_mutex};
+    std::erase_if(g_kill_pools, [owner](const KillPoolEntry& entry) {
+        if (entry.owner != owner) {
+            return false;
+        }
+        vmaDestroyPool(owner, entry.pool);
+        return true;
+    });
+}
+
+size_t CountAttachmentPools() {
+    std::scoped_lock lock{g_depth_pool_mutex, g_kill_pool_mutex};
+    return g_depth_pools.size() + g_kill_pools.size();
+}
+
+namespace {
 
 // What the census sorts image creates into.
 enum KillKind : u32 {

@@ -20,6 +20,14 @@
 
 namespace Vulkan {
 
+/// Ember: gives back the depth and colour target pools of a VMA allocator that is about to be
+/// destroyed. They are found by the allocator's address, and the next device's allocator can get
+/// the same one: 6.5 then took images from the pool of the destroyed device.
+void DestroyAttachmentPools(VmaAllocator owner);
+
+/// Attachment pools of every allocator, for the tests.
+[[nodiscard]] size_t CountAttachmentPools();
+
     class Device;
 
 /// Hints and requirements for the backing memory type of a commit

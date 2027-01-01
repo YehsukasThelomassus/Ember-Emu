@@ -50,6 +50,7 @@
 #include "video_core/vulkan_common/vulkan_debug_callback.h"
 #include "video_core/vulkan_common/vulkan_device.h"
 #include "video_core/vulkan_common/vulkan_kept_blocks.h"
+#include "video_core/vulkan_common/vulkan_memory_allocator.h"
 #include "video_core/nx2_perf.h"
 #include "video_core/vulkan_common/vulkan_wrapper.h"
 #include "video_core/gpu_logging/gpu_logging.h"
@@ -1364,6 +1365,9 @@ Device::~Device() {
                 }
             }
         }
+    }
+    for (const VmaAllocator owner : owners) {
+        DestroyAttachmentPools(owner);
     }
     if (buffer_allocator != nullptr) {
         VideoCommon::MemoryStageLink::WatchBufferAllocator(nullptr);
