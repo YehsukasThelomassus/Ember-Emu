@@ -40,6 +40,7 @@ with AVX2.
   dead zone and top speed. Ember passes the mouse to the game's own motion aiming, so every view that uses it works the
   same way. Left click shoots while right click aims, and aiming has a speed of its own. Needs the game's option "Aim
   with Motion Controls" (on by default). Not yet tried in the game.
+- Shift+Esc asks to quit in the game too when an analog keyboard sends Shift as a gamepad button.
 - "Only the mouse buttons" also gives the d-pad back when it belonged to the ZeldaMouse helper.
 - Buttons that belong to the ZeldaMouse helper no longer fail without a word. The helper does not know Ember by name, so
   Ember says which buttons are affected, and its own mouse support no longer stays off for a helper that does not serve it.
