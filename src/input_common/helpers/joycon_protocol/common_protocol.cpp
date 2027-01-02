@@ -3,6 +3,8 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+
 #include "common/input.h"
 #include "common/logging.h"
 #include "input_common/helpers/joycon_protocol/common_protocol.h"
@@ -102,7 +104,7 @@ Common::Input::DriverResult JoyconCommonProtocol::SendSubCommand(SubCommand sc,
         return Common::Input::DriverResult::InvalidParameters;
     }
 
-    memcpy(packet.command_data.data(), buffer.data(), buffer.size());
+    std::ranges::copy(buffer, packet.command_data.begin());
 
     auto result = SendData(packet);
 
@@ -132,7 +134,7 @@ Common::Input::DriverResult JoyconCommonProtocol::SendMCUCommand(SubCommand sc,
         return Common::Input::DriverResult::InvalidParameters;
     }
 
-    memcpy(packet.command_data.data(), buffer.data(), buffer.size());
+    std::ranges::copy(buffer, packet.command_data.begin());
 
     return SendData(packet);
 }
@@ -148,7 +150,7 @@ Common::Input::DriverResult JoyconCommonProtocol::SendVibrationReport(std::span<
         return Common::Input::DriverResult::InvalidParameters;
     }
 
-    memcpy(packet.vibration_data.data(), buffer.data(), buffer.size());
+    std::ranges::copy(buffer, packet.vibration_data.begin());
 
     return SendData(packet);
 }
@@ -249,7 +251,7 @@ Common::Input::DriverResult JoyconCommonProtocol::SendMCUData(ReportMode report_
         return Common::Input::DriverResult::InvalidParameters;
     }
 
-    memcpy(packet.command_data.data(), buffer.data(), buffer.size());
+    std::ranges::copy(buffer, packet.command_data.begin());
 
     auto result = SendData(packet);
 
