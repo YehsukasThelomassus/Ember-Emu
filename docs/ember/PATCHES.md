@@ -163,8 +163,17 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   difference in anything. It stays off.
 - Joy-Con 2 through JoyCon2Link can be turned on, joined and split in the Controls window. The driver and the window parts are
   Lichii's (zcozns-maker). Off unless the player turns it on. Tested with a simulated radio only.
-- `FRITCHII_UPSCALE_WAVE=32` or `64` asks the card to run the upscaler's compute shaders in groups of that size, for measuring. Not
-  measured yet: the driver chooses.
+- `FRITCHII_UPSCALE_WAVE=32` or `64` asks the card to run the upscaler's compute shaders in groups of that size. Measured with 64,
+  four pairs: no clear difference in anything. The driver chooses, as before.
+- Large images that the texture cache writes back to the game's memory no longer all land in one frame: at most 4 MiB a frame, or one
+  image, as long as the card has memory to spare. In Ocarina of Time a camera turn queued several of about 7 MiB at once, and that
+  frame took 20 to 30 ms. `FRITCHII_LAND_PACE=0` turns it off. Measured on and off in the same build, four pairs of 45 seconds
+  without a frame limit: 0.1 % low 67.2 against 52.4 frames per second (95 % interval of the gain: +14 to +44 %), 1 % low 81.9
+  against 77.5 (+1 to +10 %), 1.0 against 3.9 stutters a minute. Average frame rate: no clear difference.
+- Depth images with stencil and several levels on AMD's Windows driver, two faults found with Lichii
+  [#4218](https://github.com/zortos293/Lichii/pull/4218) and plain Vulkan calls on an RX 6950 XT (driver 26.12.1). The largest level
+  of a small new image lost its depth when it was uploaded, and copies between such images wrote wrong stencil values. The barrier
+  before the first upload now says "memory write", and the copies go through a buffer. New tests for both. Not seen in a game.
 - `FRITCHII_PADDED_TARGETS`: a render target that the game rounds up to whole memory blocks is one image instead of two with copies
   between them (Lichii #2470 and #4499, zortos293 and DuskDarf1). 1, the default, is for Donkey Kong Bananza. 2 adds Ocarina of Time
   and is not measured yet.

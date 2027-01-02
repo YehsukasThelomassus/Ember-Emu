@@ -36,6 +36,9 @@ with AVX2.
   for long conditional blocks. One division instruction no longer raises false errors.
 - New shaders are translated with less work, and common integer code of the game becomes shorter x64 code.
 - Fewer GPU barriers in games that copy command lists on the GPU.
+- Fewer long frames when the camera turns in Ocarina of Time: large images on their way back to the game's memory are spread over
+  several frames. In our test place the 0.1% low rose from 52 to 67 frames per second. The average stayed the same.
+- On Radeon cards under Windows, depth images with stencil and several sizes keep their contents when they are loaded or copied.
 - Above 1x resolution, depth images with stencil are scaled from the right picture on AMD. Before, what a game had drawn
   there could get lost, seen as black squares in some games.
 - Images are no longer drawn into before Vulkan knows their layout. That concerned multisampled images and, above 1x

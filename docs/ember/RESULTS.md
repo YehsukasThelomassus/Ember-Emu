@@ -46,3 +46,30 @@ Every pass, in the order they ran:
 - **First visits were not tested, and Fritchii should do better there.** Its shader recipes prepare shaders ahead. Ember may not
   use them, and the build tested here had nothing in their place. That preparation was switched off in Fritchii for this test, because it would have used the processor in the background.
 - **We measured our own build.** Please [send your own comparison](../../../../issues/new/choose), also if it says the opposite.
+
+# Ember's own changes, switched on and off
+
+Ember against itself: the same build, the same settings, one change on or off. Four pairs of 45 seconds each, without a frame limit,
+in the same place and on the same PC as above, on 2 January 2027 with the build of `dd2bdbb78a`. Nobody used the PC during the tests.
+
+## Long frames when the camera turns (`FRITCHII_LAND_PACE`)
+
+| Mean of four passes each | Off | On | Gain | 95% interval |
+| --- | --- | --- | --- | --- |
+| Frames per second | 117.1 | 117.5 | +0.3 % | no clear difference |
+| 1% low | 77.5 | 81.9 | **+5.7 %** | +1 to +10 % |
+| 0.1% low | 52.4 | 67.2 | **+28 %** | +14 to +44 % |
+| Stutters a minute | 3.9 | 1.0 | | single passes: 3, 5, 5, 3 off and 3, 1, 0, 0 on |
+
+On by default. A second change was part of this test, but by the program's own count it never acted, so it has been removed.
+
+## No clear difference
+
+- The upscaler in groups of 64 (`FRITCHII_UPSCALE_WAVE=64`). One pass of the other side was uneven (108 to 117 frames per second).
+
+## What the game's visibility tests cost
+
+The game asks the graphics card whether an object can be seen, and waits for the answer. As a limit of what could be gained, we let
+Ember answer "visible" every time (`FRITCHII_OCCLUSION_VISIBLE=1`). That draws about 140 hidden objects more per frame, so it isn't
+meant for playing. The 0.1% low rose from 58.0 to 67.7 and there were no stutters in four passes, against 1.9 a minute. The average
+didn't change clearly, and the typical slowest frame of a second got worse, 11.6 against 10.6 ms.
