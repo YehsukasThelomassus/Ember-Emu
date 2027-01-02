@@ -22,6 +22,7 @@
 #include "yuzu/fritchii/ember_mouse.h"
 #include "yuzu/fritchii/ember_history_window.h"
 #include "yuzu/fritchii/ember_report_window.h"
+#include "yuzu/fritchii/ember_saves_window.h"
 #include "yuzu/fritchii/fritchii_ui.h"
 #include "yuzu/bootmanager.h"
 #include "yuzu/fritchii/game_controls.h"
@@ -91,6 +92,8 @@ void MainWindow::SetUpFritchiiUi() {
                .input = input_subsystem.get()});
     connect(this, &MainWindow::EmulationStarting, this, [] { EmberMouse::GameStarting(); });
     connect(this, &MainWindow::EmulationStopping, this, [] { EmberMouse::GameStopping(); });
+    connect(this, &MainWindow::EmulationStarting, this, [] { EmberSaves::GameStarting(); });
+    connect(this, &MainWindow::EmulationStopping, this, [] { EmberSaves::GameStopping(); });
 
     // Ember's own entries, put in here to leave RestructureMenus alone.
     const auto insert_after = [](QMenu* menu, const QAction* before, QAction* action) {
@@ -118,6 +121,7 @@ void MainWindow::SetUpFritchiiUi() {
         std::ranges::find_if(tools, [](const QAction* action) { return action->isSeparator(); });
     ui->menu_Tools->insertAction(separator == tools.end() ? nullptr : *separator, report);
     auto* history = new QAction(tr("Settings &History..."), this);
+    history->setObjectName(QStringLiteral("action_Ember_History"));
     connect(history, &QAction::triggered, this, [this] {
         const bool kept = UISettings::values.ember_history.GetValue();
         if (const QString copy = EmberHistory::ShowWindow(this); !copy.isEmpty()) {

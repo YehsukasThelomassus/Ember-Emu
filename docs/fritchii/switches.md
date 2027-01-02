@@ -8768,6 +8768,12 @@ config/backups with qt-config.ini, frizti.ini, custom/*.ini and a note of what c
 there are listed too. Input profiles (config/input) are not part of a copy. Recent files, window layout, volume, game
 folders and favourites don't count as a change.
 
+### FRITCHII_EMBER_SAVE_COPIES
+
+Boot, default 1. 0 makes no automatic copies for Saves > Earlier Saves (also the checkbox there, UISettings
+ember_save_copies). The copies are in the save folder under user/save-backups/automatic/<title id>. The one before an
+earlier save is put back is always made. Log: "Ember save copy before the game: ...".
+
 ### FRITCHII_JIT_SHORT_INTEGER
 
 Ember, boot, default 1 (from Lichii #4322; 0 = 6.5's code). x64 only: an add with a left shift by 1 to 3

@@ -172,6 +172,8 @@ struct Values {
     Setting<bool> ember_report{linkage, true, "ember_report", Category::Ui};
     // Tools > Settings History (yuzu/fritchii/ember_history_window.cpp): a copy at every change.
     Setting<bool> ember_history{linkage, true, "ember_history", Category::Ui};
+    // Saves > Earlier Saves (yuzu/fritchii/ember_saves_window.cpp): a copy around every game.
+    Setting<bool> ember_save_copies{linkage, true, "ember_save_copies", Category::Ui};
 
     // Linux/MinGW may support (requires libdl support)
     SwitchableSetting<bool> enable_gamemode{linkage,
