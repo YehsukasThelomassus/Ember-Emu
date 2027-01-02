@@ -13,6 +13,7 @@ add_executable(tests
     video_core/nx2_list_draw.cpp
     video_core/aftermath_dump.cpp
     video_core/gpu_timestamp.cpp
+    core/ng_word.cpp
     core/nx2_streamplay.cpp
     core/nx2_video_ready.cpp
     core/kernel_finish_termination.cpp
