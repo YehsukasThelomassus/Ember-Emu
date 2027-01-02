@@ -6542,7 +6542,8 @@ only, and only where CPUID says the CPU has the instruction and the wall clock i
 ### FRITCHII_HWWAIT_GPU
 
 FRITCHII_HWWAIT_GPU (boot, bits, default 0; Ember). Waits of the GPU threads that use the hardware
-wait of FRITCHII_HWWAIT (MWAITX on AMD, UMWAIT on Intel) in place of PAUSE. Unmeasured.
+wait of FRITCHII_HWWAIT (MWAITX on AMD, UMWAIT on Intel) in place of PAUSE. Measured at 7 on a
+Ryzen 7 5700X3D: four pairs looked slightly better, six more showed no difference. So it stays off.
 - 1 = the front waits for the back (the site FRITCHII_HWWAIT has), 2 = the render thread R has no
   packet, 4 = the back has no words. 7 = all.
 - The length of the spin phase stays about the same, and so does the sleep after it. The thread still

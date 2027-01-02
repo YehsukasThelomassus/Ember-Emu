@@ -3,6 +3,9 @@
 
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
+#include <cstddef>
+#include <cstring>
 #include <vector>
 #include "input_common/helpers/joycon_protocol/poller.h"
 
@@ -348,12 +351,17 @@ MotionData JoyconPoller::GetMotionInput(const InputReportActive& input,
     MotionData motion{};
     const auto& accel_cal = motion_calibration.accelerometer;
     const auto& gyro_cal = motion_calibration.gyro;
-    const s16 raw_accel_x = input.motion_input[1];
-    const s16 raw_accel_y = input.motion_input[0];
-    const s16 raw_accel_z = input.motion_input[2];
-    const s16 raw_gyro_x = input.motion_input[4];
-    const s16 raw_gyro_y = input.motion_input[3];
-    const s16 raw_gyro_z = input.motion_input[5];
+    // The report is packed and the samples start at an odd byte: taken out before they are read.
+    std::array<s16, 6 * 2> samples;
+    std::memcpy(samples.data(),
+                reinterpret_cast<const u8*>(&input) + offsetof(InputReportActive, motion_input),
+                sizeof(samples));
+    const s16 raw_accel_x = samples[1];
+    const s16 raw_accel_y = samples[0];
+    const s16 raw_accel_z = samples[2];
+    const s16 raw_gyro_x = samples[4];
+    const s16 raw_gyro_y = samples[3];
+    const s16 raw_gyro_z = samples[5];
 
     motion.delta_timestamp = motion_status.delta_time;
     motion.accel_x =
