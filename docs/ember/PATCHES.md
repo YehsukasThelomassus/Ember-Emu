@@ -141,6 +141,13 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   Measured the same way: no clear difference in frame rate, lows or stutters. Processor time per frame was 71.2 ms with it and 72.2 ms
   without (0.0 to 2.8 %).
 
+- Linux (`.github/workflows/ember-linux.yml`, `tools/ember/package-linux.sh`): an AppImage and a `.tar.gz`, built and tested by GitHub.
+  Asked to end (SIGTERM), Ember closes without a question. The update check opens the release page there. [What was tested](LINUX.md).
+- Joy-Con driver: two places that read memory in a way C++ doesn't define, a copy of nothing from a null pointer and motion samples
+  read through a misaligned pointer. Found by the checks of the Linux build. Neither did harm on a PC's processor.
+- Waiting for the graphics card with the processor's own sleep instruction (`FRITCHII_HWWAIT_GPU`). Measured, six pairs: no clear
+  difference in anything. It stays off.
+
 ## Credit that must stay
 
 *Shader precompile system by Frizti (Fritchii).* Its files (`nx2_precompile.cpp`, `nx2_precompile.h`,

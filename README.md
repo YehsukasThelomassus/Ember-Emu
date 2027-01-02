@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <p align="center"><img src="dist/ember.svg" alt="" width="140"></p>
 <h1 align="center">Ember</h1>
 <p align="center">A Nintendo Switch and Switch 2 emulator for Windows PCs with AMD Radeon graphics.<br>
-An unofficial build based on Fritchii 6.5.</p>
+An unofficial build based on Fritchii 6.5. A Linux preview exists, too.</p>
 <p align="center">
 <a href="../../releases"><b>Releases</b></a> ·
 <a href="https://yehsukasthelomassus.github.io/Ember-Emu/">Website</a> ·
@@ -42,7 +42,7 @@ overlay and the first form of the settings backups come from Fritchii.
 
 | | Made for | Also expected to start |
 | --- | --- | --- |
-| System | Windows 11, 64-bit | Windows 10, 64-bit |
+| System | Windows 11, 64-bit | Windows 10, 64-bit. Linux: [a preview](docs/ember/LINUX.md), not yet played on a real PC |
 | Graphics | AMD Radeon RX 6000 or newer, AMD's own driver | NVIDIA and Intel cards: use the official Fritchii or Lichii there |
 | Processor | AMD Ryzen 5000 or newer | Any with AVX2 (Ryzen, or Intel Core from 2013 on) |
 

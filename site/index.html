@@ -70,7 +70,7 @@
   <dl class="specs">
     <div><dt>Graphics</dt><dd>Radeon RX 6000 or newer</dd></div>
     <div><dt>Processor</dt><dd>Ryzen 5000 or newer. AVX2 is required</dd></div>
-    <div><dt>System</dt><dd>Windows 11, 64-bit</dd></div>
+    <div><dt>System</dt><dd>Windows 11, 64-bit. <a href="https://github.com/__REPO__/blob/ember/docs/ember/LINUX.md">Linux as a preview</a></dd></div>
   </dl>
   <p>On NVIDIA or Intel graphics, use the official Fritchii or Lichii. They are made for those cards, too.</p>
 </section>
@@ -110,6 +110,7 @@
   <details id="signed" open><summary>Why does Windows warn me?</summary><p>Unsigned software can trigger a warning. Stop if verification fails or the origin is unclear. <a href="https://github.com/__REPO__#checking-your-download">How to check the file</a></p></details>
   <details><summary>Why does it stutter in new places?</summary><p>Shaders are built the first time a game needs them, and kept on disk after that. The official Fritchii 6.5 prepares many ahead with recipes that may not be used in other builds. Ember makes its own list from your copy of the game and what you have played, from the second start on. So expect more stutter than there in your first session.</p></details>
   <details><summary>It's too slow. What do I change first?</summary><p>If the graphics card is at 95&nbsp;% or more, lower the render height: FSR scales the picture back up. If it isn't, the processor is the limit, and a lower resolution won't help.</p></details>
+  <details><summary>Does it run on Linux?</summary><p>There is a preview. GitHub builds and tests it with every change, mouse and keyboard play included. Nobody has played a game with it on a Linux PC with a Radeon card yet, so we promise nothing. <a href="https://github.com/__REPO__/blob/ember/docs/ember/LINUX.md">How to get it, and what is different</a></p></details>
   <details><summary>Will it touch my other emulator?</summary><p>No. Ember has its own folder. It reads another one only when you ask it to import, and then it copies.</p></details>
   <details><summary>Where do I report a problem?</summary><p><a href="https://github.com/__REPO__/issues/new/choose">Here</a>, and please not to Fritchii or Lichii: they didn't make this build.</p></details>
 </section>
