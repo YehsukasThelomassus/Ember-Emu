@@ -69,7 +69,12 @@ with AVX2.
   should close without a black flash above 60 fps.
 - Ember makes its own list of shaders to prepare. Once it has seen a little of your play, the next start reads the shaders in
   your own copy of the game, works out which ones belong together, and prepares them on the "Preparing shaders" screen.
-  "Play now" skips the wait. New, and not yet tried in the game.
+  "Play now" skips the wait. With Ocarina of Time the list takes about a minute and a half and holds 139,078 pipelines. Preparing all of
+  them takes hours, so "Play now" is the normal way. The most likely shaders come first, and it goes on while the game is paused and at
+  the next start, but not beside the running game: that cost a tenth to a quarter of the frame rate.
+- Preparing shaders is faster on Radeon cards under Windows: 1.6 to 2.4 times as many are ready after the same time. AMD's shader
+  compiler had to wait for Windows' old memory heap; Ember now uses the newer one (an idea of Lichii's lalitshankarch).
+- A buffer between two graphics threads could be written up to 72 bytes behind its end. 6.5 has the same code.
 - Auto Setup knows laptop, workstation and Ryzen AI Max graphics by name. Before, a laptop card such as the RX 6600M got the
   picture settings of a faster desktop card.
 - Preparing shaders uses no more threads than the PC has GB of memory.

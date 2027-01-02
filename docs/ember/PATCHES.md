@@ -44,6 +44,7 @@ measurement in a game is the whole of `1fdb2edf55` against 6.5 ([RESULTS.md](RES
 | State writes kept for a method that never comes have a limit | [Lichii #4500](https://github.com/zortos293/Lichii/pull/4500), zortos293 | Memory that grew without end in some games | Unit test | The base is a Lichii that has it |
 | A refused acquire, present or new swapchain only costs the picture | The idea and the list of answers: [Lichii #4477](https://github.com/zortos293/Lichii/pull/4477), zortos293 | A monitor that is switched, unplugged or off must not end the game | Unit test of the decisions. Not tried with a real monitor yet | as above |
 | A submit refused for memory is tried once more | [Lichii #4479](https://github.com/zortos293/Lichii/pull/4479), zortos293 | Work that is done gives the driver memory back | Code review, nobody has seen it happen in Ember | as above |
+| Windows' segment heap, through the program's manifest | The idea: [Lichii #1242](https://github.com/zortos293/Lichii/pull/1242), lalitshankarch | AMD's shader compiler waited for the lock of the old heap | [Measured](RESULTS.md): 1.6 to 2.4 times as many shaders ready after the same time, no difference in play. 20 starts without a fault | Windows makes it the default |
 | Image transitions are ordered against what follows them | [Lichii #3783](https://github.com/zortos293/Lichii/pull/3783), danieljesus | After a copy, nothing made the next draw wait for the source image | Code review and the unit tests. Nobody has seen a wrong picture from it | The base is a Lichii that has it |
 | Word lists, 32-bit privileged instructions, suspended delivery tasks | Lichii [#4475](https://github.com/zortos293/Lichii/pull/4475), [#4476](https://github.com/zortos293/Lichii/pull/4476), [#4501](https://github.com/zortos293/Lichii/pull/4501), zortos293 | Other games and the HOME Menu | Lichii's unit tests | as above |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
@@ -105,6 +106,9 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
     (`FRITCHII_EMBER_TRIM_IF_SHORT`).
   - Guest memory is touched on several threads before a large upload, and occlusion counts may span four banks.
 
+- The packet ring of the second graphics thread (`one_follower.cpp`) has room for the header of a small pad. The header was written whole even
+  when 8 bytes were left: up to 72 bytes behind the end of the buffer. The code is Fritchii's, and 6.5 has the same lines. With Windows' old heap
+  nothing was seen from it; with the segment heap the game crashed on some starts. After the fix: 20 starts, no fault.
 - Ember's own shader list (`src/video_core/nx2_predict.h`), in place of Fritchii's recipes. It is the method of Lichii's
   `tools/nx2-precompile` ([#895](https://github.com/zortos293/Lichii/pull/895), zortos293) inside the emulator, without Python: every
   shader program in the player's copy of the game is translated against guessed facts, the game's own tables say which are drawn

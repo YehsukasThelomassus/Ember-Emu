@@ -46,7 +46,7 @@ constexpr u64 HolderMask = (u64{1} << 40) - 1;
 /// A value no translation reads: the host properties an environment was made with.
 constexpr u64 ReadPropertiesKey = u64{0xFFFFFFFF} << 32;
 constexpr u32 TransformFeedbackBit = 1U << 6;
-constexpr u32 ListFormat = 1; ///< raise it when the same input gives another list
+constexpr u32 ListFormat = 2; ///< raise it when the same input gives another list
 
 template <typename T>
 T Load(Bytes bytes, size_t offset) {
@@ -1426,28 +1426,36 @@ bool Build(X::Result& game, std::span<const u8> cache, const Options& options,
     }
     report.pairs = static_cast<u32>(ordered.size());
     std::ranges::stable_sort(ordered, {}, &Pair::distance);
-    for (const Pair& pair : ordered) {
-        u32 added = 0;
-        for (const State& state : model.Candidates(pair.vertex, pair.pixel, options.states + 2)) {
-            if (added >= options.states) {
-                break;
+    // The best state of every pair, then the mesh programs, then every pair's second best and so
+    // on: the preparation goes by this order and rarely gets to the end.
+    std::vector<std::vector<State>> states_of(ordered.size());
+    std::vector<size_t> next_state(ordered.size());
+    const auto add_round = [&](bool first) {
+        for (size_t i = 0; i < ordered.size() && !stop.stop_requested(); ++i) {
+            const Pair& pair = ordered[i];
+            if (first) {
+                states_of[i] = model.Candidates(pair.vertex, pair.pixel, options.states + 2);
             }
-            if ((Word(state, 0) & TransformFeedbackBit) != 0) {
-                continue;
+            for (bool added = false; !added && next_state[i] < states_of[i].size();) {
+                const State& state = states_of[i][next_state[i]++];
+                if ((Word(state, 0) & TransformFeedbackBit) != 0) {
+                    continue;
+                }
+                std::vector<u8> key(GraphicsKeySize);
+                std::memcpy(key.data() + 8, &pair.vertex.hash, 8);
+                std::memcpy(key.data() + 40, &pair.pixel.hash, 8);
+                std::memcpy(key.data() + 48, state.data(), StateSize);
+                added = writer.Add(0,
+                                   std::array{scanned[pair.vertex_program].environment,
+                                              scanned[pair.pixel_program].environment},
+                                   key);
+                report.predicted += added;
             }
-            std::vector<u8> key(GraphicsKeySize);
-            std::memcpy(key.data() + 8, &pair.vertex.hash, 8);
-            std::memcpy(key.data() + 40, &pair.pixel.hash, 8);
-            std::memcpy(key.data() + 48, state.data(), StateSize);
-            added += writer.Add(0,
-                                std::array{scanned[pair.vertex_program].environment,
-                                           scanned[pair.pixel_program].environment},
-                                key);
         }
-        report.predicted += added;
-        if (stop.stop_requested()) {
-            return false;
-        }
+        return !stop.stop_requested();
+    };
+    if (options.states > 0 && !add_round(true)) {
+        return false;
     }
 
     // Mesh programs, with the output state their control section gives.
@@ -1530,6 +1538,11 @@ bool Build(X::Result& game, std::span<const u8> cache, const Options& options,
                     report.mesh += writer.Add(0, ids, key);
                 }
             }
+        }
+    }
+    for (u32 round = 1; round < options.states; ++round) {
+        if (!add_round(false)) {
+            return false;
         }
     }
     return !stop.stop_requested() && writer.Finish(options.cache_version, report);

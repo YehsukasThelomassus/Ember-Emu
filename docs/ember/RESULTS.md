@@ -50,7 +50,7 @@ Every pass, in the order they ran:
 # Ember's own changes, switched on and off
 
 Ember against itself: the same build, the same settings, one change on or off. Four pairs of 45 seconds each, without a frame limit,
-in the same place and on the same PC as above, on 2 January 2027 with the build of `dd2bdbb78a`. Nobody used the PC during the tests.
+in the same place and on the same PC as above, on 2 January 2027 with the build of `dd2bdbb78a` unless it says otherwise. Nobody used the PC during the tests.
 
 ## Long frames when the camera turns (`FRITCHII_LAND_PACE`)
 
@@ -67,6 +67,28 @@ On by default. A second change was part of this test, but by the program's own c
 
 - The upscaler in groups of 64 (`FRITCHII_UPSCALE_WAVE=64`). One pass of the other side was uneven (108 to 117 frames per second).
 - Another program name for AMD's driver (`FRITCHII_VK_APP_NAME=Ember`), which has a hidden profile for "yuzu Emulator".
+
+## Preparing shaders: Windows' newer memory heap
+
+AMD's shader compiler takes its memory from the program's heap. With Windows' old heap, 16 threads waited for its lock most of the
+time and kept only about 8 cores busy. Ember asks for the segment heap in its manifest. The same build with the old and the new heap,
+two passes each, the same shaders in the same order, and a program name AMD's driver had not seen, so that its cache was empty
+(build of `13682d759a`):
+
+| Shaders ready 100 s after the start | Old heap | New heap | |
+| --- | --- | --- | --- |
+| Compute | 454, 445 | 1078, 1046 | **2.4 times as many** |
+| Graphics, 97 % of the list | 906, 886 | 1500, 1439 | **1.6 times as many** |
+
+Part of the gain is the start itself, which took 41 instead of 54 seconds here. Counted from the first prepared shader, it is 1.7 times for
+compute and 1.3 times for graphics. The whole list for *Ocarina of Time* (139,078 pipelines, made in 86 seconds) still takes an
+estimated two hours on this PC. "Play now" skips the wait.
+
+Ember no longer prepares while you play. One preparing thread at the lowest priority, away from the processor cores of the GPU threads, took the
+average from 118 to 90 frames per second in one test and to 106 in another, with more stutters. So it works on the "Preparing shaders" screen and
+while the game is paused. `EDEN_NX2_PRECOMPILE_WHILE_PLAYING=1` brings the old way back.
+
+In play there was no clear difference in four pairs: average, lows, processor time and memory are the same.
 
 ## What the game's visibility tests cost
 

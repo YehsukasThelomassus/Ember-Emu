@@ -8838,6 +8838,13 @@ made from), `.running` (the programs being translated, only while it is made) an
 EDEN_NX2_PRECOMPILE=0 also turns it off. Log: "Ember's shader list: ...".
 Recipe files (*.nx2recipe) are not read by Ember, whatever EDEN_NX2_PRECOMPILE_RECIPE says.
 
+### EDEN_NX2_PRECOMPILE_WHILE_PLAYING
+
+Boot, default 0. 1 = shaders are also prepared beside the running game, on EDEN_NX2_PRECOMPILE_THREADS idle
+priority threads (a quarter of the processors, 6 at most). In Fritchii that is the default except on Intel.
+Ember measured it on a Ryzen 7 5700X3D with an RX 6950 XT: a tenth to a quarter of the frame rate
+([results](../ember/RESULTS.md)), so there it works on the Preparing shaders screen and in a pause only.
+
 ### FRITCHII_VK_APP_NAME
 
 Ember. The name Ember gives the Vulkan driver for the program and its engine, in place of "yuzu Emulator". For measurements:

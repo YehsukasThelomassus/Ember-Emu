@@ -22,9 +22,9 @@ u64 OfferOnce(QWidget* parent) {
                                 "shaders ahead of time."),
                     QMessageBox::NoButton, parent);
     box.setInformativeText(QObject::tr(
-        "It happens once, at the next start, and can take a while on a small processor. Places "
-        "you visit for the first time should stutter less afterwards. \"Play now\" on that "
-        "screen skips the wait."));
+        "It starts at the next start, with the most useful shaders first. Places you visit for the "
+        "first time should stutter less the more of them are ready. All of them can take hours, "
+        "so \"Play now\" on that screen lets you start whenever you like."));
     auto* now = box.addButton(QObject::tr("Start and prepare"), QMessageBox::AcceptRole);
     box.addButton(QObject::tr("Next time I play"), QMessageBox::RejectRole);
     box.setDefaultButton(now);

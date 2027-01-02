@@ -348,6 +348,67 @@ TEST_CASE("Ember's shader list holds what was drawn and what the game can draw",
                            {Stage::VertexB, 2}, {Stage::Fragment, 2}, {Stage::Compute, 1}});
 }
 
+TEST_CASE("Ember's shader list starts with the best guess for every pair", "[nx2_predict]") {
+    X::Result game;
+    const std::string archive = "/RomFS/shaders/a.bnsh#BNSH@0";
+    game.programs = {
+        Program(X::Stage::Vertex, 0, archive + "#var0"),
+        Program(X::Stage::Fragment, 0xF, archive + "#var0"),
+        Program(X::Stage::Fragment, 0x0, archive + "#var1"),
+        Program(X::Stage::Fragment, 0x3, archive + "#var2"),
+    };
+    game.variations = {{archive + "#var0", {0, 1}}, {archive + "#var1", {0, 2}},
+                       {archive + "#var2", {0, 3}}};
+    std::vector<std::vector<u64>> codes;
+    std::vector<u64> hashes;
+    for (const auto& program : game.programs) {
+        std::string error;
+        const auto lowered = VideoCommon::Nx2Recipe::Lower(
+            VideoCommon::Nx2Recipe::StageOf(program.stage), program.control, program.code, error);
+        REQUIRE(lowered);
+        codes.push_back(lowered->code);
+        hashes.push_back(lowered->hash);
+    }
+    // One pair drawn in two states: four guesses for each of the other two pairs.
+    Random r{11};
+    std::vector<std::pair<std::vector<Env>, std::vector<u8>>> drawn;
+    for (int i = 0; i < 2; ++i) {
+        const State state = Canonical(RandomState(r), 0);
+        std::vector<u8> key(GraphicsKeySize);
+        std::memcpy(key.data() + 8, &hashes[0], 8);
+        std::memcpy(key.data() + 40, &hashes[1], 8);
+        std::memcpy(key.data() + 48, state.data(), StateSize);
+        drawn.push_back({{Recorded(game.programs[0], codes[0]), Recorded(game.programs[1], codes[1])},
+                         key});
+    }
+    const auto folder = std::filesystem::temp_directory_path() / "ember_nx2_predict_order_test";
+    std::filesystem::create_directories(folder);
+    const auto path = folder / "list.nx2prep";
+    Report report;
+    REQUIRE(Build(game, Cache(drawn), {.cache_version = Version, .running = folder / "running"}, path,
+                  report, {}));
+    const auto list = ReadFile(path);
+    std::filesystem::remove_all(folder);
+    u32 env_count{}, record_count{};
+    std::memcpy(&env_count, list.data() + 12, 4);
+    std::memcpy(&record_count, list.data() + 16, 4);
+    std::vector<u64> pixels; // the guessed pairs, in the list's order
+    size_t at = 24 + env_count * size_t{16};
+    for (u32 i = 0; i < record_count; ++i) {
+        const size_t key = at + 4 + list[at + 1] * size_t{4};
+        u64 pixel{};
+        std::memcpy(&pixel, list.data() + key + 40, 8);
+        if (pixel != hashes[1]) {
+            pixels.push_back(pixel);
+        }
+        at = key + GraphicsKeySize;
+    }
+    REQUIRE(pixels.size() == 8);
+    for (size_t i = 0; i < pixels.size(); i += 2) {
+        CHECK(pixels[i] != pixels[i + 1]);
+    }
+}
+
 TEST_CASE("The player hears once that the first shader list can be made", "[nx2_predict]") {
     FirstList first;
     constexpr u64 Title = 0x0123;

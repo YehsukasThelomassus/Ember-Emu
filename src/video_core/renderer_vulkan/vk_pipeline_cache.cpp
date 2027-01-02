@@ -2009,6 +2009,18 @@ void PlacePrecompileThread(bool full) {
     }
 }
 
+// EDEN_NX2_PRECOMPILE_WHILE_PLAYING (boot, default 0 in Ember on every card, in Fritchii on Intel
+// only): the preparation of shaders beside the running game. Ryzen 7 5700X3D, RX 6950 XT: one idle
+// priority thread, off the GPU threads' cores, took 118 to 90 and 117 to 106 fps and brought
+// stutters, for hours. So it works on the Preparing shaders screen and while the game is paused.
+bool PrepareWhilePlaying() {
+    static const bool value = [] {
+        const char* const env = std::getenv("EDEN_NX2_PRECOMPILE_WHILE_PLAYING");
+        return env != nullptr && env[0] == '1';
+    }();
+    return value;
+}
+
 int ReadSwitch(const char* name) {
     const char* value = std::getenv(name);
     return value != nullptr && *value != '\0' ? std::atoi(value) : 0;
@@ -7141,7 +7153,8 @@ void PipelineCache::StartPrecompiled(u64 title_id, const std::filesystem::path& 
                      [this, beside](unsigned worker) {
                          const bool full = shader_notify.PrecompileFullSpeed();
                          PlacePrecompileThread(full);
-                         return full || worker < beside;
+                         return full || (worker < beside && (PrepareWhilePlaying() ||
+                                                             shader_notify.WarmMayBuild()));
                      },
                  .on_progress =
                      [this](size_t done, size_t total) {
@@ -7784,16 +7797,11 @@ void PipelineCache::PreparePrecompiled(const std::filesystem::path& base_dir,
     // Threads() workers beside the game; at full speed (the frontend holds the game for the
     // preparation) one per host thread, at normal priority.
     const size_t full_threads = FullPreparationThreads(device, threads);
-    // On Intel it does not build beside the game: there its compiles took the CPU from the game
-    // (owner, Arc B580 + 6 cores: lag spikes with the preparation running in play, none with
-    // EDEN_NX2_PRECOMPILE=0). Like the warm-up, it builds then only while emulation is paused or
-    // from Prepare Shaders Now (ShaderNotify::WarmMayBuild); the Preparing shaders screen runs it
-    // at full speed as before. EDEN_NX2_PRECOMPILE_WHILE_PLAYING=1 builds beside the game anyway.
-    static const bool while_playing = [] {
-        const char* value = std::getenv("EDEN_NX2_PRECOMPILE_WHILE_PLAYING");
-        return value != nullptr && value[0] == '1';
-    }();
-    const bool hold_beside_game = IntelDriverCache(device) && !while_playing;
+    // It does not build beside the game: its compiles take the CPU from it (Fritchii: lag spikes on
+    // an Arc B580 + 6 cores; Ember: see PrepareWhilePlaying). Like the warm-up, it builds then only
+    // while emulation is paused or from Prepare Shaders Now (ShaderNotify::WarmMayBuild); the
+    // Preparing shaders screen runs it at full speed.
+    const bool hold_beside_game = !PrepareWhilePlaying();
     // FRITCHII_PREP_THROTTLE=2: fewer threads beside the game, and on Intel one instead of none.
     const int throttle_mode = PrepThrottleMode();
     const auto allowed_threads = [&](bool full) -> size_t {

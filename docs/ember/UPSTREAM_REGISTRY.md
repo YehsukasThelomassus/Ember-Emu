@@ -84,7 +84,7 @@ Read in this round and left out:
 | `a529720bc3` (waiting threads sleep earlier) | Could cost frames as well as save them: needs a measurement |
 | `42bb2ed8c7` | Saves an allocation that Windows' library doesn't make |
 | [#2659](https://github.com/zortos293/Lichii/pull/2659) (Z24 as D32) | Changes depth values, and nobody reported a fault |
-| Another memory allocator or Windows' segment heap | No measurement shows time lost in the heap. Mixed with Qt's libraries, another allocator can crash |
+| Another memory allocator | Mixed with Qt's libraries, it can crash. Windows' own segment heap is used since January 2, 2027: [#1242](https://github.com/zortos293/Lichii/pull/1242) above, with the [measurements](RESULTS.md) |
 
 ### Third round, January 2, 2027
 
@@ -111,6 +111,7 @@ Open requests read the same morning (not merged in Lichii yet):
 | [#4427](https://github.com/zortos293/Lichii/pull/4427): old constant buffer data stays bound | st0ve-b0t | not needed | Ember compares write counts of the pages, and only keeps a buffer whose page was watched before and after |
 | [#4461](https://github.com/zortos293/Lichii/pull/4461): dispatches dropped because their list slot was let go | st0ve-b0t | not needed | Ember has no such check |
 | [#4264](https://github.com/zortos293/Lichii/pull/4264): a wait inside a render pass loses the writes before it | danieljesus | not needed now | Ember only puts such a wait off with `EDEN_NX2_DEFER_WFI=1`, which is off. The switch must not become a default without this. Tested for Lichii on an RX 6950 XT: it works, and a [case it misses](https://github.com/zortos293/Lichii/pull/4264#issuecomment-8303405675) is reported with a test |
+| [#1242](https://github.com/zortos293/Lichii/pull/1242): Windows' segment heap | lalitshankarch | taken, as a manifest of its own | Closed there for lack of measurements. AMD's shader compiler waited for the old heap's lock: [1.6 to 2.4 times as many shaders ready](RESULTS.md) after the same time, no difference in play. It also brought a write behind the end of a buffer to light (`one_follower.cpp`, from Fritchii) |
 | [#3783](https://github.com/zortos293/Lichii/pull/3783): image transitions are ordered against the accesses around them | danieljesus | taken | The same gaps were here: after a copy, nothing made the next draw wait for the source image. No wrong picture was seen from them. Ember's stages in `CopyImage` were wide enough already. Its test needs a fixture Ember doesn't have |
 | [#4259](https://github.com/zortos293/Lichii/pull/4259): depth and stencil barriers name both aspects | danieljesus | not needed | Only on cards without `S8_UINT` or stencil export, which Radeon has |
 | [#4218](https://github.com/zortos293/Lichii/pull/4218): packed depth and stencil uploads | danieljesus | already here; test taken | Tested for Lichii on an RX 6950 XT: one of its tests failed. The cause is a barrier that AMD's Windows driver needs wider, in Ember too. [Reported with the fix](https://github.com/zortos293/Lichii/pull/4218#issuecomment-8305758730) |

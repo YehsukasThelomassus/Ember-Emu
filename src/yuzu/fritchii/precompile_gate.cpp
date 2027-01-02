@@ -151,10 +151,12 @@ void PrecompileGate::Poll() {
             timer->stop();
         } else if (counting) {
             const int percent = static_cast<int>(progress.done * 100 / progress.total);
-            // With the time left at the last half minute's rate, when it moves (on Intel it
-            // only builds while paused).
+            // With the time left at the last half minute's rate, when it moves. During play it rests.
             const QString left = TimeLeft(progress.done, progress.total);
-            status_note->setText(left.isEmpty()
+            status_note->setText(!notify->WarmMayBuild()
+                                     ? tr("Shaders %1% prepared, more while the game is paused")
+                                           .arg(percent)
+                                 : left.isEmpty()
                                      ? tr("Preparing shaders %1%").arg(percent)
                                      : tr("Preparing shaders %1% · %2").arg(percent).arg(left));
             status_note->show();
@@ -194,7 +196,10 @@ void PrecompileGate::ShowScreen() {
     column->addWidget(title);
     column->addSpacing(14);
 
-    sentence = new QLabel(tr("This happens once, so %1 runs smoothly from the start.")
+    sentence = new QLabel(tr("Every shader prepared here is one that %1 doesn't have to wait for "
+                                "later. The most useful ones come first, and all of them can take "
+                                "hours. Play whenever you like: it goes on here at the next start, "
+                                "and while the game is paused.")
                               .arg(hooks.game_name()));
     sentence->setObjectName(QStringLiteral("FritchiiLead"));
     sentence->setWordWrap(true);

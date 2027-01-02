@@ -97,7 +97,8 @@ average stayed the same. [All passes](docs/ember/RESULTS.md#embers-own-changes-s
 
 **One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead, from the first start. They belong to
 Frizti and may not be used in other builds. Ember makes a list of its own on your PC, from your copy of the game and what you have
-played, so expect more stutter in the first session. How close the list comes to Fritchii's is not measured yet.
+played, so expect more stutter in the first session. How close the list comes to Fritchii's is not measured yet. Preparing itself got
+faster: [1.6 to 2.4 times as many shaders](docs/ember/RESULTS.md#preparing-shaders-windows-newer-memory-heap) are ready after the same time.
 
 ## Settings that matter on Radeon
 
