@@ -2743,7 +2743,9 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
             occl_prepass_render_area = render_area;
         }
         if (mesh_emulation) {
-            mesh_may_group = PassPrelude::Enabled() &&
+            // (A program that writes buffers stays in its place: an earlier draw of the pass can
+            // read them. That rule is from Lichii #2492, which runs these dispatches early too.)
+            mesh_may_group = PassPrelude::Enabled() && !writes_storage &&
                              !texture_cache.SamplesRenderTarget({views.data(), views.size()});
         }
         configured = ConfigureDraw(rescaling, render_area);
@@ -3037,7 +3039,7 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
             static std::array<u64, static_cast<size_t>(BeforePass::Count) + 1> answers{};
             bool grouped{};
             if (PassPrelude::Enabled()) {
-                // The last entry: the draw samples an attachment of the pass.
+                // The last entry: the draw samples an attachment of the pass, or writes buffers.
                 size_t answer{answers.size() - 1};
                 if (std::exchange(mesh_may_group, false)) {
                     const BeforePass result{scheduler.AddBeforePass(
@@ -3049,7 +3051,7 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
                     LOG_INFO(Render_Vulkan,
                              "Mesh emulation: {} draws grouped before their render pass, alone: {} "
                              "with no pass open, {} after stores, {} after the pass went to the "
-                             "worker, {} that sample its targets",
+                             "worker, {} that sample its targets or write buffers",
                              answers[0], answers[1], answers[2], answers[3], answers[4]);
                 }
             }
