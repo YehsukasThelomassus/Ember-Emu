@@ -1,0 +1,231 @@
+# SPDX-FileCopyrightText: Copyright 2026 Ember contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds Ember for x86-64 Linux (AppImage and tar.gz), after Lichii's linux-x86_64-pgo package: clang
+# with ThinLTO and Lichii's published Linux profile. Nothing is published from here. Inputs reach the
+# scripts through the environment, never through ${{ }} in their text.
+name: ember-linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: "CPU target: v3 needs AVX2 and is tuned for Zen 3, generic runs on older CPUs"
+        type: choice
+        options: [v3, generic]
+        default: v3
+  push:
+    branches: [ember, "dev-linux*"]
+    paths:
+      - "src/**"
+      - "CMakeLists.txt"
+      - "CMakeModules/**"
+      - "externals/**"
+      - "dist/**"
+      - "cpmfile.json"
+      - "*-linux.profdata"
+      - ".github/workflows/ember-linux.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ember-linux-${{ github.ref }}-${{ inputs.variant || 'v3' }}
+  cancel-in-progress: true
+
+env:
+  VARIANT: ${{ inputs.variant || 'v3' }}
+  # The profile was written by LLVM 23 against GCC 14's standard library.
+  LLVM: "23"
+  GCC: "14"
+  PACKAGES: >-
+    autoconf gcc git glslang-tools libglu1-mesa-dev libegl-dev libdbus-1-dev libfontconfig1-dev
+    libwayland-dev libxkbcommon-dev libpulse-dev libtool libudev-dev libxkbcommon-x11-0 libx11-dev
+    libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev
+    mesa-common-dev nasm ninja-build pigz libavfilter-dev libavcodec-dev libswscale-dev pkg-config
+    zlib1g-dev libva-dev libvdpau-dev spirv-tools spirv-headers libusb-1.0-0-dev libopus-dev
+    libasound2-dev ccache python3-zstandard libxcb-cursor0 libxcb-icccm4 libxcb-image0
+    libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+    libdecor-0-dev libdrm-dev libgbm-dev libgles-dev libibus-1.0-dev libjack-jackd2-dev
+    libpipewire-0.3-dev libsndio-dev libx11-xcb-dev libxcb-xinput-dev libxcb-shape0-dev
+    libxcb-xtest0-dev xvfb
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2500M
+    steps: &setup
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install the compiler and libraries
+        run: |
+          set -euo pipefail
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM main" | sudo tee /etc/apt/sources.list.d/llvm.list > /dev/null
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $PACKAGES "clang-$LLVM" "lld-$LLVM" "llvm-$LLVM" "libclang-rt-$LLVM-dev" "g++-$GCC"
+          "clang-$LLVM" --version
+          echo "GCC_DIR=/usr/lib/gcc/$(gcc -dumpmachine)/$GCC" >> "$GITHUB_ENV"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: "6.8.3"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtcharts qtimageformats
+          cache: true
+
+      - name: Restore downloads and objects
+        id: cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+            .lto-cache
+          key: ember-linux-v1-${{ github.job }}-${{ inputs.variant || 'v3' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ember-linux-v1-${{ github.job }}-${{ inputs.variant || 'v3' }}-
+
+      - name: Configure
+        env:
+          JOB: ${{ github.job }}
+        run: |
+          set -euo pipefail
+          cpu=
+          if [ "$VARIANT" = v3 ]; then cpu=" -march=x86-64-v3 -mtune=znver3"; fi
+          flags=(
+            -DCMAKE_BUILD_TYPE=Release
+            "-DCMAKE_C_COMPILER=clang-$LLVM" "-DCMAKE_CXX_COMPILER=clang++-$LLVM"
+            "-DCMAKE_AR=/usr/bin/llvm-ar-$LLVM" "-DCMAKE_RANLIB=/usr/bin/llvm-ranlib-$LLVM"
+            "-DCMAKE_C_FLAGS=--gcc-install-dir=$GCC_DIR$cpu" "-DCMAKE_CXX_FLAGS=--gcc-install-dir=$GCC_DIR$cpu"
+            -DENABLE_WERROR=OFF -DYUZU_USE_BUNDLED_QT=OFF -DYUZU_USE_BUNDLED_SDL3=ON
+            -DVulkanHeaders_FORCE_BUNDLED=ON -DVulkanUtilityLibraries_FORCE_BUNDLED=ON
+            -DENABLE_UPDATE_CHECKER=ON -DUSE_DISCORD_PRESENCE=OFF -DUSE_CCACHE=ON
+            -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+          )
+          link="-B/usr/lib/llvm-$LLVM/bin -fuse-ld=lld"
+          if [ "$JOB" = tests ]; then
+            flags+=(-DBUILD_TESTING=ON -DYUZU_TESTS=ON -DDYNARMIC_TESTS=ON -DENABLE_QT=OFF)
+          elif [ "$JOB" = sanitize ]; then
+            flags+=(
+              -DBUILD_TESTING=ON -DYUZU_TESTS=ON -DENABLE_QT=OFF
+              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -DZSTD_ASAN_DONT_POISON_WORKSPACE=1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function"
+              "-DCMAKE_C_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address"
+            )
+            link+=" -fsanitize=address,undefined"
+          else
+            # File-local functions carry their file's path; the profile has it from the source root on.
+            strip_n=$(( $(printf '%s' "$PWD" | tr -cd / | wc -c) + 1 ))
+            flags+=(
+              -DBUILD_TESTING=OFF -DYUZU_TESTS=OFF "-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR"
+              "-DLICHII_BUILD_PLATFORM=linux-x86_64-$VARIANT"
+              "-DLICHII_SRC_COMPILE_OPTIONS=-gline-tables-only -flto=thin -fprofile-use=$PWD/lichii-linux.profdata -mllvm -static-func-strip-dirname-prefix=$strip_n -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
+            )
+            link+=" -flto=thin -Wl,--thinlto-cache-dir=$PWD/.lto-cache -Wl,--thinlto-cache-policy=cache_size_bytes=1600m -Wl,--gc-sections -Wl,--icf=safe"
+          fi
+          cmake -S . -B build/out -G Ninja "${flags[@]}" "-DCMAKE_EXE_LINKER_FLAGS=$link"
+
+      - name: Build
+        env:
+          JOB: ${{ github.job }}
+        run: |
+          set -euo pipefail
+          ccache --zero-stats
+          targets=()
+          if [ "$JOB" = sanitize ]; then targets=(--target $CHECKED); fi
+          cmake --build build/out "${targets[@]}" --parallel -- -k 0 2>&1 | tee "$RUNNER_TEMP/build.log"
+          ccache --show-stats
+
+      - name: Show the first errors
+        if: failure()
+        run: grep -nE -m 80 'error:|FAILED:|undefined (symbol|reference)|CMake Error' "$RUNNER_TEMP/build.log" || true
+
+      - name: Save downloads and objects
+        if: always() && steps.cache.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            .cache/cpm
+            .ccache
+            .lto-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Run the small test programs
+        if: ${{ !cancelled() && github.job == 'tests' }}
+        run: ctest --test-dir build/out --output-on-failure --no-tests=error --timeout 900 --parallel 4 --exclude-regex '^(zlib_.*|tests)$'
+
+      - name: Mouse and keyboard play against a real X server
+        if: ${{ !cancelled() && github.job == 'tests' }}
+        run: xvfb-run -a --server-args="-screen 0 1280x720x24" build/out/bin/ember_mouse_x11_tests
+
+      - name: Run the large test program
+        if: ${{ !cancelled() && github.job == 'tests' }}
+        run: python3 tools/ember/run_tests.py build/out/bin/tests
+
+      # Memory and arithmetic faults stop these. They read what a player's files may hold, damaged ones too.
+      - name: Run the checked programs
+        if: github.job == 'sanitize'
+        env:
+          ASAN_OPTIONS: detect_stack_use_after_return=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+          ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-23/bin/llvm-symbolizer
+        run: |
+          set -uo pipefail
+          failed=0
+          for program in $CHECKED; do
+            echo "== $program"
+            xvfb-run -a --server-args="-screen 0 1280x720x24" "build/out/bin/$program" > "$RUNNER_TEMP/$program.log" 2>&1 || failed=1
+            # Undefined behavior doesn't end the program, so that one run shows all of it.
+            if grep -q 'runtime error:' "$RUNNER_TEMP/$program.log"; then failed=1; fi
+            head -c 400000 "$RUNNER_TEMP/$program.log"
+          done
+          exit "$failed"
+
+      - name: Package
+        if: github.job == 'build'
+        run: bash tools/ember/package-linux.sh build/out/bin out
+
+      - name: Upload the package
+        if: github.job == 'build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ember-linux-x64-${{ inputs.variant || 'v3' }}
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2000M
+    steps: *setup
+
+  sanitize:
+    name: Checked for memory faults
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 800M
+      CHECKED: >-
+        ember_tests ember_mouse_x11_tests update_checker_tests profile_import_tests
+        profile_migration_tests two_controllers_tests joycon_driver_tests
+    steps: *setup

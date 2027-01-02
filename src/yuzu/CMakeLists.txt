@@ -316,7 +316,7 @@ add_executable(yuzu
 )
 
 # Windows: ember.exe. Fritchii's lichii.exe forwarder is not built: no Ember updater or shortcut
-# ever named it. Linux keeps bin/lichii for now (the AppImage packaging names it).
+# ever named it.
 if (WIN32)
     target_sources(yuzu PRIVATE
         fritchii/ember_mouse_desktop.h
@@ -327,10 +327,8 @@ if (WIN32)
         fritchii/ember_mouse_overlay.h
         fritchii/ember_mouse_texts.cpp)
     target_link_libraries(yuzu PRIVATE winmm)
-    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
-else()
-    set_target_properties(yuzu PROPERTIES OUTPUT_NAME "lichii")
 endif()
+set_target_properties(yuzu PROPERTIES OUTPUT_NAME "ember")
 
 # The same feature on Linux, with X11 windows (ember_mouse_desktop.h).
 if (UNIX AND NOT APPLE AND NOT ANDROID)
