@@ -9,6 +9,8 @@
 #include "core/core.h"
 #include "core/device_memory.h"
 #include "tests/core/system_test_context.h"
+#include "video_core/engines/engine_interface.h"
+#include "video_core/engines/nv01_timer.h"
 #include "video_core/host1x/syncpoint_manager.h"
 #include "video_core/memory_manager.h"
 
@@ -71,4 +73,40 @@ TEST_CASE("Invalid GPU syncpoint increments leave valid counters and actions int
     REQUIRE(manager.GetHostSyncpointValue(last) == 1);
     REQUIRE(guest_actions == 1);
     REQUIRE(host_actions == 1);
+}
+
+TEST_CASE("An engine that only gets state writes does not keep them all", "[gpu_command_safety]") {
+    using Tegra::Engines::EngineInterface;
+    struct Engine final : EngineInterface {
+        void CallMethod(Core::System&, u32 method, u32 argument, bool) override {
+            in_order &= method == 7 && argument == applied;
+            ++applied;
+        }
+        void CallMultiMethod(Core::System&, u32, const u32*, u32, u32) override {}
+        u32 applied{};
+        bool in_order = true;
+    };
+    Core::System system;
+    Engine engine;
+    constexpr u32 writes = static_cast<u32>(EngineInterface::MaxSunkMethods) * 2 + 16;
+    size_t longest = 0;
+    for (u32 i = 0; i < writes; ++i) {
+        engine.method_sink.emplace_back(7, i);
+        engine.LimitSink(system);
+        longest = std::max(longest, engine.method_sink.size());
+    }
+    REQUIRE(longest == EngineInterface::MaxSunkMethods - 1);
+    REQUIRE(engine.method_sink.size() == 16);
+    engine.ConsumeSink(system);
+    REQUIRE(engine.applied == writes);
+    REQUIRE(engine.in_order);
+
+    // Its writes do nothing, so nothing else ever emptied its queue
+    Core::DeviceMemory physical;
+    Tegra::MaxwellDeviceMemoryManager device_memory{physical};
+    Tegra::MemoryManager memory{system, device_memory, 32, 1ULL << 31};
+    Tegra::Engines::Nv01Timer timer{memory};
+    timer.method_sink.emplace_back(0x40, 1);
+    timer.ConsumeSink(system);
+    REQUIRE(timer.method_sink.empty());
 }

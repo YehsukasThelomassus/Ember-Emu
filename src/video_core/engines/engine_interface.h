@@ -52,6 +52,17 @@ public:
         }
     }
 
+    /// The state writes the sink holds before they are applied without an executing method: an
+    /// engine a game only ever sets state on would keep them all until memory ran out.
+    static constexpr size_t MaxSunkMethods = 0x10000;
+
+    /// Applies the sunk writes once there are too many of them. Called after adding to the sink.
+    void LimitSink(Core::System& system) {
+        if (method_sink.size() >= MaxSunkMethods) [[unlikely]] {
+            ConsumeSink(system);
+        }
+    }
+
     /// GpuSplit::PairWrite blocks (EDEN_NX2_RING_PAIRS): writes that only store a register's
     /// value, word i = method (bits 0-15) and value (bits 32-63), applied in order after the
     /// method sink. Engines the split sends pairs to apply them as their sink would.
