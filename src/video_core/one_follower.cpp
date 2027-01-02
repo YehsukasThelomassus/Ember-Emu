@@ -1781,7 +1781,11 @@ void Start(Core::System& system) {
     }
     g.system = &system;
     if (!g.ring) {
-        g.ring = std::make_unique<u8[]>(RingBytes);
+        // A pad at the ring's end can be as small as 8 bytes, but its header is written and read
+        // whole: room for that behind the end. Without it up to 72 bytes went into the next
+        // allocation, which Windows' segment heap puts right there (another thread's locals, or no
+        // memory at all). The old heap has unused bytes in that place.
+        g.ring = std::make_unique<u8[]>(RingBytes + sizeof(PacketHeader));
         g.positions = std::make_unique<u64[]>(PositionSlots);
         g.push_ns = std::make_unique<u64[]>(PositionSlots);
     }
