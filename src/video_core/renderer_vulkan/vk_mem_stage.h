@@ -1286,6 +1286,7 @@ public:
         VkBuffer buffer{};
         VkDeviceSize offset{};
         bool mesh{}; ///< A task/mesh draw command (group counts)
+        bool emulated{}; ///< A vertex draw command the mesh emulation fills (MeshListPass)
     };
 
     explicit MemPlayer(const Device& device, MemoryAllocator& memory_allocator,
@@ -1352,6 +1353,14 @@ public:
     /// Records the copy of the words at `offset` of `source`, outside the render pass, into a
     /// vertex draw command or (`mesh`) a task/mesh one.
     void RecordListDrawArgs(VkBuffer source, VkDeviceSize offset, bool mesh);
+    /// Instead, for a task/mesh draw without VK_EXT_mesh_shader (MeshListPass): the draw command
+    /// at `offset` of `args`, which the draw's own compute passes write, and where those passes
+    /// put the front's copy of the two words (no buffer: nothing keeps them).
+    struct ListKeepPlace {
+        VkBuffer buffer{};
+        VkDeviceSize offset{};
+    };
+    [[nodiscard]] ListKeepPlace NoteEmulatedListDraw(VkBuffer args, VkDeviceSize offset);
     /// The arguments recorded since the request (no buffer if none were), ending the request.
     [[nodiscard]] ListDrawArgs TakeListDrawArgs() noexcept {
         CheckBack("TakeListDrawArgs");

@@ -765,7 +765,7 @@ private:
     /// allocates its mesh workgroups from, and its host-visible counter of allocated words.
     struct MeshArena {
         vk::Buffer buffer;
-        vk::Buffer counter;
+        vk::Buffer counter; ///< MeshListPass::COUNTER_WORDS
         u64 size{};
         u64 tick{};
         bool counted{}; ///< the counter of its last submission was read
@@ -773,6 +773,11 @@ private:
     std::vector<MeshArena> mesh_arenas;
     size_t mesh_arena_current{~size_t{}};
     u64 mesh_arena_size{64ULL << 20};
+    /// List draws of emulated task/mesh pipelines (MeshListPass; null with VK_EXT_mesh_shader or
+    /// FRITCHII_LIST_DRAW_EMULATED=0), and the workgroups their buffers are made for: with a task
+    /// program and without. Both grow when a submission's draws asked for more.
+    std::unique_ptr<MeshListPass> mesh_list_pass;
+    std::array<u32, 2> mesh_list_limits{1024, 256};
     /// The current submission's arena, after its counter is reset.
     const MeshArena& AcquireMeshArena();
     /// Fragment output components the dynamic color write mask was last recorded with

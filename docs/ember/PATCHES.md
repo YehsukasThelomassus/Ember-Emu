@@ -77,6 +77,10 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
 - Settings History: 6.5's settings backups (`config/backups`) with a copy at every change, 100 kept instead of 10, names,
   what changed, and a restore that stops when the current settings can't be saved first. The logic has unit tests.
   `FRITCHII_EMBER_HISTORY=0` turns the automatic copies off.
+- Earlier Saves (`ember_saves.*`): a game's saves are copied when it starts and when it ends, if they changed, and can be put
+  back. `FRITCHII_EMBER_SAVE_COPIES=0` turns the copies off. When a game ended by itself twice in a row, the next start asks
+  what to do. The Saves window now uses the save folder from the settings; 6.5 always took the NAND folder's. Tested with
+  made-up files only.
 - Settings files are replaced in one step, so a crash can't leave half a file.
 - A clear message on a processor without AVX2.
 - While AMD's driver can't describe the window's surface (no monitor on), Ember presents at the window's size and asks again
@@ -122,7 +126,11 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   them for its choice, says which ones cost frame rate or smoothness and what to set instead, and looks again after the change.
   Ember never changes a setting of AMD Software, and nothing it reads leaves the PC.
 - Mouse and keyboard play on Linux (`ember_mouse_desktop_x11.cpp`): the same play loop over X11, for X11 desktops, XWayland and Steam's
-  gaming mode. Tested against a real X server with simulated input. Not yet played.
+  gaming mode. `ember_mouse_x11_tests` passes against a real X server with simulated input. Not yet played.
+- List draws on Radeon (`vk_mesh_list_pass.h`). Ocarina of Time culls its objects on the graphics card and writes each one's size into a
+  command list. Fritchii feeds that number straight into the draw, but only with native mesh shaders, which are off on Radeon because
+  they hang the driver. So there the emulator waited for the card to read the number back, for every such draw. Now a small program on
+  the card passes it on. Tested on the RX 6950 XT with made-up counts. `FRITCHII_LIST_DRAW_EMULATED=0` turns it off.
 
 ## Credit that must stay
 

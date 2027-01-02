@@ -8768,6 +8768,12 @@ config/backups with qt-config.ini, frizti.ini, custom/*.ini and a note of what c
 there are listed too. Input profiles (config/input) are not part of a copy. Recent files, window layout, volume, game
 folders and favourites don't count as a change.
 
+### FRITCHII_EMBER_SAVE_COPIES
+
+Boot, default 1. 0 makes no automatic copies for Saves > Earlier Saves (also the checkbox there, UISettings
+ember_save_copies). The copies are in the save folder under user/save-backups/automatic/<title id>. The one before an
+earlier save is put back is always made. Log: "Ember save copy before the game: ...".
+
 ### FRITCHII_JIT_SHORT_INTEGER
 
 Ember, boot, default 1 (from Lichii #4322; 0 = 6.5's code). x64 only: an add with a left shift by 1 to 3
@@ -8802,3 +8808,12 @@ Recipe files (*.nx2recipe) are not read by Ember, whatever EDEN_NX2_PRECOMPILE_R
 Ember. The name Ember gives the Vulkan driver for the program and its engine, in place of "yuzu Emulator". For measurements:
 AMD's Windows driver has settings of its own for that name, two depth formats among them, and nobody has published what
 else. Leave it unset for playing.
+
+### FRITCHII_LIST_DRAW_EMULATED
+
+Ember. Boot, default 1. Without VK_EXT_mesh_shader (Radeon: native mesh draws hang the driver) task and mesh programs run as compute
+programs. `1`: a list draw (EDEN_NX2_LIST_DRAW, above) whose programs run that way takes its workgroup count on the card
+(src/video_core/renderer_vulkan/vk_mesh_list_pass.h), up to what the draw's buffers hold: 1024 task or 256 mesh workgroups at first,
+more once a draw asked for more (log: "Mesh emulation: a list draw asked for ..."). `0`: the front reads the count back and waits for the
+GPU, as in Fritchii 6.5. The "Mesh emulation draws" line says how many were counted on the card; EDEN_NX2_LIST_DIAG=1 and
+EDEN_NX2_LIST_WAIT_TRACE=1 show lists taken and the waits that are left.

@@ -234,6 +234,10 @@ add_executable(yuzu
     fritchii/ember_report.h
     fritchii/ember_report_window.cpp
     fritchii/ember_report_window.h
+    fritchii/ember_saves.cpp
+    fritchii/ember_saves.h
+    fritchii/ember_saves_window.cpp
+    fritchii/ember_saves_window.h
     fritchii/ember_settings.cpp
     fritchii/ember_settings.h
     fritchii/ember_setup.cpp

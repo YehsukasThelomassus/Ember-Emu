@@ -582,9 +582,23 @@ const RasterizerVulkan::MeshArena& RasterizerVulkan::AcquireMeshArena() {
         }
         arena.counted = true;
         arena.counter.Invalidate();
-        u32 words;
-        std::memcpy(&words, arena.counter.Mapped().data(), sizeof(words));
-        const u64 needed{u64{words} * 4};
+        std::array<u32, MeshListPass::COUNTER_WORDS> counts;
+        std::memcpy(counts.data(), arena.counter.Mapped().data(), sizeof(counts));
+        for (size_t kind = 0; kind < mesh_list_limits.size(); ++kind) {
+            // A list draw over the limit was cut short: later ones get the room.
+            const u32 asked{counts[1 + kind]};
+            const u32 most{device.GetMaxComputeWorkGroupCount()[0]};
+            u32& limit{mesh_list_limits[kind]};
+            if (asked > limit && limit < most) {
+                limit = static_cast<u32>(
+                    (std::min)(std::bit_ceil(u64{asked} + asked / 4), u64{most}));
+                LOG_INFO(Render_Vulkan,
+                         "Mesh emulation: a list draw asked for {} {} workgroups, the limit is "
+                         "{} now",
+                         asked, kind == 0 ? "task" : "mesh", limit);
+            }
+        }
+        const u64 needed{u64{counts[0]} * 4};
         if (needed > arena.size && mesh_arena_size < max_size) {
             mesh_arena_size = (std::min)(std::bit_ceil(needed + needed / 4), max_size);
             LOG_INFO(Render_Vulkan, "Mesh emulation: a submission needed {} MiB of output, arenas "
@@ -616,14 +630,15 @@ const RasterizerVulkan::MeshArena& RasterizerVulkan::AcquireMeshArena() {
             MeshArena{
                 .buffer = make_buffer(mesh_arena_size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                                       MemoryUsage::DeviceLocal),
-                .counter = make_buffer(sizeof(u32), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                .counter = make_buffer(MeshListPass::COUNTER_WORDS * sizeof(u32),
+                                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                                        MemoryUsage::Download),
                 .size = mesh_arena_size,
             });
     }
     // The GPU is done with this arena, and this submission's commands have not been sent yet.
-    const u32 zero{};
-    std::memcpy(it->counter.Mapped().data(), &zero, sizeof(zero));
+    const std::array<u32, MeshListPass::COUNTER_WORDS> zero{};
+    std::memcpy(it->counter.Mapped().data(), zero.data(), sizeof(zero));
     it->counter.Flush();
     it->tick = tick;
     it->counted = false;
@@ -698,6 +713,9 @@ RasterizerVulkan::RasterizerVulkan(Core::Frontend::EmuWindow& emu_window_, Tegra
     scheduler.SetQueryCache(query_cache);
     // The memory seam's read log asks this cache's tracker.
     mem_stage.Attach(buffer_cache);
+    if (!device.IsExtMeshShaderSupported() && MeshListPass::Enabled()) {
+        mesh_list_pass = std::make_unique<MeshListPass>(device, scheduler, descriptor_pool);
+    }
     mem_stage.AttachGpu(gpu);
     mem_stage.AttachDeviceMemory(device_memory);
     if (split_buffer_staging) {
@@ -2624,8 +2642,12 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
     // UNLEND's Mesh bit: native mesh draws, and with FRITCHII_ONEF_MESH_EMU emulated ones too (the
     // staging pool, the mesh arenas and the compute passes below run on R, played or lent; E
     // raises the vertex buffer flags the emulation leaves). An indirect one is never posted.
+    // A list draw is an indirect one whose count the emulation can take on the card.
+    const bool emulated_list{emulated_mesh && is_indirect && mesh_list_pass != nullptr &&
+                             maxwell3d->draw_manager.indirect_state.list_words};
     if (onef_play != nullptr && emulated_mesh &&
-        (is_indirect || !VideoCommon::OneFollower::EmulatedMeshPostable())) [[unlikely]] {
+        ((is_indirect && !emulated_list) ||
+         !VideoCommon::OneFollower::EmulatedMeshPostable())) [[unlikely]] {
         VideoCommon::OneFollower::Note(VideoCommon::OneFollower::Check::PlayedNoPath,
                                        "a played draw on an emulated mesh pipeline");
         VideoCommon::OneFollower::DisableUnlend("a played draw needed mesh emulation");
@@ -2633,7 +2655,7 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
     }
     if (mesh_draw &&
         (no_mesh || (!device.IsExtMeshShaderSupported() && !emulated_mesh) ||
-         (emulated_mesh && is_indirect))) {
+         (emulated_mesh && is_indirect && !emulated_list))) {
         report_failure(no_mesh         ? "EDEN_NX2_NO_MESH"
                        : emulated_mesh ? "indirect emulated mesh draw"
                                        : "no VK_EXT_mesh_shader");
@@ -2647,13 +2669,17 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
     if (emulated_mesh) {
         // The same group count the native path hands vkCmdDrawMeshTasksEXT (MakeDrawParams:
         // the index count for indexed draws), within the device's dispatch limit.
+        // A list draw's is on the card: its buffers are made for as many as they may be.
+        const bool has_task{pipeline->MeshEmulationHasTask()};
         const auto& draw_state{maxwell3d->draw_manager.draw_state};
-        const u32 groups{(std::min)(MakeDrawParams(draw_state, 1, is_indexed).num_vertices,
-                                    device.GetMaxComputeWorkGroupCount()[0])};
+        const u32 groups{(std::min)(
+            emulated_list ? mesh_list_limits[has_task ? 0 : 1]
+                          : MakeDrawParams(draw_state, 1, is_indexed).num_vertices,
+            device.GetMaxComputeWorkGroupCount()[0])};
         // Mesh emulation statistics: draws with and without groups, and the frames with any
         // groups (the game culls on the GPU and sets the counts itself).
         {
-            static u64 draws{}, empty{}, total_groups{}, frames{}, frames_drawn{};
+            static u64 draws{}, empty{}, total_groups{}, frames{}, frames_drawn{}, lists{};
             static u64 last_frame{~0ULL};
             static bool frame_drawn{};
             if (render_trace_frame != last_frame) {
@@ -2665,14 +2691,15 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
                 frame_drawn = false;
             }
             ++draws;
+            lists += emulated_list;
             empty += groups == 0;
-            total_groups += groups;
+            total_groups += emulated_list ? 0 : groups;
             frame_drawn |= groups != 0;
             if (draws % 2000 == 0) {
                 LOG_INFO(Render_Vulkan,
-                         "Mesh emulation draws: {} ({} with no groups), {} groups; frames with "
-                         "emulated draws: {} of {}",
-                         draws, empty, total_groups, frames_drawn, frames);
+                         "Mesh emulation draws: {} ({} with no groups, {} counted on the card), {} "
+                         "groups; frames with emulated draws: {} of {}",
+                         draws, empty, lists, total_groups, frames_drawn, frames);
             }
         }
         // Read the pending probe before Request can hand its buffer out again.
@@ -2682,8 +2709,8 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
         // EDEN_NX2_MESH_EMULATION_PROBE=1: every 60 frames, read one draw's output back (from a
         // host-visible download buffer, as device-local ones are not mapped on every GPU).
         static const bool probe{std::getenv("EDEN_NX2_MESH_EMULATION_PROBE") != nullptr};
-        const bool has_task{pipeline->MeshEmulationHasTask()};
-        const bool probe_draw{probe && !has_task && !mesh_probe.pending && groups != 0 &&
+        const bool probe_draw{probe && !has_task && !emulated_list && !mesh_probe.pending &&
+                              groups != 0 &&
                               render_trace_frame % 60 == 0};
         // With a task program the draw's groups are task workgroups. The mesh workgroups they ask
         // for are only known on the GPU, so their output goes to the submission's arena.
@@ -2716,8 +2743,8 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
                      words[Shader::Backend::SPIRV::MESH_EMULATION_ARGS_BASE],
                      mesh_task_probe.capacity);
         }
-        if (has_task && groups != 0) {
-            const bool task_probe{probe && !mesh_task_probe.pending &&
+        if ((has_task || emulated_list) && groups != 0) {
+            const bool task_probe{probe && has_task && !mesh_task_probe.pending &&
                                   render_trace_frame % 60 == 0};
             const auto request = [&](u64 size, MemoryUsage usage = MemoryUsage::DeviceLocal) {
                 size = (std::max)(size, u64{16});
@@ -2729,10 +2756,15 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
                                       ref.mapped_span.subspan(
                                           (std::min)(ref.offset, u64{ref.mapped_span.size()})));
             };
+            // Without a task program only a list draw gets here: it needs the last two alone.
+            using EmulationBuffer = GraphicsPipeline::MeshEmulationBuffer;
             const auto payload{
-                request(u64{groups} * pipeline->MeshEmulationPayloadStride() * 4).first};
-            const auto offsets{request(u64{groups} * 4).first};
-            constexpr u64 args_bytes{Shader::Backend::SPIRV::MESH_EMULATION_ARGS_WORDS * 4};
+                has_task ? request(u64{groups} * pipeline->MeshEmulationPayloadStride() * 4).first
+                         : EmulationBuffer{}};
+            const auto offsets{has_task ? request(u64{groups} * 4).first : EmulationBuffer{}};
+            const u64 args_bytes{(emulated_list ? MeshListPass::ARGS_WORDS
+                                                : Shader::Backend::SPIRV::MESH_EMULATION_ARGS_WORDS) *
+                                 sizeof(u32)};
             const auto [args, args_span] =
                 request(args_bytes, task_probe ? MemoryUsage::Download : MemoryUsage::DeviceLocal);
             const u32 capacity_words{static_cast<u32>(
@@ -2746,9 +2778,14 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
                     .pending = true,
                 };
             }
-            const MeshArena& arena{mesh_arenas[mesh_arena_current]};
+            const MeshArena& arena{has_task ? mesh_arenas[mesh_arena_current] : AcquireMeshArena()};
+            mesh_arena_used = true;
             pipeline->SetMeshEmulationTaskBuffers(
-                payload, offsets, args, {*arena.counter, 0, sizeof(u32)}, capacity_words);
+                payload, offsets, args,
+                {*arena.counter, 0, MeshListPass::COUNTER_WORDS * sizeof(u32)}, capacity_words);
+            if (emulated_list) {
+                pipeline->SetMeshEmulationList(mesh_list_pass.get());
+            }
             mesh_emulation_indirect = {args.buffer, args.offset};
         }
         if (probe_draw && output.mapped_span.size() >= output.offset + bytes) {
@@ -3899,9 +3936,10 @@ void RasterizerVulkan::DrawIndirect() {
 // copies them into a draw command and draws from it; draws that need the words on the CPU read
 // them back, as the front did before (a flush of the words, synchronous).
 bool RasterizerVulkan::Nx2ListDrawSupported() const {
-    // Task/mesh draws are drawn with vkCmdDrawMeshTasksIndirectEXT (no mesh emulation: it
-    // skips indirect draws).
-    return Tegra::Nx2ListDraw::Mode() != 0 && device.IsExtMeshShaderSupported();
+    // Task/mesh draws are drawn with vkCmdDrawMeshTasksIndirectEXT, or the mesh emulation takes
+    // their count on the card (MeshListPass).
+    return Tegra::Nx2ListDraw::Mode() != 0 &&
+           (device.IsExtMeshShaderSupported() || mesh_list_pass != nullptr);
 }
 
 // List dispatches (nx2_list_dispatch.h): DispatchCompute's indirect path takes the grid from the
@@ -4053,7 +4091,7 @@ void RasterizerVulkan::DrawListWords() {
             return;
         }
         recorded = true;
-        mesh = args.mesh;
+        mesh = args.mesh || args.emulated;
         scheduler.Record([this, args](vk::CommandBuffer cmdbuf) {
             if (scheduler.GraphicsPipelineMissing()) {
                 return;

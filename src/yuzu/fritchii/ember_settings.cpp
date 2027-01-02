@@ -51,6 +51,7 @@ QString OwnName(const std::string& label) {
         {"ember_tuning", QT_TRANSLATE_NOOP("EmberSettings", "Ember Adaptive Tuning")},
         {"ember_report", QT_TRANSLATE_NOOP("EmberSettings", "Performance Report")},
         {"ember_history", QT_TRANSLATE_NOOP("EmberSettings", "Settings History")},
+        {"ember_save_copies", QT_TRANSLATE_NOOP("EmberSettings", "Copies of the saves")},
         {"show_perf_overlay", QT_TRANSLATE_NOOP("EmberSettings", "Performance Overlay")},
         {"perf_overlay_times", QT_TRANSLATE_NOOP("EmberSettings", "Overlay: Frame Times")},
         {"perf_overlay_low", QT_TRANSLATE_NOOP("EmberSettings", "Overlay: 1% low")},

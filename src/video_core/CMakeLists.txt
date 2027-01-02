@@ -293,6 +293,8 @@ add_library(video_core STATIC
     renderer_vulkan/vk_mem_stage.h
     renderer_vulkan/vk_mem_stage_hook.h
     renderer_vulkan/vk_mem_stage_shadow.h
+    renderer_vulkan/vk_mesh_list_pass.cpp
+    renderer_vulkan/vk_mesh_list_pass.h
     renderer_vulkan/vk_one_follower_draw.cpp
     renderer_vulkan/vk_one_follower_draw.h
     renderer_vulkan/vk_pipeline_binary.cpp

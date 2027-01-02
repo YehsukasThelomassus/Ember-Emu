@@ -75,6 +75,7 @@
 #include "fritchii/ember_adaptive.h"
 #include "fritchii/ember_history_window.h"
 #include "fritchii/ember_mouse.h"
+#include "fritchii/ember_saves_window.h"
 #include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
@@ -727,6 +728,18 @@ MainWindow::MainWindow(bool has_broken_vulkan)
         bool& shown;
     };
     const WindowWatch window_watch{start_window_shown};
+
+    // A game that keeps ending by itself comes before every other question.
+    if (!launched_with_game && !emulation_running && !boot_in_progress) {
+        EmberSaves::AfterCrash(this, {.settings_history =
+                                          [this] {
+                                              if (auto* history = findChild<QAction*>(
+                                                      QStringLiteral("action_Ember_History"))) {
+                                                  history->trigger();
+                                              }
+                                          },
+                                      .export_log = [this] { OnExportLog(); }});
+    }
 
     // The first plain launch: one window for the settings questions below, which it answers.
     const bool ember_setup =
@@ -3141,6 +3154,7 @@ void MainWindow::OnEmulationStopped() {
     QtCommon::system->HIDCore().ReloadInputDevices();
     UpdateStatusButtons();
     LOG_INFO(Frontend, "Emulation cleanup completed");
+    EmberSaves::GameStopped();
     // The faster occlusion mode for AMD: offered once, a moment after a game that could use it
     // (or at the next launch when the app is closing now or another window is up).
     if (FritchiiOcclusionOffer::NoteSession()) {

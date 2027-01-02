@@ -34,13 +34,14 @@
 #include "common/fs/fs_paths.h"
 #include "common/fs/path_util.h"
 #include "common/common_types.h"
+#include "yuzu/fritchii/ember_saves_window.h"
 
 namespace FritchiiUi {
 namespace {
 namespace fs = std::filesystem;
 
 /// A profile folder's saves: <nand>/user/save/0000000000000000 (one folder per user profile id,
-/// one per game inside).
+/// one per game inside). Ember's own can be elsewhere (Settings > Filesystem > Save Data).
 struct Place {
     QString name;
     fs::path root;
@@ -53,7 +54,7 @@ fs::path SaveRoot(const fs::path& nand) {
 std::vector<Place> Places() {
     using namespace Common::FS;
     std::vector<Place> places{
-        {QStringLiteral("Ember"), SaveRoot(GetEdenPath(EdenPath::NANDDir))}};
+        {QStringLiteral("Ember"), SaveRoot(GetEdenPath(EdenPath::SaveDir))}};
     constexpr std::array<std::pair<EmuPath, const char*>, 3> others{
         {{FritchiiDir, "Fritchii"}, {LegacyEdenDir, "Eden"}, {LichiiDir, "Lichii"}}};
     for (const auto& [path, name] : others) {
@@ -104,7 +105,11 @@ fs::path Backup(const fs::path& root, const fs::path& target) {
 /// 0x10 header; a user's id is 16 bytes, written as its high then low 64-bit half in hex).
 std::vector<std::string> SystemProfiles(const fs::path& save_root) {
     // save_root: <nand>/user/save/0000000000000000
-    const fs::path nand = save_root.parent_path().parent_path().parent_path();
+    // Ember's users stay in its NAND folder when its saves have a folder of their own.
+    using namespace Common::FS;
+    const fs::path nand = save_root == SaveRoot(GetEdenPath(EdenPath::SaveDir))
+                              ? GetEdenPath(EdenPath::NANDDir)
+                              : save_root.parent_path().parent_path().parent_path();
     std::ifstream file(nand / "system" / "save" / "8000000000000010" / "su" / "avators" /
                            "profiles.dat",
                        std::ios::binary);
@@ -420,6 +425,13 @@ void ShowSavesWindow(QWidget* parent, const std::function<bool()>& emulation_run
             }
         });
     }
+
+    auto* earlier_button = new QPushButton(QObject::tr("Earlier Saves..."), &dialog);
+    layout->addWidget(new QLabel(QObject::tr("Copies Ember made by itself"), &dialog), row, 0);
+    layout->addWidget(earlier_button, row, 1);
+    ++row;
+    QObject::connect(earlier_button, &QPushButton::clicked, &dialog,
+                     [&] { EmberSaves::ShowWindow(&dialog, emulation_running); });
 
     auto* close = new QPushButton(QObject::tr("Close"), &dialog);
     QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);

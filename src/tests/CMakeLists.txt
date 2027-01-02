@@ -95,6 +95,7 @@ add_executable(tests
     video_core/spirv_atomic_retry.cpp
     video_core/spirv_fragment_shuffle.cpp
     video_core/mesh_fallback.cpp
+    video_core/mesh_list_pass.cpp
     video_core/multi_range_refresh.cpp
     video_core/command_fetch_order.cpp
     video_core/async_report_wait.cpp
@@ -329,6 +330,7 @@ add_executable(ember_tests
     yuzu/ember_mouse.cpp
     yuzu/ember_plan.cpp
     yuzu/ember_report.cpp
+    yuzu/ember_saves.cpp
     yuzu/ember_tuning.cpp
     ../hid_core/frontend/motion_input.cpp
     ../yuzu/fritchii/ember_adrenalin.cpp
@@ -337,6 +339,7 @@ add_executable(ember_tests
     ../yuzu/fritchii/ember_plan.cpp
     ../yuzu/fritchii/ember_play.cpp
     ../yuzu/fritchii/ember_report.cpp
+    ../yuzu/fritchii/ember_saves.cpp
     ../yuzu/fritchii/ember_tuning.cpp)
 target_link_libraries(ember_tests PRIVATE common Catch2::Catch2WithMain)
 add_test(NAME ember_tests COMMAND ember_tests)
