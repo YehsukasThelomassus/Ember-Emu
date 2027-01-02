@@ -599,6 +599,7 @@ const RasterizerVulkan::MeshArena& RasterizerVulkan::AcquireMeshArena() {
             }
         }
         const u64 needed{u64{counts[0]} * 4};
+        mesh_emulation_stats.output += needed;
         if (needed > arena.size && mesh_arena_size < max_size) {
             mesh_arena_size = (std::min)(std::bit_ceil(needed + needed / 4), max_size);
             LOG_INFO(Render_Vulkan, "Mesh emulation: a submission needed {} MiB of output, arenas "
@@ -2679,27 +2680,27 @@ void RasterizerVulkan::PrepareDraw(bool is_indexed, Func&& draw_func, bool is_in
         // Mesh emulation statistics: draws with and without groups, and the frames with any
         // groups (the game culls on the GPU and sets the counts itself).
         {
-            static u64 draws{}, empty{}, total_groups{}, frames{}, frames_drawn{}, lists{};
-            static u64 last_frame{~0ULL};
-            static bool frame_drawn{};
-            if (render_trace_frame != last_frame) {
-                if (last_frame != ~0ULL) {
-                    ++frames;
-                    frames_drawn += frame_drawn;
+            auto& stats{mesh_emulation_stats}; // not static: PrepareDraw exists once per caller
+            if (render_trace_frame != stats.last_frame) {
+                if (stats.last_frame != ~0ULL) {
+                    ++stats.frames;
+                    stats.frames_drawn += stats.frame_drawn;
                 }
-                last_frame = render_trace_frame;
-                frame_drawn = false;
+                stats.last_frame = render_trace_frame;
+                stats.frame_drawn = false;
             }
-            ++draws;
-            lists += emulated_list;
-            empty += groups == 0;
-            total_groups += emulated_list ? 0 : groups;
-            frame_drawn |= groups != 0;
-            if (draws % 2000 == 0) {
+            ++stats.draws;
+            stats.lists += emulated_list;
+            stats.empty += groups == 0;
+            stats.groups += emulated_list ? 0 : groups;
+            stats.frame_drawn |= groups != 0;
+            if (stats.draws % 2000 == 0) {
                 LOG_INFO(Render_Vulkan,
                          "Mesh emulation draws: {} ({} with no groups, {} counted on the card), {} "
-                         "groups; frames with emulated draws: {} of {}",
-                         draws, empty, lists, total_groups, frames_drawn, frames);
+                         "groups; frames with emulated draws: {} of {}, {} KiB a frame from task "
+                         "programs",
+                         stats.draws, stats.empty, stats.lists, stats.groups, stats.frames_drawn,
+                         stats.frames, (stats.output >> 10) / (std::max)(stats.frames, u64{1}));
             }
         }
         // Read the pending probe before Request can hand its buffer out again.
