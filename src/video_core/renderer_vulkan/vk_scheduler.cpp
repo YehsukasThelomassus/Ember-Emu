@@ -41,9 +41,11 @@
 #include "video_core/renderer_vulkan/vk_command_pool.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
 #include "video_core/renderer_vulkan/vk_master_semaphore.h"
+#include "video_core/renderer_vulkan/vk_present_recovery.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_state_tracker.h"
 #include "video_core/renderer_vulkan/vk_texture_cache.h"
+#include "video_core/vulkan_common/vk_enum_string_helper.h"
 #include "video_core/vulkan_common/vulkan_device.h"
 #include "video_core/vulkan_common/vulkan_wrapper.h"
 
@@ -1361,8 +1363,20 @@ u64 Scheduler::SubmitExecution(VkSemaphore signal_semaphore, VkSemaphore wait_se
         }
         const Common::Nx2Hitch::StallScope submit_stall{"worker: vkQueueSubmit"};
         const u64 slow_call_ns = SlowGpu::NowNs();
-        switch (const VkResult result = master_semaphore->SubmitQueue(
-                    cmdbuf, upload_cmdbuf, signal_semaphore, wait_semaphore, signal_value)) {
+        const auto submit = [&] {
+            return master_semaphore->SubmitQueue(cmdbuf, upload_cmdbuf, signal_semaphore,
+                                                 wait_semaphore, signal_value);
+        };
+        VkResult submit_result = submit();
+        if (RefusedForMemory(submit_result)) [[unlikely]] {
+            LOG_ERROR(Render_Vulkan, "A submit failed with {}, trying again once the card is idle",
+                      string_VkResult(submit_result));
+            submit_result = device.GetLogical().WaitIdle();
+            if (submit_result == VK_SUCCESS) {
+                submit_result = submit();
+            }
+        }
+        switch (const VkResult result = submit_result) {
         case VK_SUCCESS:
             // FRITCHII_SLOW_GPU: the CPU side of the queue wait estimate; one compare when off.
             slow_gpu.Submitted(signal_value, slow_call_ns);

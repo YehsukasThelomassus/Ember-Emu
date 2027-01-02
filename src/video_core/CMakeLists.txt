@@ -307,6 +307,7 @@ add_library(video_core STATIC
     renderer_vulkan/vk_precompiled_kept.h
     renderer_vulkan/vk_present_manager.cpp
     renderer_vulkan/vk_present_manager.h
+    renderer_vulkan/vk_present_recovery.h
     renderer_vulkan/vk_host_pacer.cpp
     renderer_vulkan/vk_host_pacer.h
     renderer_vulkan/vk_query_cache.cpp

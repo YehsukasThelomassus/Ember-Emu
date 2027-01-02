@@ -71,6 +71,10 @@ public:
     /// swapchain should be made again. Asks the driver at most once a second, and only then.
     bool SurfaceIsBack();
 
+    /// The driver refused a call on the surface or the swapchain: it is made again for the next
+    /// frame. Logged once per kind, until a present works.
+    void NoteRefused(VkResult result);
+
     /// Returns true when the swapchain is suboptimal.
     bool IsSubOptimal() const {
         return is_suboptimal;
@@ -169,6 +173,7 @@ private:
 
     bool is_outdated{};
     bool is_suboptimal{};
+    VkResult refused_result{VK_SUCCESS}; ///< See NoteRefused
 
     bool surface_unknown{}; ///< The driver could not describe the surface (see QuerySurface)
     std::chrono::steady_clock::time_point next_surface_query{};

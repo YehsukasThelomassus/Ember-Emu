@@ -18,6 +18,7 @@
 #include "video_core/nx2_debug_control.h"
 #include "video_core/nx2_perf.h"
 #include "video_core/renderer_vulkan/vk_present_manager.h"
+#include "video_core/renderer_vulkan/vk_present_recovery.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 #include "video_core/vulkan_common/vk_enum_string_helper.h"
@@ -822,7 +823,16 @@ void PresentManager::RecreateSwapchain(Frame* frame) {
             ReportShown(item.id, std::chrono::steady_clock::now(), true);
         }
     }
-    swapchain.Create(*surface, frame->width, frame->height); // Pass raw pointer
+    try {
+        swapchain.Create(*surface, frame->width, frame->height); // Pass raw pointer
+    } catch (const vk::Exception& exception) {
+        if (!SurfaceRefused(exception.GetResult())) {
+            throw;
+        }
+        // This frame isn't shown, and the next one tries again.
+        swapchain.NoteRefused(exception.GetResult());
+        return;
+    }
     SetImageCount();
 }
 
@@ -911,8 +921,15 @@ void PresentManager::CopyToSwapchainImpl(Frame* frame) {
         return;
     }
 
-    while (swapchain.AcquireNextImage(!use_present_thread)) {
-        RecreateSwapchain(frame);
+    for (u32 attempt = 1; swapchain.AcquireNextImage(!use_present_thread); ++attempt) {
+        if (attempt < MAX_PRESENT_ATTEMPTS) {
+            RecreateSwapchain(frame);
+        }
+        // Still none: a minimized window, or a screen that isn't there. The next frame tries again.
+        if (attempt == MAX_PRESENT_ATTEMPTS || !swapchain.IsCreated()) {
+            DiscardFrame(frame);
+            return;
+        }
     }
 
     const vk::CommandBuffer cmdbuf{frame->cmdbuf};

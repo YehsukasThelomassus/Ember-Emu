@@ -19,6 +19,7 @@
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "video_core/nx2_perf.h"
+#include "video_core/renderer_vulkan/vk_present_recovery.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 #include "video_core/vulkan_common/vk_enum_string_helper.h"
@@ -187,11 +188,14 @@ bool Swapchain::AcquireNextImage(bool may_flush) {
     case VK_ERROR_SURFACE_LOST_KHR:
         vk::Check(result);
         break;
+    case VK_ERROR_DEVICE_LOST:
+        device.ReportLoss();
+        break;
     default:
-        LOG_ERROR(Render_Vulkan, "vkAcquireNextImageKHR returned {}", string_VkResult(result));
+        NoteRefused(result);
         break;
     }
-    if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+    if (!AcquiredImage(result)) {
         // No image was acquired, so image_index is stale: the caller recreates and tries again.
         return true;
     }
@@ -268,6 +272,7 @@ u64 Swapchain::Present(VkSemaphore render_semaphore) {
     switch (const VkResult result = present_result) {
     case VK_SUCCESS:
         queued = true;
+        refused_result = VK_SUCCESS;
         break;
     case VK_SUBOPTIMAL_KHR:
         LOG_DEBUG(Render_Vulkan, "Suboptimal swapchain");
@@ -283,7 +288,9 @@ u64 Swapchain::Present(VkSemaphore render_semaphore) {
         device.ReportLoss();
         break;
     default:
-        LOG_CRITICAL(Render_Vulkan, "Failed to present with error {}", string_VkResult(result));
+        // It may not have been queued at all, which leaves its semaphore signalled and its image
+        // acquired: both go with the swapchain.
+        NoteRefused(result);
         break;
     }
     ++frame_index;
@@ -453,6 +460,15 @@ void Swapchain::CreateSemaphores() {
     render_semaphores.resize(image_count);
     std::ranges::generate(render_semaphores,
                           [this] { return device.GetLogical().CreateSemaphore(); });
+}
+
+void Swapchain::NoteRefused(VkResult result) {
+    is_outdated = true;
+    if (std::exchange(refused_result, result) != result) {
+        LOG_ERROR(Render_Vulkan, "The driver refused the window's surface or swapchain ({}), "
+                                 "making the swapchain again until it works",
+                  string_VkResult(result));
+    }
 }
 
 void Swapchain::Destroy() {
