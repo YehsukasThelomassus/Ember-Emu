@@ -2305,7 +2305,7 @@ bool GraphicsPipeline::ConfigureRender(BackHalf& half,
             return false;
         }
         if (scheduler.HasFragmentBarrier() &&
-            (scheduler.RenderPassHasStores() || views_retired ||
+            (scheduler.RenderPassHasStores() || writes_storage || views_retired ||
              texture_cache.SamplesRenderTarget(view_span))) {
             scheduler.RequestOutsideRenderPassOperationContext();
         }
@@ -3191,7 +3191,7 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed, std::optional<PreparedBind
             return false;
         }
         if (scheduler.HasFragmentBarrier() &&
-            (scheduler.RenderPassHasStores() || views_retired ||
+            (scheduler.RenderPassHasStores() || writes_storage || views_retired ||
              texture_cache.SamplesRenderTarget(sampled_span))) {
             scheduler.RequestOutsideRenderPassOperationContext();
         }
@@ -3448,7 +3448,7 @@ bool GraphicsPipeline::ConfigureDelta(bool is_indexed, std::optional<PreparedBin
             return false;
         }
         if (scheduler.HasFragmentBarrier() &&
-            (scheduler.RenderPassHasStores() || views_retired ||
+            (scheduler.RenderPassHasStores() || writes_storage || views_retired ||
              texture_cache.SamplesRenderTarget(view_span))) {
             scheduler.RequestOutsideRenderPassOperationContext();
         }
