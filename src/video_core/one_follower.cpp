@@ -1772,7 +1772,9 @@ void Start(Core::System& system) {
     }
     g.system = &system;
     if (!g.ring) {
-        g.ring = std::make_unique<u8[]>(RingBytes);
+        // A pad at the ring's end can be as small as 8 bytes, but its header is written and read
+        // whole: room for that behind the end.
+        g.ring = std::make_unique<u8[]>(RingBytes + sizeof(PacketHeader));
         g.positions = std::make_unique<u64[]>(PositionSlots);
         g.push_ns = std::make_unique<u64[]>(PositionSlots);
     }
