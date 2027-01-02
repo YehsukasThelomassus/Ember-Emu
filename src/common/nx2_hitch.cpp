@@ -1086,8 +1086,22 @@ StutterCause CauseOf(long long gap_us, const Snapshot& last, const Snapshot& now
         }
         return ns;
     };
+    const u64 gap = static_cast<u64>(gap_us) * 1000;
+    // Other programs: what every processor did, less what this one did (Windows only).
+    u64 others = 0;
+    u64 idle = 0;
+    u64 capacity = 0;
+    if (now.system_busy_100ns != 0 && last.system_busy_100ns != 0) {
+        static const u64 processors = (std::max)(std::thread::hardware_concurrency(), 1U);
+        const u64 busy = (now.system_busy_100ns - last.system_busy_100ns) * 100;
+        const u64 own = (now.user_100ns + now.kernel_100ns - last.user_100ns - last.kernel_100ns) *
+                        100;
+        capacity = gap * processors;
+        others = busy > own ? busy - own : 0;
+        idle = capacity > busy ? capacity - busy : 0;
+    }
     return LikelyCause({
-        .gap = static_cast<u64>(gap_us) * 1000,
+        .gap = gap,
         .shader_build = spent({Cause::ShaderBuild}),
         .loading = spent({Cause::FileRead, Cause::FileThrottle}),
         .save_data = spent({Cause::SaveData}),
@@ -1097,6 +1111,9 @@ StutterCause CauseOf(long long gap_us, const Snapshot& last, const Snapshot& now
         .memory = spent({Cause::HostMap, Cause::HostUnmap, Cause::HostProtect}),
         .read_back = spent({Cause::ReadBack}),
         .gpu_wait = spent({Cause::FullDrain}),
+        .others = others,
+        .idle = idle,
+        .capacity = capacity,
     });
 }
 } // Anonymous namespace

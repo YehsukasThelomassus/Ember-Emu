@@ -21,6 +21,7 @@ enum class StutterCause : u8 {
     Memory,      ///< guest memory mapped, unmapped or protected
     ReadBack,    ///< the game read what the graphics card wrote
     GpuWait,     ///< everything queued had to finish first
+    OtherPrograms, ///< the processor was full, and not only with the game
     Count,
 };
 
@@ -36,6 +37,9 @@ struct StutterTimes {
     u64 memory{};
     u64 read_back{};
     u64 gpu_wait{};
+    u64 others{};   ///< processor time of other programs, summed over all processors
+    u64 idle{};     ///< processor time nobody used
+    u64 capacity{}; ///< the gap times the number of processors, 0 where nothing was measured
 };
 
 /// The likely cause: one that fills at least half of the gap, else Unknown. Causes come before
@@ -60,6 +64,12 @@ struct StutterTimes {
     }
     if (fills(times.memory)) {
         return StutterCause::Memory;
+    }
+    // Full means hardly a processor was free, and a quarter of them worked for somebody else. The
+    // system counts in steps of 16 ms, so neither share is exact.
+    if (times.capacity != 0 && times.idle <= times.capacity / 8 &&
+        times.others >= times.capacity / 4) {
+        return StutterCause::OtherPrograms;
     }
     if (fills(times.read_back)) {
         return StutterCause::ReadBack;

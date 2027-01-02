@@ -236,6 +236,20 @@ TEST_CASE("A session in plain words", "[ember_report]") {
     CHECK(Find(rows, "What held it back") ==
           "60 fps reached in 60% of play. Otherwise: mostly the graphics card (30%), not clear (10%)");
 
+    SECTION("advice for a frequent cause the player can change") {
+        CHECK(Find(rows, "What helps").find("SSD") != std::string::npos);
+        const auto causes = [&report](StutterCause cause) -> u32& {
+            return report.play.causes[static_cast<size_t>(cause)];
+        };
+        causes(StutterCause::Loading) = 2;
+        causes(StutterCause::OtherPrograms) = 5;
+        const std::string help = Find(Describe(report), "What helps");
+        CHECK(help.find("SSD") == std::string::npos); // 2 of 7
+        CHECK(help.find("Close browsers") != std::string::npos);
+        causes(StutterCause::OtherPrograms) = 0;
+        causes(StutterCause::GpuWait) = 5;
+        CHECK(Find(Describe(report), "What helps") == "-");
+    }
     SECTION("no main cause under half of the time below the goal") {
         report.limits = {600, 150, 130, 0, 120};
         CHECK(Find(Describe(report), "What held it back").find("mostly") == std::string::npos);
