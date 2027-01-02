@@ -103,6 +103,18 @@ Lichii's fourteen changes since the evening before. Code review and unit tests o
 | Lichii [#4502](https://github.com/zortos293/Lichii/pull/4502): event filter of the launcher | `0b468446be` | zortos293 | left out | Lichii's own launcher |
 | Lichii [#4483](https://github.com/zortos293/Lichii/pull/4483), [#4485](https://github.com/zortos293/Lichii/pull/4485), [#4493](https://github.com/zortos293/Lichii/pull/4493), [#4494](https://github.com/zortos293/Lichii/pull/4494), [#4474](https://github.com/zortos293/Lichii/pull/4474) | – | zortos293 | left out | Add-on logs, rooms and a test for parts Ember doesn't have or nobody reported a fault in |
 
+Open requests read the same morning (not merged in Lichii yet):
+
+| Request | Author | Status | Why |
+| --- | --- | --- | --- |
+| [#4470](https://github.com/zortos293/Lichii/pull/4470): an upload overtakes a recorded command that reads the same bytes | danieljesus | one line taken | Ember already marks the bytes of list draws, conditions, reports and DMA copies. New: the source of a DMA copy is marked again once its image is ready |
+| [#4427](https://github.com/zortos293/Lichii/pull/4427): old constant buffer data stays bound | st0ve-b0t | not needed | Ember compares write counts of the pages, and only keeps a buffer whose page was watched before and after |
+| [#4461](https://github.com/zortos293/Lichii/pull/4461): dispatches dropped because their list slot was let go | st0ve-b0t | not needed | Ember has no such check |
+| [#4264](https://github.com/zortos293/Lichii/pull/4264): a wait inside a render pass loses the writes before it | danieljesus | not needed now | Ember only puts such a wait off with `EDEN_NX2_DEFER_WFI=1`, which is off. The switch must not become a default without this |
+| [#4455](https://github.com/zortos293/Lichii/pull/4455): guest memory counts against the Windows limit only once it is used | zortos293 | watched | Worth having on PCs with a small page file. Lichii itself waits for game runs before it merges |
+| [#4308](https://github.com/zortos293/Lichii/pull/4308): motion controls through Steam Input | ffosilva | watched | Mostly for Linux and the Steam Deck. Large, and not tried on Windows by its author |
+| [#4312](https://github.com/zortos293/Lichii/pull/4312): vertex and fragment programs built ahead as pipeline libraries | zortos293 | watched | Ember makes its own list while the game runs. The request reads the programs out of the game files |
+
 ## Looked at in parts
 
 **[Lichii #4396](https://github.com/zortos293/Lichii/pull/4396), cold shader cache hitches, `d470f2e12c`, Zortos.** Nothing taken. Its numbers are from an NVIDIA L4 (theirs).

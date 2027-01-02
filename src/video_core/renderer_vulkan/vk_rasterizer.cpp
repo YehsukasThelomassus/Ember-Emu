@@ -11219,6 +11219,9 @@ bool AccelerateDMA::DmaBufferImageCopy(const Tegra::DMA::ImageCopy& copy_info,
 
     if constexpr (IS_IMAGE_UPLOAD) {
         texture_cache.PrepareImage(image_id, true, false);
+        // Again: preparing the image can submit the work the first mark belongs to, and a later
+        // upload of these bytes must not go ahead of this copy (Lichii #4470, danieljesus).
+        buffer->MarkUsage(offset, buffer_size);
         image->UploadMemory(buffer->Handle(), offset, copy_span);
     } else {
         if (offset % BytesPerBlock(image->info.format)) {
