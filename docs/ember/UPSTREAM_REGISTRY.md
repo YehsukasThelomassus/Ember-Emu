@@ -3,7 +3,7 @@
 Every outside change we looked at, and what we decided. Each change has one row, also when several forks carry it.
 What Ember contains, and why, is in [PATCHES.md](PATCHES.md). How to take a change is in [UPSTREAM.md](UPSTREAM.md).
 
-Last look: January 1, 2027, in the evening. Lichii `nx2` from the common base `27226d2568` (November 5, 2026) up to `1a4846346a`, Eglantine
+Last look: January 2, 2027, in the morning. Lichii `nx2` from the common base `27226d2568` (November 5, 2026) up to `58d007d902`, Eglantine
 `nx2` up to `0ec41f2503`, Eden `master` from November 21, 2026.
 
 **Status**
@@ -85,6 +85,23 @@ Read in this round and left out:
 | `42bb2ed8c7` | Saves an allocation that Windows' library doesn't make |
 | [#2659](https://github.com/zortos293/Lichii/pull/2659) (Z24 as D32) | Changes depth values, and nobody reported a fault |
 | Another memory allocator or Windows' segment heap | No measurement shows time lost in the heap. Mixed with Qt's libraries, another allocator can crash |
+
+### Third round, January 2, 2027
+
+Lichii's fourteen changes since the evening before. Code review and unit tests only, none of it played in a game yet.
+
+| Change | Commit | Author | Status | What for |
+| --- | --- | --- | --- | --- |
+| Lichii [#4500](https://github.com/zortos293/Lichii/pull/4500): state writes without an end | `58d007d902` | zortos293 | adapted: same limit, other places | A game that never runs the method they wait for used more and more memory |
+| Lichii [#4479](https://github.com/zortos293/Lichii/pull/4479): a submit refused for memory | `14eb812212` | zortos293 | adapted: the second try. Ember has its own way to end | One more try once the card is idle, before the game ends |
+| Lichii [#4477](https://github.com/zortos293/Lichii/pull/4477): a surface the driver can't describe | `19f27c514b` | zortos293 | adapted: Ember already went on without a monitor, it now does so after a refused acquire, present or new swapchain, too | Monitor switched off, unplugged or changed while playing |
+| Lichii [#4476](https://github.com/zortos293/Lichii/pull/4476): privileged 32-bit instructions | `49e3665a85` | zortos293 | adopted | A 32-bit game could end the emulator |
+| Lichii [#4475](https://github.com/zortos293/Lichii/pull/4475): empty word list archive | `0dfce3dc1e` | zortos293 | adopted | Games that open a numbered list find it |
+| Lichii [#4501](https://github.com/zortos293/Lichii/pull/4501): suspended delivery task | `d60822079d` | zortos293 | adopted | Games that ask for it get an object |
+| Lichii [#4495](https://github.com/zortos293/Lichii/pull/4495), [#2632](https://github.com/zortos293/Lichii/pull/2632): texture buffer views pile up | `a9a52afaa9`, `0f869c5d57` | zortos293 | later | The fault is here too: about a million views after hours in one game (theirs). Ember keeps finished draws in more places than Lichii, and a view dropped under one of them would crash. Look again when a game's memory grows |
+| Lichii [#4496](https://github.com/zortos293/Lichii/pull/4496): pipeline replaced during its lookup | `7cd7b47dae` | zortos293 | left out | Ember's lookup never replaces a pipeline |
+| Lichii [#4502](https://github.com/zortos293/Lichii/pull/4502): event filter of the launcher | `0b468446be` | zortos293 | left out | Lichii's own launcher |
+| Lichii [#4483](https://github.com/zortos293/Lichii/pull/4483), [#4485](https://github.com/zortos293/Lichii/pull/4485), [#4493](https://github.com/zortos293/Lichii/pull/4493), [#4494](https://github.com/zortos293/Lichii/pull/4494), [#4474](https://github.com/zortos293/Lichii/pull/4474) | – | zortos293 | left out | Add-on logs, rooms and a test for parts Ember doesn't have or nobody reported a fault in |
 
 ## Looked at in parts
 

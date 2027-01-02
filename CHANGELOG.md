@@ -55,7 +55,9 @@ with AVX2.
   Ember says which buttons are affected, and its own mouse support no longer stays off for a helper that does not serve it.
 - Stopping a game and starting one again in the same window no longer reuses graphics memory of the first session. In 6.5
   that could crash the driver or show wrong pictures.
-- A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver).
+- A monitor that is switched off no longer ends the game or stops it from starting (AMD's Windows driver). Switching or
+  unplugging one while playing should only cost a few pictures. Not yet tried with every kind of switch.
+- When the graphics driver refuses work because memory is short, Ember waits for the card and tries again before it gives up.
 - Aimed at stutter, and not yet measured in the game: large textures stay on cards with 14 GB or more, a compute shader that
   isn't ready no longer stops the game, large textures are decoded in smaller steps, and less work interrupts the game's threads.
 - Shaders now wait for texture uploads and copies in every case. Before, a texture could be read a moment too early.
