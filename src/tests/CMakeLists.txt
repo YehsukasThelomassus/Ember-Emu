@@ -301,6 +301,8 @@ target_link_libraries(tests PRIVATE common core audio_core input_common video_co
 # The emulator's own stack size (src/yuzu/CMakeLists.txt): cases that build a whole Core::System or
 # GpuSplit on the stack overflowed the linker's 1 MiB.
 if (MSVC)
+    # The emulator's own heap, too.
+    target_sources(tests PRIVATE ${PROJECT_SOURCE_DIR}/dist/ember_heap.manifest common/process_heap.cpp)
     target_link_options(tests PRIVATE "/STACK:16777216")
 elseif (MINGW)
     target_link_options(tests PRIVATE "LINKER:--stack,16777216")

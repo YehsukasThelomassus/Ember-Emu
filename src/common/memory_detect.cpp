@@ -28,6 +28,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -164,6 +165,17 @@ namespace {
 std::mutex g_heap_usage_mutex;
 HeapUsage g_heap_usage{};
 } // Anonymous namespace
+
+bool HasSegmentHeap() {
+#ifdef _WIN32
+    // The kind has no query of its own: the heap's signature, where the old one has 0xffeeffee.
+    u32 signature{};
+    std::memcpy(&signature, static_cast<const u8*>(GetProcessHeap()) + 0x10, sizeof(signature));
+    return signature == 0xddeeddee;
+#else
+    return false;
+#endif
+}
 
 HeapUsage SampleHeapUsage() {
     HeapUsage usage{};

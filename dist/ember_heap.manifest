@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+SPDX-FileCopyrightText: Copyright 2027 Ember contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Windows' heap for programs with many threads (Windows 10 2004 and later; older versions ignore it).
+AMD's shader compiler allocates from the process heap. With the old heap 16 threads waited for its
+lock most of the time. First proposed by lalitshankarch in zortos293/Lichii #1242.
+It is merged into the program's manifest. The one that yuzu.rc adds has the number 0, and Windows
+reads number 1 only.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
+    </windowsSettings>
+  </application>
+</assembly>

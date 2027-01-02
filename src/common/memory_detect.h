@@ -97,6 +97,9 @@ struct ProcessMemoryUsage {
 };
 [[nodiscard]] ProcessMemoryUsage GetProcessMemoryUsage();
 
+/// True when Windows gave this process its segment heap (dist/ember_heap.manifest). False elsewhere.
+[[nodiscard]] bool HasSegmentHeap();
+
 /// This process's Win32 heaps (the C runtime's malloc heap and every other HeapCreate heap: Qt's,
 /// drivers' that use one), summed with HeapSummary. Zeros elsewhere.
 struct HeapUsage {

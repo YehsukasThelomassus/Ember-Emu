@@ -321,6 +321,7 @@ add_executable(yuzu
 # ever named it.
 if (WIN32)
     target_sources(yuzu PRIVATE
+        ${PROJECT_SOURCE_DIR}/dist/ember_heap.manifest
         fritchii/ember_mouse_desktop.h
         fritchii/ember_mouse_desktop_win.cpp
         fritchii/ember_mouse_input.cpp
