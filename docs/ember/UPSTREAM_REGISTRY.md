@@ -117,6 +117,8 @@ Open requests read the same morning (not merged in Lichii yet):
 | [#4499](https://github.com/zortos293/Lichii/pull/4499) with [#2470](https://github.com/zortos293/Lichii/pull/2470): padded targets looked up at the width the game draws | zortos293, DuskDarf1 | taken, off for Ocarina | Saves copies between two images of one target when the game sizes its picture itself, and lets FSR see the real scene width. On for Donkey Kong Bananza, as in Lichii. For Ocarina `FRITCHII_PADDED_TARGETS=2` turns it on until it is measured here |
 | [#1868](https://github.com/zortos293/Lichii/pull/1868): a padded shadow map is drawn as the square it is | zortos293, RsMan-Dev | not needed | Fritchii clears those maps at their exact size already |
 | [#4488](https://github.com/zortos293/Lichii/pull/4488): a large ASTC array that is stored re-compressed is uploaded whole after a write | danieljesus | taken | The fault was here too, and concerns every Radeon: none of them reads ASTC itself. A game that rewrote one layer of an array of 64 MiB or more could show a broken texture or crash. Its test needs a fixture Ember doesn't have, so it is checked by reading only |
+| [#4487](https://github.com/zortos293/Lichii/pull/4487): watched pages of a layer after a faulted write | danieljesus | not needed | Only where games run on the processor itself (ARM, Apple) |
+| [#4489](https://github.com/zortos293/Lichii/pull/4489): a DMA copy over an image in several pieces | danieljesus | not needed | The function it corrects came to Lichii later and isn't in Ember |
 
 ## Looked at in parts
 
