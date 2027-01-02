@@ -1566,6 +1566,34 @@ TEST_CASE("A game's wait with no writes to order leaves the render pass alone",
     }));
 }
 
+TEST_CASE("A game's wait orders a draw's reads before a later draw of the pass overwrites them",
+          "[video_core][vulkan][compute_storage_images][game_wait]") {
+    const bool handed_over = GENERATE(false, true);
+    CAPTURE(handed_over);
+    const auto fixture = std::make_unique<Fixture>();
+    auto& f = *fixture;
+    if (!PutsOffWaits(*f.vulkan.device)) {
+        SKIP("Waits aren't put off in this environment");
+    }
+    auto& maxwell = f.channel.payload->maxwell_3d;
+    PassDraws draws{f};
+    // The first turn makes the buffers and orders the write of the turn before
+    for (u32 turn = 0; turn < 2; ++turn) {
+        maxwell.CallMethod(f.system, WaitForIdle, 0, true);
+        f.scheduler.Finish();
+        CommandWatch::Forget();
+        draws.Draw(Copies, ImageWords, ImageWidth, false);
+        if (handed_over) {
+            f.scheduler.DispatchWork();
+        }
+        maxwell.CallMethod(f.system, WaitForIdle, 0, true);
+        draws.Draw(Copies, ImageWords, ImageWidth, true);
+    }
+    f.scheduler.Finish();
+    // Nothing inside a pass orders its draws' buffer accesses, so the write needs a new one
+    CHECK(CommandWatch::pass_widths == std::vector<u32>{ImageWidth, ImageWidth});
+}
+
 TEST_CASE("A draw without a rasterizer waits for its pipeline so its storage writes happen",
           "[video_core][vulkan][compute_storage_images][async_draw]") {
     const auto fixture = std::make_unique<Fixture>(Settings::ResolutionSetup::Res1X, true);
