@@ -40,6 +40,9 @@ Every pass, in the order they ran:
   alternating order evens out a part of that, not all.
 - **Four pairs are few.** The interval for the frame rate reaches down to zero.
 - **It is an easy place.** Open areas with many more draws were not tested.
+- **The frame rate was limited to 119.** We noticed this only after the test. Both builds had the same limit, and every pass
+  stayed below it on average, but single moments may have reached it. That can hide a part of a difference. Later tests run
+  without the limit.
 - **First visits were not tested, and Fritchii should do better there.** Its shader recipes prepare shaders ahead. Ember may not
   use them, and the build tested here had nothing in their place. That preparation was switched off in Fritchii for this test, because it would have used the processor in the background.
 - **We measured our own build.** Please [send your own comparison](../../../../issues/new/choose), also if it says the opposite.

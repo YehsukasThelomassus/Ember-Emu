@@ -83,6 +83,8 @@ with AVX2.
 - Many rare faults fixed, most of them by Lichii's authors: crashes and hangs while closing or loading, wrong results in the
   processor emulation, and writes out of bounds in the sound renderer.
 - One question or note per start at most, and none of them locks its button any more.
+- **Linux, a preview:** GitHub builds and tests an AppImage. Nobody has played with it on a Linux PC with a Radeon card yet. See
+  docs/ember/LINUX.md.
 - Ember has its own data folder and never changes a Fritchii, Lichii or Eden folder. Updates come from this repository and
   are checked against their published SHA-256.
 

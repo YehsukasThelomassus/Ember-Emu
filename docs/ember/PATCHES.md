@@ -161,6 +161,12 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   read through a misaligned pointer. Found by the checks of the Linux build. Neither did harm on a PC's processor.
 - Waiting for the graphics card with the processor's own sleep instruction (`FRITCHII_HWWAIT_GPU`). Measured, six pairs: no clear
   difference in anything. It stays off.
+- Joy-Con 2 through JoyCon2Link can be turned on, joined and split in the Controls window. The driver and the window parts are
+  Lichii's (zcozns-maker). Off unless the player turns it on. Tested with a simulated radio only.
+- `FRITCHII_UPSCALE_WAVE=32` or `64` asks the card to run the upscaler's compute shaders in groups of that size, for measuring. Not
+  measured yet: the driver chooses.
+- After the first session, Ember says once that it has recorded enough to make its shader list, and offers to start the game again
+  (`src/yuzu/fritchii/ember_prepare.cpp`). Not seen with the real game yet.
 
 ## Credit that must stay
 
