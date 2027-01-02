@@ -7097,6 +7097,7 @@ bool PipelineCache::WaitForWarmTurn(std::stop_token stop) {
 void PipelineCache::StartPrecompiled(u64 title_id, const std::filesystem::path& base_dir) {
     precompile_thread = {};
     shader_notify.SetPrecompileAvailable(false);
+    VideoCommon::Nx2Predict::GetFirstList().Cancel();
     const int mode = VideoCommon::Nx2Precompile::Mode();
     if (mode == 0) {
         return;
@@ -11679,7 +11680,9 @@ void PipelineCache::StoreRuntimeGraphicsPipeline(
         // Its records failed to load (see CreateCachedGraphicsPipeline): store this build after
         // them, to be tried first from the next boot on.
     }
-    disk_pipelines.insert(key.Hash());
+    if (disk_pipelines.insert(key.Hash()).second) {
+        VideoCommon::Nx2Predict::GetFirstList().Recorded();
+    }
     serialization_thread.QueueWork([this, key, envs = environments] {
         boost::container::static_vector<const GenericEnvironment*, Maxwell::MaxShaderProgram>
             env_ptrs;

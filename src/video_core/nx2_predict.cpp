@@ -1535,6 +1535,11 @@ bool Build(X::Result& game, std::span<const u8> cache, const Options& options,
     return !stop.stop_requested() && writer.Finish(options.cache_version, report);
 }
 
+FirstList& GetFirstList() {
+    static FirstList first;
+    return first;
+}
+
 std::filesystem::path EnsureList(u64 title_id, const std::filesystem::path& title_dir,
                                  const std::filesystem::path& cache_file, Options options,
                                  std::stop_token stop) {
@@ -1567,6 +1572,9 @@ std::filesystem::path EnsureList(u64 title_id, const std::filesystem::path& titl
         LOG_INFO(Render_Vulkan, "Ember's shader list: {} pipelines recorded, {}", recorded,
                  have_list ? fmt::format("the list learned from {} stays", learned)
                            : std::string{"too few to make one yet"});
+        if (!have_list) {
+            GetFirstList().Wait(title_id, recorded);
+        }
         return current();
     }
     constexpr u64 SpaceNeeded = u64{6} << 30; // twice the list, and what its preparation keeps

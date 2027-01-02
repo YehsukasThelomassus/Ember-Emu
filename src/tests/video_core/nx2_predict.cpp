@@ -347,3 +347,27 @@ TEST_CASE("Ember's shader list holds what was drawn and what the game can draw",
     CHECK(predicted == std::map<Stage, u32>{
                            {Stage::VertexB, 2}, {Stage::Fragment, 2}, {Stage::Compute, 1}});
 }
+
+TEST_CASE("The player hears once that the first shader list can be made", "[nx2_predict]") {
+    FirstList first;
+    constexpr u64 Title = 0x0123;
+    first.Recorded();
+    CHECK(first.TakeReady() == 0); // nobody waits for it
+
+    first.Wait(Title, 298);
+    first.Recorded();
+    CHECK(first.TakeReady() == 0);
+    first.Recorded();
+    CHECK(first.TakeReady() == Title);
+    first.Recorded();
+    CHECK(first.TakeReady() == 0); // said once
+
+    // Another title that has its list already
+    first.Wait(Title, 299);
+    first.Recorded();
+    first.Cancel();
+    first.Recorded();
+    CHECK(first.TakeReady() == 0);
+    CHECK(WorthLearning(300, 0));
+    CHECK_FALSE(WorthLearning(299, 0));
+}

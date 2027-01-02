@@ -113,7 +113,7 @@ Open requests read the same morning (not merged in Lichii yet):
 | [#4264](https://github.com/zortos293/Lichii/pull/4264): a wait inside a render pass loses the writes before it | danieljesus | not needed now | Ember only puts such a wait off with `EDEN_NX2_DEFER_WFI=1`, which is off. The switch must not become a default without this |
 | [#4455](https://github.com/zortos293/Lichii/pull/4455): guest memory counts against the Windows limit only once it is used | zortos293 | watched | Worth having on PCs with a small page file. Lichii itself waits for game runs before it merges |
 | [#4308](https://github.com/zortos293/Lichii/pull/4308): motion controls through Steam Input | ffosilva | watched | Mostly for Linux and the Steam Deck. Large, and not tried on Windows by its author |
-| [#4312](https://github.com/zortos293/Lichii/pull/4312): vertex and fragment programs built ahead as pipeline libraries | zortos293 | watched | Ember makes its own list while the game runs. The request reads the programs out of the game files |
+| [#4312](https://github.com/zortos293/Lichii/pull/4312): vertex and fragment programs built ahead as pipeline libraries | zortos293 | watched | Needs pipeline libraries, which crash AMD's Windows driver on some RX 5000 and 6000 cards. Ember's own list (`nx2_predict.h`) builds whole pipelines from the same files |
 
 ## Looked at in parts
 

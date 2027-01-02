@@ -232,6 +232,8 @@ add_executable(yuzu
     fritchii/ember_play.h
     fritchii/ember_report.cpp
     fritchii/ember_report.h
+    fritchii/ember_prepare.cpp
+    fritchii/ember_prepare.h
     fritchii/ember_report_window.cpp
     fritchii/ember_report_window.h
     fritchii/ember_saves.cpp

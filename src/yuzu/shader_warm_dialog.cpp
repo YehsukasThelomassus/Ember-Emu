@@ -107,11 +107,11 @@ ShaderWarmDialog::ShaderWarmDialog(Core::System& system_, std::filesystem::path 
 
     auto* layout = new QVBoxLayout(this);
     if (FritchiiUi::Enabled()) {
-        // Players compared this window's program counts with the ~120,000 pipelines of the
+        // Players compared this window's program counts with the many more pipelines of the
         // Preparing shaders screen and thought shaders were missing (2026-11-09).
-        auto* note = new QLabel(tr("<b>Optional quick warm-up.</b><br>The full preparation "
-                                   "(about 120,000 shaders for OoT) runs by itself on the "
-                                   "\"Preparing shaders\" screen when you start the game."),
+        auto* note = new QLabel(tr("<b>Optional quick warm-up.</b><br>The full preparation runs "
+                                   "by itself on the \"Preparing shaders\" screen, from the "
+                                   "second start of a game on."),
                                 this);
         note->setWordWrap(true);
         QFont font = note->font();

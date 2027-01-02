@@ -90,6 +90,7 @@ with AVX2.
 
 - **More stutter than the official Fritchii 6.5 in your first session.** 6.5 comes with shader recipes that may not be used in
   other builds. Ember makes its own list, but only from the second start on. The first time, preparing takes a while.
+  When a first session has shown Ember enough, it says so after the game and offers to start it again.
 - A first comparison with the official 6.5 gave 6.8 % more frames per second in one place on one PC. It is preliminary:
   see docs/ember/RESULTS.md.
 - The files are not code-signed, so Windows shows a warning on the first start.

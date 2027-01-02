@@ -79,6 +79,7 @@
 #include "fritchii/ember_setup.h"
 #include "fritchii/known_issues.h"
 #include "fritchii/max_resolution.h"
+#include "fritchii/ember_prepare.h"
 #include "fritchii/occlusion_offer.h"
 #include "fritchii/ember_theme.h"
 #include "fritchii/fritchii_ui.h"
@@ -3158,6 +3159,7 @@ void MainWindow::OnEmulationStopped() {
         firmware_label->setVisible(true);
     }
 
+    const QString ended_game = current_game_path;
     current_game_path.clear();
 
     // When closing the game, destroy the GLWindow to clear the context after the game is closed
@@ -3181,11 +3183,13 @@ void MainWindow::OnEmulationStopped() {
         OnSaveConfig();
     }
     if (!close_pending) {
-        QTimer::singleShot(800, this, [this] {
+        QTimer::singleShot(800, this, [this, ended_game] {
             if (emulation_running || boot_in_progress || close_pending) {
                 return;
             }
-            if (FritchiiOcclusionOffer::OfferOnce(this, true)) {
+            if (const u64 title = EmberPrepare::OfferOnce(this); title != 0) {
+                OnGameListLoadFile(ended_game, title);
+            } else if (FritchiiOcclusionOffer::OfferOnce(this, true)) {
                 OnSaveConfig();
             } else if (EmberAdaptive::OfferOnce(this, vk_device_records)) {
                 OnSaveConfig();
