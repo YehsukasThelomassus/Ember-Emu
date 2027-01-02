@@ -39,6 +39,10 @@ struct StagingBufferRef;
 /// memory stage's SEAM 3 on AMD needs it (MemStage::TickFrame).
 [[nodiscard]] bool AstcHeldDeferOn(bool amd_proprietary);
 
+/// FRITCHII_UPSCALE_WAVE (boot, default 0 = the driver's choice): 32 or 64 = the upscaler's compute
+/// passes run in subgroups of that size, where the device can be asked for it.
+[[nodiscard]] std::optional<u32> UpscalerSubgroupSize(const Device& device);
+
 /// One run of a buffer conversion pass: what its Prepare took from the staging pool and worked
 /// out, and what its Record needs (the memory stage's Convert entry).
 struct ComputePassRun {
@@ -61,8 +65,14 @@ public:
                          std::optional<u32> optional_subgroup_size = std::nullopt);
     ~ComputePass();
 
+    /// What the pass times (FRITCHII_PASS_TIMES) and the command statistics call it. A literal.
+    void SetLabel(const char* label) noexcept {
+        pass_label = label;
+    }
+
 protected:
     const Device& device;
+    const char* pass_label = "compute pass";
     vk::DescriptorUpdateTemplate descriptor_template;
     vk::PipelineLayout layout;
     vk::Pipeline pipeline;

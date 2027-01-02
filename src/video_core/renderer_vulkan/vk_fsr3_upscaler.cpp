@@ -12,6 +12,7 @@
 #include "common/assert.h"
 #include "common/div_ceil.h"
 #include "common/logging.h"
+#include "common/scope_exit.h"
 #include "video_core/fsr.h"
 #include "video_core/host_shaders/fsr3_upscaler_accumulate_comp_spv.h"
 #include "video_core/host_shaders/fsr3_upscaler_accumulate_sharpen_comp_spv.h"
@@ -176,6 +177,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptor_data);
             cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             cmdbuf.Dispatch(groups_x, groups_y, 1);
             // The next pass reads what this one wrote (everything stays in GENERAL).
@@ -197,7 +199,8 @@ private:
     explicit Pass(const Device& device_, Scheduler& scheduler, DescriptorPool& descriptor_pool,
                   const Layout& pass_layout, std::span<const u32> code)
         : ComputePass(device_, scheduler, descriptor_pool, pass_layout.bindings,
-                      pass_layout.templates, pass_layout.bank, {}, code) {}
+                      pass_layout.templates, pass_layout.bank, {}, code,
+                      UpscalerSubgroupSize(device_)) {}
 
     static Layout MakeLayout(std::span<const Kind> kinds,
                              const std::array<VkSampler, 2>& samplers) {
@@ -289,6 +292,18 @@ Fsr3Upscaler::Fsr3Upscaler(const Device& device_, Scheduler& scheduler_,
         return std::make_unique<Pass>(device, scheduler, descriptor_pool, kinds, code, samplers);
     };
     passes.resize(PassCount);
+    SCOPE_EXIT {
+        static constexpr std::array<const char*, PassCount> LABELS{
+            "fsr: prepare inputs",    "fsr: luma pyramid",       "fsr: shading change pyramid",
+            "fsr: shading change",    "fsr: prepare reactivity", "fsr: luma instability",
+            "fsr: accumulate",        "fsr: accumulate",         "fsr: sharpen",
+        };
+        for (size_t id = 0; id < PassCount; ++id) {
+            if (passes[id]) {
+                passes[id]->SetLabel(LABELS[id]);
+            }
+        }
+    };
     if (profile == Profile::OcarinaLdr) {
         passes[PassPrepareInputs] = pass(PREPARE_INPUTS, FSR3_UPSCALER_PREPARE_INPUTS_LDR_COMP_SPV);
         passes[PassLumaPyramid] = pass(

@@ -257,6 +257,18 @@ struct ConditionalRenderingResolvePushConstants {
 };
 } // Anonymous namespace
 
+std::optional<u32> UpscalerSubgroupSize(const Device& device) {
+    static const u32 wanted = [] {
+        const char* const value = std::getenv("FRITCHII_UPSCALE_WAVE");
+        const long size = value != nullptr ? std::strtol(value, nullptr, 10) : 0;
+        return size == 32 || size == 64 ? static_cast<u32>(size) : 0U;
+    }();
+    if (wanted == 0 || !device.CanRequireSubgroupSize(VK_SHADER_STAGE_COMPUTE_BIT, wanted)) {
+        return std::nullopt;
+    }
+    return wanted;
+}
+
 ComputePass::ComputePass(const Device& device_, Scheduler& scheduler, DescriptorPool& descriptor_pool,
                          vk::Span<VkDescriptorSetLayoutBinding> bindings,
                          vk::Span<VkDescriptorUpdateTemplateEntry> templates,

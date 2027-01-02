@@ -370,7 +370,10 @@ class CameraMotionPass final : public ComputePass {
 public:
     CameraMotionPass(const Device& device_, Scheduler& scheduler, DescriptorPool& pool)
         : ComputePass(device_, scheduler, pool, BINDINGS, TEMPLATES, BANK, PUSH_CONSTANTS,
-                      OCARINA_CAMERA_MOTION_COMP_SPV) {}
+                      OCARINA_CAMERA_MOTION_COMP_SPV,
+                      UpscalerSubgroupSize(device_)) {
+        SetLabel("oot: camera motion");
+    }
 
     /// Fill camera motion from depth, then overwrite visible actor pixels with skinned motion.
     void Record(Scheduler& scheduler, const void* descriptors,
@@ -401,6 +404,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptors);
             cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             cmdbuf.PushConstants(*layout, VK_SHADER_STAGE_COMPUTE_BIT, parameters);
             cmdbuf.Dispatch((size.width + 7) / 8, (size.height + 7) / 8, 1);
@@ -441,8 +445,10 @@ class OcarinaColorPass final : public ComputePass {
 public:
     OcarinaColorPass(const Device& device_, Scheduler& scheduler, DescriptorPool& pool,
                       std::span<const u32> code = OCARINA_DLSS_COLOR_COMP_SPV)
-        : ComputePass(device_, scheduler, pool, BINDINGS, TEMPLATES, BANK, {},
-                      code) {}
+        : ComputePass(device_, scheduler, pool, BINDINGS, TEMPLATES, BANK, {}, code,
+                      UpscalerSubgroupSize(device_)) {
+        SetLabel("oot: colour");
+    }
 
     void Record(Scheduler& scheduler, const void* descriptors, VkImage input,
                 VkExtent2D extent, const OcarinaUpscaler* require_success = nullptr) {
@@ -465,6 +471,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptors);
             cmd.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmd.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             cmd.Dispatch((extent.width + 7) / 8, (extent.height + 7) / 8, 1);
         });
@@ -487,6 +494,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptors);
             cmd.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmd.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             cmd.Dispatch((extent.width + 7) / 8, (extent.height + 7) / 8, 1);
             const VkMemoryBarrier after{
@@ -528,7 +536,9 @@ class OcarinaCompositePass final : public ComputePass {
 public:
     OcarinaCompositePass(const Device& device_, Scheduler& scheduler, DescriptorPool& pool)
         : ComputePass(device_, scheduler, pool, bindings, templates, bank, push,
-                      OCARINA_DLSS_4K_COMPOSITE_COMP_SPV) {}
+                      OCARINA_DLSS_4K_COMPOSITE_COMP_SPV, UpscalerSubgroupSize(device_)) {
+        SetLabel("oot: composite");
+    }
 
     void Record(Scheduler& scheduler, const void* descriptors, VkImage image,
                 const OcarinaUpscaler& upscaler, u64 frame, VkExtent2D extent) {
@@ -547,6 +557,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptors);
             cmd.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmd.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             const u32 enabled = !upscaler.EvaluationFailed();
             cmd.PushConstants(*layout, VK_SHADER_STAGE_COMPUTE_BIT, enabled);
@@ -597,7 +608,10 @@ class OcarinaEffectsPass final : public ComputePass {
 public:
     OcarinaEffectsPass(const Device& device_, Scheduler& scheduler, DescriptorPool& pool,
                        std::span<const u32> code)
-        : ComputePass(device_, scheduler, pool, bindings, templates, bank, push, code) {}
+        : ComputePass(device_, scheduler, pool, bindings, templates, bank, push, code,
+                      UpscalerSubgroupSize(device_)) {
+        SetLabel(Inputs == 1 ? "oot: effects base" : Inputs == 2 ? "oot: effects mark" : "oot: effects bias");
+    }
 
     void Record(Scheduler& scheduler, const void* descriptors, VkImage output, VkExtent2D extent,
                 u32 control = 0) {
@@ -617,6 +631,7 @@ public:
             const VkDescriptorSet set = descriptor_allocator.Commit();
             device.GetLogical().UpdateDescriptorSet(set, *descriptor_template, descriptors);
             cmd.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, pass_label, false);
             cmd.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, {});
             cmd.PushConstants(*layout, VK_SHADER_STAGE_COMPUTE_BIT, control);
             cmd.Dispatch((extent.width + 7) / 8, (extent.height + 7) / 8, 1);
@@ -727,6 +742,7 @@ struct OcarinaUpscaler::Impl {
                          ? std::span<const u32>(OCARINA_DLSS_COLOR_COMP_SPV)
                          : std::span<const u32>(OCARINA_DLSS_EFFECTS_BASE_COMP_SPV)},
           output_pass{device, scheduler, pool, OCARINA_DLSS_OUTPUT_COMP_SPV} {
+        output_pass.SetLabel("oot: write back");
 #ifdef EGLANTINE_STREAMLINE
         if (backend == VideoCommon::OcarinaUpscaleBackend::Dlss) {
             dlss = std::make_unique<StreamlineDlssUpscaler>(device, scheduler, allocator);

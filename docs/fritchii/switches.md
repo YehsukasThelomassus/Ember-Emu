@@ -7663,6 +7663,13 @@ a table, the longest first ("Pass times: ms/s, share, uses/s, us each, draws: wh
 - 127 steps a submission; what comes past them counts as "between". The stamps themselves cost time:
   compare frame rates without this.
 
+### FRITCHII_UPSCALE_WAVE
+
+FRITCHII_UPSCALE_WAVE (boot, default 0; Ember, vk_compute_pass.h): the subgroup size of the
+upscaler's compute passes (FSR 3.1 and Ocarina's motion, colour and effects passes). 0 = the driver
+chooses, 32 or 64 = that size where the device can be asked for it. AMD's FidelityFX samples ask for
+64 on Radeon; the picture is the same, only the speed can differ.
+
 ### FRITCHII_SUBMIT_TIMES
 
 FRITCHII_SUBMIT_TIMES=1 (read at first use, diagnostic, default 0; vk_submit_times.h): turns

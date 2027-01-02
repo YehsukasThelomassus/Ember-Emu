@@ -653,6 +653,14 @@ FN_MAX_LIMIT_LIST
                control.minSubgroupSize <= GuestWarpSize && GuestWarpSize <= control.maxSubgroupSize;
     }
 
+    /// Returns true if a pipeline stage can be built with this requiredSubgroupSize.
+    bool CanRequireSubgroupSize(VkShaderStageFlagBits stage, u32 size) const {
+        const auto& control = properties.subgroup_size_control;
+        return extensions.subgroup_size_control &&
+               (control.requiredSubgroupSizeStages & stage) != 0 &&
+               control.minSubgroupSize <= size && size <= control.maxSubgroupSize;
+    }
+
     /// The subgroup size to require for compute shaders without warp-width operations, 0 for the
     /// driver's choice. Intel (Xe2) compiles large compute shaders SIMD32 with register spills
     /// (5.7 KB of scratch for Ocarina of Time's global memory shaders) after also compiling them
