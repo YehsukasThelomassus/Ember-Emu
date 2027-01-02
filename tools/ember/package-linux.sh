@@ -44,10 +44,15 @@ fi
 tar -I pigz -C "$work" -cf "$out/$name.tar.gz" ember
 tar -I pigz -C "$out/symbols" -cf "$out/$name-symbols.tar.gz" ember.debug; rm -r "$out/symbols"
 
-# It must start: on an X server whose screen exists only in memory, without a graphics card, and with nothing
+# It must start, and end when asked to: on an X server whose screen exists only in memory, without a graphics card, and with nothing
 # of the build machine's Qt in its environment.
 mkdir -p "$work/home"
-xvfb-run -a --server-args="-screen 0 1280x720x24" sh -c 'exec env -i HOME="$1" PATH=/usr/bin:/bin LANG=C.UTF-8 DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" timeout 40 "$2"' - "$work/home" "$app/ember" > "$work/start.log" 2>&1 && code=0 || code=$?
+xvfb-run -a --server-args="-screen 0 1280x720x24" sh -c 'exec env -i HOME="$1" PATH=/usr/bin:/bin LANG=C.UTF-8 DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" timeout -k 20 40 "$2"' - "$work/home" "$app/ember" > "$work/start.log" 2>&1 && code=0 || code=$?
 tail -n 20 "$work/start.log"
-if [ "$code" != 124 ]; then echo "::error::Ember ended by itself with code $code"; exit 1; fi
+# 124: ran for 40 s and ended when asked to, as the end of a session or Steam asks. 137: had to be killed.
+case $code in
+  124) echo "Ember starts, and ends when asked to" ;;
+  137) echo "::error::Ember did not end on SIGTERM"; exit 1 ;;
+  *) echo "::error::Ember ended by itself with code $code"; exit 1 ;;
+esac
 (cd "$out" && sha256sum -- * > "$work/SHA256SUMS.txt" && mv "$work/SHA256SUMS.txt" .); cat "$out/SHA256SUMS.txt"
