@@ -2482,7 +2482,7 @@ void MainWindow::SetupSigInterrupts() {
     sig_interrupt_notifier = new QSocketNotifier(sig_interrupt_fds[1], QSocketNotifier::Read, this);
     connect(sig_interrupt_notifier, &QSocketNotifier::activated, this,
             &MainWindow::OnSigInterruptNotifierActivated);
-    connect(this, &MainWindow::SigInterrupt, this, &MainWindow::close);
+    connect(this, &MainWindow::SigInterrupt, this, [this] { CloseWithoutAsking(20); });
 }
 
 void MainWindow::HandleSigInterrupt(int sig) {
@@ -2507,6 +2507,22 @@ void MainWindow::OnSigInterruptNotifierActivated() {
     sig_interrupt_notifier->setEnabled(true);
 
     emit SigInterrupt();
+}
+
+// The end of the session, Steam's "Exit game" or a script: nobody is there to answer a question, and
+// a modal window (the first start's Auto Setup) would keep the program alive.
+void MainWindow::CloseWithoutAsking(int dialogs_left) {
+    close_pending = true;
+    if (QWidget* const dialog = QApplication::activeModalWidget();
+        dialog != nullptr && dialogs_left > 0) {
+        dialog->close();
+        QTimer::singleShot(50, this,
+                           [this, dialogs_left] { CloseWithoutAsking(dialogs_left - 1); });
+        return;
+    }
+    if (close()) {
+        QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+    }
 }
 #endif // __unix__
 
