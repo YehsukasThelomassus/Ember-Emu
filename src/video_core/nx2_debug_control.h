@@ -612,6 +612,13 @@ inline std::atomic<int> g_cold_sweep_keep_resampled{-1};
 inline std::atomic<int> g_cold_sweep_keep_covered{-1};
 inline std::atomic<int> g_covered_retire_writeback{-1};
 inline std::atomic<int> g_cold_sweep_keep_mib{-1};
+/// FRITCHII_COLD_SWEEP_KEEP_LEARNED (live, default 1, Ember): with device memory to spare, a
+/// target the cold sweep would write back to guest memory as the game reads it again later stays
+/// on the card instead. 0 = written back; 2 = also where a newer image overlaps it (test).
+inline std::atomic<int> g_cold_sweep_keep_learned{-1};
+/// FRITCHII_LAND_PACE (live, MiB, default 4, Ember): with device memory to spare, queued image
+/// write-backs land at most this much a frame (one image at least). 0 = all at once.
+inline std::atomic<int> g_land_pace{-1};
 /// FRITCHII_COVERED_RETIRE (live, frames, default 0 = off): a GPU-written render target whose
 /// whole memory newer GPU-written images cover (OoT's pot room: per-object D32 targets bump-
 /// allocated over last frames' ones, 20-300 dead ones under each new clear) is deleted without a

@@ -250,6 +250,9 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory) {
         if (True(image.flags & ImageFlagBits::CollectPending)) {
             return false; // EXP121: already counted as freed
         }
+        if (!high_priority_mode && (image.cold_keep & ImageBase::ColdKeepLearnedBit) != 0) {
+            return false; // FRITCHII_COLD_SWEEP_KEEP_LEARNED: the sweep keeps it, under its budget
+        }
         bool must_download = false;
         if (skip_kept) {
             if (!CanEvict(image, must_download)) {
@@ -374,6 +377,10 @@ void TextureCache<P>::RunGarbageCollector(bool out_of_memory) {
             std::vector<ImageId> candidates;
             const size_t limit = num_iterations * 8;
             lru_cache.ForEachItemBelow(frame_tick - age, [&](ImageId image_id) {
+                if (!high_priority_mode &&
+                    (slot_images[image_id].cold_keep & ImageBase::ColdKeepLearnedBit) != 0) {
+                    return false; // as in Cleanup: would only use up the candidates
+                }
                 if (skip_kept) {
                     // FRITCHII_TC_COLLECT_EVICTABLE: only images this pass may delete.
                     const Image& image = slot_images[image_id];
@@ -523,6 +530,17 @@ void TextureCache<P>::LandCollectDownloads() {
     const Common::WriteRing::SiteScope write_site{"EXP121 landing (LandCollectDownloads)", true};
     if constexpr (requires { runtime.CurrentTick(); }) {
         const DeleteReasonScope delete_reason_scope{*this, DeleteReason::GarbageCollect};
+        // FRITCHII_LAND_PACE: a landing rewrites the whole image in guest memory, here on the GPU
+        // thread (7 MiB: several ms). A camera turn in Ocarina queued a few big ones at once, and
+        // that frame took 20 to 30 ms. Each further landing may as well wait a frame, unless the
+        // memory is needed: until it lands, the image is as good as one the GPU isn't done with.
+        const int pace_mib = total_used_memory < expected_memory
+                                 ? VideoCore::Nx2Debug::SwitchValue(
+                                       VideoCore::Nx2Debug::g_land_pace, "FRITCHII_LAND_PACE", 4)
+                                 : 0;
+        const u64 pace = pace_mib > 0 ? static_cast<u64>(pace_mib) << 20 : ~u64{0};
+        u64 landed_bytes = 0;
+        bool paced = false;
         for (size_t i = 0; i < collect_downloads.size();) {
             CollectDownload& entry = collect_downloads[i];
             Image& image = slot_images[entry.image_id];
@@ -616,6 +634,14 @@ void TextureCache<P>::LandCollectDownloads() {
                 ++i;
                 continue;
             }
+            // In queue order: once one waits, those behind it do too.
+            if (paced || (landed_bytes != 0 && landed_bytes + image.guest_size_bytes > pace)) {
+                paced = true;
+                ++lost_stats.land_paced;
+                ++i;
+                continue;
+            }
+            landed_bytes += image.guest_size_bytes;
             // EXP121=2: compare with a download that waits (nothing touched the image since).
             if (VideoCore::Nx2Debug::Experiment(121) == 2) {
                 auto fresh = runtime.DownloadStagingBuffer(entry.staging_bytes);
@@ -1088,7 +1114,7 @@ void TextureCache<P>::LogLostContents() {
                   s.wb_over_cap[i];
     }
     if (s.made_skipped + s.made_uploaded + sampled + wb_any + s.stale_cpu_skipped +
-            s.stale_pages_kept + s.wb_cpu_written !=
+            s.stale_pages_kept + s.wb_cpu_written + s.learned_kept !=
         0) {
         const auto& r = s.sampled_by_reason;
         // queued/landed (MiB) refused R kept K over cap C, per path.
@@ -1117,6 +1143,16 @@ void TextureCache<P>::LogLostContents() {
             y[LostWhyNone], y[LostWhyOverCap], y[LostWhyRefused], y[LostWhyNoCopy], y[LostWhyOff],
             y[LostWhyBudget], y[LostWhyLanding], lost_read_count, s.learned_new,
             s.stale_pages_kept, s.stale_cpu_skipped, s.wb_cpu_written);
+        wb += fmt::format(
+            "; kept on the card instead of written back (FRITCHII_COLD_SWEEP_KEEP_LEARNED={}) {}, "
+            "not as a newer image overlaps {}, not as unused too long or no room {}; landings "
+            "left for the next frame (FRITCHII_LAND_PACE={}) {}",
+            VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_cold_sweep_keep_learned,
+                                             "FRITCHII_COLD_SWEEP_KEEP_LEARNED", 1),
+            s.learned_kept, s.learned_superseded, s.learned_refused,
+            VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_land_pace, "FRITCHII_LAND_PACE",
+                                             4),
+            s.land_paced);
         LOG_INFO(HW_GPU,
                  "Lost contents in 10 s (FRITCHII_STALE_ZERO={}, FRITCHII_LOST_WRITEBACK={}): "
                  "images made over memory whose GPU data was dropped: {} upload skipped ({} "
@@ -1217,6 +1253,16 @@ auto TextureCache<P>::QueueLostWriteback(ImageId image_id, Image& image, u8 path
         ++s.wb_queued[path];
         return LostWriteback::Queued;
     }
+}
+
+template <class P>
+bool TextureCache<P>::LearnedWriteback(const ImageBase& image) const {
+    const int cap_kib = VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_lost_writeback,
+                                                         "FRITCHII_LOST_WRITEBACK", 1024);
+    return True(image.flags & ImageFlagBits::GpuModified) &&
+           False(image.flags & ImageFlagBits::CpuModified) && cap_kib > 1 &&
+           image.guest_size_bytes > u64{static_cast<u32>(cap_kib)} * 1024 &&
+           OverlapsLostRead(image.cpu_addr, image.guest_size_bytes);
 }
 
 template <class P>
@@ -3081,6 +3127,29 @@ void TextureCache<P>::SweepColdImages() {
             count_kept(image);
             ++index;
             continue;
+        }
+        // FRITCHII_COLD_SWEEP_KEEP_LEARNED: too large for a plain write-back, but the game reads
+        // its memory again, so it would be written back all the same (FRITCHII_LOST_KEEP), only
+        // to be made and uploaded again at the next look in that direction. With memory to spare
+        // it stays. Where a newer image overlaps it, guest memory is the place both meet, as
+        // before.
+        const int keep_learned =
+            VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_cold_sweep_keep_learned,
+                                             "FRITCHII_COLD_SWEEP_KEEP_LEARNED", 1);
+        if (keep_learned > 0 && !superseded && LearnedWriteback(image)) {
+            const bool newer = keep_learned < 2 && ColdSuperseded(image_id, image);
+            if (!newer && total_used_memory < expected_memory &&
+                frame_tick - lru_cache.Tick(image.lru_index) < ColdKeepLearnedFrames &&
+                keep_fits(image)) {
+                if ((image.cold_keep & ImageBase::ColdKeepLearnedBit) == 0) {
+                    image.cold_keep |= ImageBase::ColdKeepLearnedBit;
+                    ++lost_stats.learned_kept;
+                }
+                count_kept(image);
+                ++index;
+                continue;
+            }
+            ++(newer ? lost_stats.learned_superseded : lost_stats.learned_refused);
         }
         ColdKeepUncharge(image); // released (or the rule no longer holds)
         // FRITCHII_LOST_WRITEBACK (default 1): written back to guest memory first, and deleted

@@ -1370,9 +1370,11 @@ private:
     /// GetDeviceMemoryBudget(), refreshed every 60 frames by the sweep (0 = not reported).
     u64 cold_keep_driver_budget{};
     u64 cold_keep_budget_frame{};
-    /// Gives back an image's share of the keep budget and clears its covered-kept bit.
+    /// FRITCHII_COLD_SWEEP_KEEP_LEARNED: a learned target stays this long without a use.
+    static constexpr u64 ColdKeepLearnedFrames = 1800;
+    /// Gives back an image's share of the keep budget and clears its covered-kept and learned bits.
     void ColdKeepUncharge(ImageBase& image) noexcept {
-        image.cold_keep &= static_cast<u8>(~4);
+        image.cold_keep &= static_cast<u8>(~(4 | ImageBase::ColdKeepLearnedBit));
         if (image.cold_keep_charge != 0) {
             cold_keep_resident -= (std::min)(cold_keep_resident, image.cold_keep_charge);
             cold_keep_resident_count -= cold_keep_resident_count != 0 ? 1 : 0;
@@ -1729,6 +1731,12 @@ private:
         /// Of the sampled, by LostWhy of the drop (0 = no write-back tried on that path).
         std::array<u64, LostWhyCount> sampled_by_why{};
         u64 learned_new{};       ///< Ranges learned (a sampled loss)
+        /// FRITCHII_COLD_SWEEP_KEEP_LEARNED: newly kept instead of written back; written back
+        /// as a newer image overlaps it, or for another reason (no room, unused for too long).
+        u64 learned_kept{};
+        u64 learned_superseded{};
+        u64 learned_refused{};
+        u64 land_paced{};        ///< FRITCHII_LAND_PACE: landings left for the next frame
         u64 stale_cpu_skipped{}; ///< Drops not marked stale: the CPU wrote the image since
         u64 stale_pages_kept{};  ///< Pages not marked stale: a newer write-back holds them
         u64 logged{};
@@ -1772,6 +1780,9 @@ private:
     /// in it, over the size cap, a newer write-back owns some of its bytes, no queue).
     enum class LostWriteback : u8 { Drop, Queued, Keep };
     LostWriteback QueueLostWriteback(ImageId image_id, Image& image, u8 path);
+    /// Whether FRITCHII_LOST_KEEP would write this image back although it is over the size cap, as
+    /// its memory was read after an earlier loss (what FRITCHII_COLD_SWEEP_KEEP_LEARNED keeps).
+    [[nodiscard]] bool LearnedWriteback(const ImageBase& image) const;
     /// Recent collector write-backs (device range, the image's modification_tick): an older
     /// image's write-back must not land over a newer one's bytes.
     struct RecentWriteback {
