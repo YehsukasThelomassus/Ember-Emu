@@ -505,6 +505,7 @@ void GpuSplit::Stop() {
     last_writer_position = 0;
     last_memory_writer_position = 0;
     last_unranged_position = 0;
+    unmapped_writer.Reset();
     unranged_without_exp120 = 0;
     pending_write_count = 0;
     noted_summary.live = false; // FRITCHII_NOTED_SUMMARY: positions start again at 0
@@ -1138,7 +1139,7 @@ GpuSplit::GuestWriters GpuSplit::QueuedGuestWriters(u64 done, GPUVAddr address, 
         }
     };
     unbounded(last_unbounded_writer_position, Cause::UnboundedWriter);
-    unbounded(last_unranged_position, Cause::Unranged);
+    unbounded(LastUnrangedPosition(), Cause::Unranged);
     unbounded(last_function_position, Cause::Function);
     unbounded(last_method_write_position, Cause::MethodWrite);
     // EXP127 (the header): the dropped writes are at or before the overflow position, and those
@@ -1277,7 +1278,7 @@ u64 GpuSplit::WriteStamp(u64 device, u64 size, GPUVAddr address, u64 skip_tag) c
     const u64 overflow =
         OverflowFloorOff() ? FloorlessOverflowTerm() : ranged_overflow_position;
     u64 stamp = (std::max)({write_stamp_floor, unknown_write_position,
-                            last_unbounded_writer_position, last_unranged_position,
+                            last_unbounded_writer_position, LastUnrangedPosition(),
                             last_function_position, last_method_write_position, overflow});
     if (size != 0) {
         stamp = (std::max)(stamp, StampOf(device, device + size, false, skip_tag));
@@ -1755,7 +1756,7 @@ GpuSplit::StampWhy GpuSplit::WriteStampWhy(u64 device, u64 size, GPUVAddr addres
         {write_stamp_floor, StampTerm::Floor},
         {unknown_write_position, StampTerm::Unknown},
         {last_unbounded_writer_position, StampTerm::Unbounded},
-        {last_unranged_position, StampTerm::Unranged},
+        {LastUnrangedPosition(), StampTerm::Unranged},
         {last_function_position, StampTerm::Function},
         {last_method_write_position, StampTerm::MethodWrite},
         // As WriteStamp: with EXP126 = 1 the writes not stamped by device address stand for it.

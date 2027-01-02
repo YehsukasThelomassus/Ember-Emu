@@ -359,8 +359,24 @@ void NoteEngineWriter(VideoCommon::GpuSplit& split, const MemoryManager& memory_
     if (size > MaxNotedWrite) {
         return missed(BlitMiss::Large);
     }
+    const u64 map_changes = VideoCommon::g_gpu_map_changes.load(std::memory_order_acquire);
     const DeviceRanges& pieces = DeviceRangesOf(memory_manager, begin, size);
     if (pieces.empty()) {
+        static u32 logged{};
+        if (blit && logged++ < 4) {
+            LOG_INFO(HW_GPU, "A 2D blit's target is not mapped: {:#x}, {} bytes", begin, size);
+        }
+        // FRITCHII_UNMAPPED_BLITS (default 1): it writes nothing while that stays so.
+        static const bool spare = [] {
+            const char* const value = std::getenv("FRITCHII_UNMAPPED_BLITS");
+            return value == nullptr || std::atoi(value) != 0;
+        }();
+        if (blit && spare) {
+            split.NoteUnmappedWriter(map_changes);
+            split.CountEngineWrite(multi, kind, Note::Nothing);
+            ++g_blit_misses[static_cast<size_t>(BlitMiss::Unmapped)];
+            return;
+        }
         return missed(BlitMiss::Unmapped);
     }
     if (pieces.size() > MaxNotedPieces) {
@@ -456,10 +472,12 @@ std::string FritchiiBlitMissText() {
     const auto at = [](BlitMiss reason) { return g_blit_misses[static_cast<size_t>(reason)]; };
     return fmt::format("{} register not sent, {} format, {} empty, {} over 1 GiB, {} unmapped, "
                        "{} over {} device ranges, {} other; {} took the registers from the "
-                       "engine",
+                       "engine; targets when they ran: {} unmapped, {} mapped",
                        at(BlitMiss::NotSeen), at(BlitMiss::Format), at(BlitMiss::Empty),
                        at(BlitMiss::Large), at(BlitMiss::Unmapped), at(BlitMiss::Pieces),
-                       MaxNotedPieces, at(BlitMiss::Other), g_blit_seeds);
+                       MaxNotedPieces, at(BlitMiss::Other), g_blit_seeds,
+                       Engines::Fermi2D::ran_unmapped.load(std::memory_order_relaxed),
+                       Engines::Fermi2D::ran_mapped.load(std::memory_order_relaxed));
 }
 
 namespace {

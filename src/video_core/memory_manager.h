@@ -23,6 +23,7 @@
 #include "video_core/cache_types.h"
 #include "video_core/host1x/gpu_device_memory_manager.h"
 #include "video_core/pte_kind.h"
+#include "video_core/unmapped_writer.h"
 
 namespace VideoCore {
 class RasterizerInterface;
@@ -526,11 +527,13 @@ private:
         explicit MapChange(MemoryManager& manager_) : manager{manager_} {
             manager.map_changes_running.fetch_add(1, std::memory_order_seq_cst);
             manager.map_serial.fetch_add(1, std::memory_order_seq_cst);
+            VideoCommon::g_gpu_map_changes.fetch_add(1, std::memory_order_seq_cst);
             // The table writes below stay after both.
             std::atomic_thread_fence(std::memory_order_release);
         }
         ~MapChange() {
             manager.map_serial.fetch_add(1, std::memory_order_release);
+            VideoCommon::g_gpu_map_changes.fetch_add(1, std::memory_order_release);
             manager.map_changes_running.fetch_sub(1, std::memory_order_release);
         }
         MapChange(const MapChange&) = delete;

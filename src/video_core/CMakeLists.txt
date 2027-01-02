@@ -439,6 +439,7 @@ add_library(video_core STATIC
     textures/workers.h
     transform_feedback.cpp
     transform_feedback.h
+    unmapped_writer.h
     video_core.cpp
     video_core.h
 )

@@ -144,6 +144,9 @@ void Fermi2D::Blit() {
     UNIMPLEMENTED_IF_MSG(regs.src.depth != 1, "Source depth is not one");
     UNIMPLEMENTED_IF_MSG(regs.clip_enable != 0, "Clipped blit enabled");
 
+    (memory_manager.GpuToCpuAddress(regs.dst.Address()) ? ran_mapped : ran_unmapped)
+        .fetch_add(1, std::memory_order_relaxed);
+
     const auto& args = regs.pixels_from_memory;
     constexpr s64 null_derivative = 1ULL << 32;
     Surface src = regs.src;
