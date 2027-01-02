@@ -119,6 +119,13 @@ jobs:
           link="-B/usr/lib/llvm-$LLVM/bin -fuse-ld=lld"
           if [ "$JOB" = tests ]; then
             flags+=(-DBUILD_TESTING=ON -DYUZU_TESTS=ON -DDYNARMIC_TESTS=ON -DENABLE_QT=OFF)
+          elif [ "$JOB" = sanitize ]; then
+            flags+=(
+              -DBUILD_TESTING=ON -DYUZU_TESTS=ON -DENABLE_QT=OFF
+              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function -fno-sanitize-recover=undefined"
+              "-DCMAKE_C_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address"
+            )
+            link+=" -fsanitize=address,undefined"
           else
             # File-local functions carry their file's path; the profile has it from the source root on.
             strip_n=$(( $(printf '%s' "$PWD" | tr -cd / | wc -c) + 1 ))
@@ -132,10 +139,14 @@ jobs:
           cmake -S . -B build/out -G Ninja "${flags[@]}" "-DCMAKE_EXE_LINKER_FLAGS=$link"
 
       - name: Build
+        env:
+          JOB: ${{ github.job }}
         run: |
           set -euo pipefail
           ccache --zero-stats
-          cmake --build build/out --parallel -- -k 0 2>&1 | tee "$RUNNER_TEMP/build.log"
+          targets=()
+          if [ "$JOB" = sanitize ]; then targets=(--target $CHECKED); fi
+          cmake --build build/out "${targets[@]}" --parallel -- -k 0 2>&1 | tee "$RUNNER_TEMP/build.log"
           ccache --show-stats
 
       - name: Show the first errors
@@ -165,6 +176,22 @@ jobs:
         if: ${{ !cancelled() && github.job == 'tests' }}
         run: python3 tools/ember/run_tests.py build/out/bin/tests
 
+      # Memory and arithmetic faults stop these. They read what a player's files may hold, damaged ones too.
+      - name: Run the checked programs
+        if: github.job == 'sanitize'
+        env:
+          ASAN_OPTIONS: detect_stack_use_after_return=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1
+          ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-23/bin/llvm-symbolizer
+        run: |
+          set -uo pipefail
+          failed=0
+          for program in $CHECKED; do
+            echo "== $program"
+            xvfb-run -a --server-args="-screen 0 1280x720x24" "build/out/bin/$program" || failed=1
+          done
+          exit "$failed"
+
       - name: Package
         if: github.job == 'build'
         run: bash tools/ember/package-linux.sh build/out/bin out
@@ -186,4 +213,16 @@ jobs:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2000M
+    steps: *setup
+
+  sanitize:
+    name: Checked for memory faults
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 800M
+      CHECKED: >-
+        ember_tests ember_mouse_x11_tests update_checker_tests profile_import_tests
+        profile_migration_tests two_controllers_tests joycon_driver_tests
     steps: *setup
