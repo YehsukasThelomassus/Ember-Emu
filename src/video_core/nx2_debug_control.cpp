@@ -931,9 +931,6 @@ std::atomic<int>* FindSwitch(std::string_view name) {
     if (name == "FRITCHII_COVERED_RETIRE_WRITEBACK") {
         return &g_covered_retire_writeback;
     }
-    if (name == "FRITCHII_COLD_SWEEP_KEEP_LEARNED") {
-        return &g_cold_sweep_keep_learned;
-    }
     if (name == "FRITCHII_LAND_PACE") {
         return &g_land_pace;
     }

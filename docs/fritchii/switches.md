@@ -8658,20 +8658,10 @@ their own. 1 = strict with guards, 3 = strict without, 0 = off. Check the `CPU p
   the flush paths) and its own queue and counters. With 0 the path is as before; the covered retire line reports
   "({} written back first)" (0).
 
-- FRITCHII_COLD_SWEEP_KEEP_LEARNED (live, default 1, Ember; 0 = as Fritchii 6.5): a GPU-written target
-  over FRITCHII_LOST_WRITEBACK's size cap whose memory the game read again after an earlier loss
-  (FRITCHII_LOST_KEEP's learned ranges) stays on the card, where the cold sweep would write it back to
-  guest memory and delete it, for the game to make and upload it again at the next look in that
-  direction. Each such write-back rewrites the whole image on the GPU thread: in Ocarina's forest about
-  15 of ~7 MiB in 10 s, in bursts once a camera turn, and every frame of 20 to 30 ms in that test
-  started with one. Only with memory to spare (under the expected threshold), within
-  FRITCHII_COLD_SWEEP_KEEP_MIB, for at most 1,800 frames without a use, and only where no newer image of
-  another shape overlaps it since its last use: there, guest memory is the place both meet, so it is
-  written back as before. 2 = keeps those as well (test). The collector leaves kept ones alone until
-  the memory gets tight.
 - FRITCHII_LAND_PACE (live, MiB, default 4, Ember; 0 = as 6.5): with memory to spare, the write-backs that
   are ready land at most this much a frame, one image at least; the rest wait, in order. Before, a few
-  large ones of one camera turn all landed in one frame. Counts for both: end of the "Lost contents" line.
+  large ones of one camera turn all landed in one frame (Ocarina's forest: about 15 of ~7 MiB in 10 s, and every
+  frame of 20 to 30 ms there began with one). Count: end of the "Lost contents" line.
 - FRITCHII_COLD_SWEEP_KEEP_MIB (live, MiB; 0 = keep only below the critical line): the budget for targets
   FRITCHII_COLD_SWEEP_KEEP_RESAMPLED keeps, in real device memory (each kept image's size plus its scaled copy when
   rescaled; it counted guest bytes before, which at 2x let 256 MiB hold about 1.25 GiB), held as a resident total
