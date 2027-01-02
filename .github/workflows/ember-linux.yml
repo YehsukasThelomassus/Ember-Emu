@@ -122,7 +122,7 @@ jobs:
           elif [ "$JOB" = sanitize ]; then
             flags+=(
               -DBUILD_TESTING=ON -DYUZU_TESTS=ON -DENABLE_QT=OFF
-              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function -fno-sanitize-recover=undefined"
+              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -DZSTD_ASAN_DONT_POISON_WORKSPACE=1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function -fno-sanitize-recover=undefined"
               "-DCMAKE_C_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address"
             )
             link+=" -fsanitize=address,undefined"
