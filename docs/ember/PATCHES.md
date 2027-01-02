@@ -165,6 +165,9 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   Lichii's (zcozns-maker). Off unless the player turns it on. Tested with a simulated radio only.
 - `FRITCHII_UPSCALE_WAVE=32` or `64` asks the card to run the upscaler's compute shaders in groups of that size, for measuring. Not
   measured yet: the driver chooses.
+- `FRITCHII_PADDED_TARGETS`: a render target that the game rounds up to whole memory blocks is one image instead of two with copies
+  between them (Lichii #2470 and #4499, zortos293 and DuskDarf1). 1, the default, is for Donkey Kong Bananza. 2 adds Ocarina of Time
+  and is not measured yet.
 - After the first session, Ember says once that it has recorded enough to make its shader list, and offers to start the game again
   (`src/yuzu/fritchii/ember_prepare.cpp`). Not seen with the real game yet.
 

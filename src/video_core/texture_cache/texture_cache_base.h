@@ -1041,6 +1041,11 @@ private:
     /// Find or create an image view for the depth buffer
     [[nodiscard]] ImageViewId FindDepthBuffer();
 
+    /// Whether targets the game pads to whole GOBs are looked up at the width it draws
+    /// (FRITCHII_PADDED_TARGETS: 0 never, 1 Donkey Kong Bananza (default), 2 Ocarina of Time too).
+    [[nodiscard]] bool UsePaddedTargetWidths() const;
+    void ClipPaddedTarget(ImageInfo& info) const;
+
     /// Find or create a view for a render target with the given image parameters
     [[nodiscard]] ImageViewId FindRenderTargetView(const ImageInfo& info, GPUVAddr gpu_addr);
 
@@ -1830,6 +1835,7 @@ private:
     /// knows a new image is a render target (EDEN_NX2_RT_DEPTH_NOUPLOAD bit 1).
     bool render_target_lookup = false;
     bool is_rescaling = false;
+    RenderTargetClip render_target_clip;
     u64 total_used_memory = 0;
     u64 minimum_memory;
     u64 expected_memory;

@@ -114,6 +114,8 @@ Open requests read the same morning (not merged in Lichii yet):
 | [#4455](https://github.com/zortos293/Lichii/pull/4455): guest memory counts against the Windows limit only once it is used | zortos293 | watched | Worth having on PCs with a small page file. Lichii itself waits for game runs before it merges |
 | [#4308](https://github.com/zortos293/Lichii/pull/4308): motion controls through Steam Input | ffosilva | watched | Mostly for Linux and the Steam Deck. Large, and not tried on Windows by its author |
 | [#4312](https://github.com/zortos293/Lichii/pull/4312): vertex and fragment programs built ahead as pipeline libraries | zortos293 | watched | Needs pipeline libraries, which crash AMD's Windows driver on some RX 5000 and 6000 cards. Ember's own list (`nx2_predict.h`) builds whole pipelines from the same files |
+| [#4499](https://github.com/zortos293/Lichii/pull/4499) with [#2470](https://github.com/zortos293/Lichii/pull/2470): padded targets looked up at the width the game draws | zortos293, DuskDarf1 | taken, off for Ocarina | Saves copies between two images of one target when the game sizes its picture itself, and lets FSR see the real scene width. On for Donkey Kong Bananza, as in Lichii. For Ocarina `FRITCHII_PADDED_TARGETS=2` turns it on until it is measured here |
+| [#1868](https://github.com/zortos293/Lichii/pull/1868): a padded shadow map is drawn as the square it is | zortos293, RsMan-Dev | not needed | Fritchii clears those maps at their exact size already |
 
 ## Looked at in parts
 
