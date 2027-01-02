@@ -7,7 +7,8 @@
 set -euo pipefail
 bin=$1; mkdir -p "$2"; out=$(cd "$2" && pwd)
 id=io.github.yehsukasthelomassus.ember
-version=$(tr -d '\r' < dist/ember_version.txt 2> /dev/null || tr -d '\r' < dist/frizti_version.txt)
+version_file=dist/ember_version.txt; [ -f "$version_file" ] || version_file=dist/frizti_version.txt
+version=$(tr -d '\r' < "$version_file")
 version=$(grep -m1 -oE '^[0-9]+(\.[0-9]+){0,2}$' <<< "$version")
 name="Ember-v$version-Linux-x86_64"; if [ "${VARIANT:-v3}" != v3 ]; then name+="-$VARIANT"; fi
 test -x "$bin/ember"
@@ -43,9 +44,10 @@ fi
 tar -I pigz -C "$work" -cf "$out/$name.tar.gz" ember
 tar -I pigz -C "$out/symbols" -cf "$out/$name-symbols.tar.gz" ember.debug; rm -r "$out/symbols"
 
-# It must start: on a screen that exists only in memory, without a graphics card.
+# It must start: on an X server whose screen exists only in memory, without a graphics card, and with nothing
+# of the build machine's Qt in its environment.
 mkdir -p "$work/home"
-env -i HOME="$work/home" PATH=/usr/bin:/bin QT_QPA_PLATFORM=offscreen timeout 40 "$app/ember" > "$work/start.log" 2>&1 && code=0 || code=$?
+xvfb-run -a --server-args="-screen 0 1280x720x24" sh -c 'exec env -i HOME="$1" PATH=/usr/bin:/bin LANG=C.UTF-8 DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" timeout 40 "$2"' - "$work/home" "$app/ember" > "$work/start.log" 2>&1 && code=0 || code=$?
 tail -n 20 "$work/start.log"
 if [ "$code" != 124 ]; then echo "::error::Ember ended by itself with code $code"; exit 1; fi
 (cd "$out" && sha256sum -- * > "$work/SHA256SUMS.txt" && mv "$work/SHA256SUMS.txt" .); cat "$out/SHA256SUMS.txt"
