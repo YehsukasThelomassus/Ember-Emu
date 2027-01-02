@@ -9,7 +9,9 @@ Ember is an unofficial build based on Fritchii 6.5, tuned for Windows 11 PCs wit
 
 ### New in Ember
 - **Mouse and keyboard for Ocarina of Time 2.0.0**: look around and aim with the mouse, as in a PC game. Turn it on in Tools > Mouse and Keyboard.
-- **Auto Setup** picks settings for your PC on the first start. Run it again any time from the home page.
+- **Auto Setup** picks settings for your PC on the first start. It also reads AMD Software and says if something there costs smoothness. Run it again any time from the home page.
+- **Controllers**: Switch 2 Pro Controller over Bluetooth, Joy-Con 2, DualSense haptics, trigger rumble, and a controller that comes back keeps its player.
+- **Earlier Saves** (Help > Saves) keeps copies of a game's saves around every start, and puts one back when you ask.
 - **Performance Report** shows how your last sessions really ran, menus and breaks left out, and compares two of them.
 - **Settings History** keeps a copy whenever your settings change, says what changed, and brings any of them back.
 - **Adaptive Tuning** can suggest a better picture size after you have played. You decide.

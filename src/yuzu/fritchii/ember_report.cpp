@@ -36,6 +36,7 @@ constexpr std::array<CauseText, static_cast<size_t>(StutterCause::Count)> Causes
     {"memory", "the game's memory being rearranged"},
     {"read-back", "the game waiting for a picture from the graphics card"},
     {"gpu-wait", "waiting for the graphics card to finish"},
+    {"other-programs", "other programs using the processor"},
 }};
 constexpr std::array<CauseText, static_cast<size_t>(Limit::Count)> Limits{{
     {"none", ""},
@@ -122,6 +123,44 @@ std::string CauseList(const Stutters& stutters) {
         parts.push_back(std::string{Causes[cause].shown} + ": " + std::to_string(count));
     }
     return Joined(parts);
+}
+
+/// What the player can do about the cause of at least a third of the stutters, most frequent first.
+/// Empty when that is nothing: most waits are Ember's business.
+std::string WhatHelps(const PlayReport& report) {
+    const auto count = [&report](StutterCause cause) {
+        const auto index = static_cast<size_t>(cause);
+        return report.play.causes[index] + report.building.causes[index];
+    };
+    struct Help {
+        StutterCause cause;
+        const char* text;
+    };
+    static constexpr std::array helps{
+        Help{StutterCause::ShaderBuild,
+             "At the next start, let \"Preparing shaders\" finish: Ember then knows more of this "
+             "game's shaders. New ones get fewer as you play."},
+        Help{StutterCause::Loading,
+             "Keep the game on an internal SSD, and pause downloads and backups while you play."},
+        Help{StutterCause::OtherPrograms,
+             "Something else kept the processor busy. Close browsers with video, recorders, "
+             "downloads and virus scans before you play."},
+        Help{StutterCause::Textures,
+             "Lower the render height by one step if this keeps happening in places you know."},
+    };
+    const u32 all = report.play.over_50ms + report.building.over_50ms;
+    std::vector<std::pair<u32, const char*>> useful;
+    for (const Help& help : helps) {
+        if (const u32 times = count(help.cause); times >= 2 && times * 3 >= all) {
+            useful.emplace_back(times, help.text);
+        }
+    }
+    std::ranges::stable_sort(useful, std::greater{}, &std::pair<u32, const char*>::first);
+    std::string text;
+    for (const auto& [times, help] : useful) {
+        text += (text.empty() ? "" : " ") + std::string{help};
+    }
+    return text;
 }
 
 std::string LimitText(const PlayReport& report) {
@@ -236,6 +275,9 @@ std::vector<Row> Describe(const PlayReport& report) {
     rows.push_back({"Stutters", StutterText(report.play)});
     if (report.play.over_50ms != 0) {
         rows.push_back({"Likely causes", CauseList(report.play)});
+    }
+    if (const std::string help = WhatHelps(report); !help.empty()) {
+        rows.push_back({"What helps", help});
     }
     if (report.building_seconds >= 1) {
         rows.push_back({"While new shaders were built",

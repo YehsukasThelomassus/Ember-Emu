@@ -71,6 +71,18 @@ TEST_CASE("What a wait waited for comes before the wait", "[frame_samples]") {
     CHECK(LikelyCause({.gap = 100, .shader_build = 10, .read_back = 90, .gpu_wait = 95}) ==
           StutterCause::ReadBack);
     CHECK(LikelyCause({.gap = 100, .gpu_wait = 95}) == StutterCause::GpuWait);
+
+    // Sixteen processors: full, and a quarter of them for somebody else. That leads to waits too.
+    CHECK(LikelyCause({.gap = 100, .others = 400, .idle = 200, .capacity = 1600}) ==
+          StutterCause::OtherPrograms);
+    CHECK(LikelyCause({.gap = 100, .gpu_wait = 95, .others = 800, .capacity = 1600}) ==
+          StutterCause::OtherPrograms);
+    CHECK(LikelyCause({.gap = 100, .loading = 60, .others = 800, .capacity = 1600}) ==
+          StutterCause::Loading);
+    CHECK(LikelyCause({.gap = 100, .others = 399, .capacity = 1600}) == StutterCause::Unknown);
+    CHECK(LikelyCause({.gap = 100, .others = 800, .idle = 201, .capacity = 1600}) ==
+          StutterCause::Unknown);
+    CHECK(LikelyCause({.gap = 100, .others = 800}) == StutterCause::Unknown); // not measured
 }
 
 TEST_CASE("A reader that fell behind is told, then goes on", "[frame_samples]") {

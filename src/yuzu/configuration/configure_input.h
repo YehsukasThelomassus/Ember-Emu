@@ -8,6 +8,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 
 #include <QKeyEvent>
 #include <QList>
@@ -68,6 +69,10 @@ private:
     void LoadConfiguration();
     void LoadPlayerControllerIndices();
 
+    /// Joy-Con 2 through JoyCon2Link: the two buttons above the player pages (Lichii #3421).
+    void AddDirectJoyConActions(std::size_t max_players);
+    std::optional<bool> AppliedDirectSplit() const;
+
     /// Restore all buttons to their default values.
     void RestoreDefaults();
 
@@ -81,6 +86,7 @@ private:
     std::array<QCheckBox*, 8> connected_controller_checkboxes{};
     ConfigureInputAdvanced* advanced = nullptr;
     ConfigureMicrophone* microphone = nullptr;
+    std::optional<bool> last_applied_direct_split;
 
     Core::System& system;
 };

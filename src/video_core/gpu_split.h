@@ -28,6 +28,7 @@
 #include "video_core/fritchii_front_split.h"
 #include "video_core/nx2_debug_control.h"
 #include "video_core/split_write_tracker.h"
+#include "video_core/unmapped_writer.h"
 
 namespace Core {
 class System;
@@ -1177,6 +1178,14 @@ public:
     void NoteUnrangedWriterSpared() {
         unranged_without_exp120 = write_position;
     }
+    /// A 2D blit was just sent whose whole target is unmapped (UnmappedWriter). `changes`:
+    /// g_gpu_map_changes before that was looked up.
+    void NoteUnmappedWriter(u64 changes) {
+        NoteMemoryWriter();
+        last_unranged_position =
+            (std::max)(last_unranged_position, unmapped_writer.Note(write_position, changes));
+        NoteUnrangedWriterSpared();
+    }
     /// Where LastUnrangedPosition would be with EXP120 = 0.
     [[nodiscard]] u64 LastUnrangedPositionWithoutExp120() const {
         return unranged_without_exp120;
@@ -1233,13 +1242,13 @@ public:
         return last_writer_position;
     }
     [[nodiscard]] u64 LastUnrangedPosition() const {
-        return last_unranged_position;
+        return unmapped_writer.Newest(last_unranged_position);
     }
     /// whether work sent after position `since` may write device bytes
     /// [begin, begin + size): compute or copies (any range), unranged writers, or a noted write
     /// that overlaps the range. Also true when more writes were noted since than are remembered.
     [[nodiscard]] bool MayBeWrittenSince(u64 since, u64 begin, u64 size) const {
-        if (last_writer_position > since || last_unranged_position > since) {
+        if (last_writer_position > since || LastUnrangedPosition() > since) {
             return true;
         }
         return NotedWriteSince(since, begin, size);
@@ -1771,7 +1780,7 @@ public:
     /// functions (maps). Draws that store to the word mark its page GPU-written once they ran.
     [[nodiscard]] u64 UntrackedWriterPosition(u64 device) const {
         u64 target =
-            (std::max)({last_writer_position, last_unranged_position, last_function_position});
+            (std::max)({last_writer_position, LastUnrangedPosition(), last_function_position});
         if (const QueuedRelease& release = queued_releases[(device >> 2) % queued_releases.size()];
             release.device == device) {
             target = (std::max)(target, release.position);
@@ -2238,7 +2247,8 @@ private:
     u64 write_position{};
     u64 last_writer_position{};
     u64 last_memory_writer_position{};
-    u64 last_unranged_position{};
+    u64 last_unranged_position{}; ///< read through LastUnrangedPosition
+    UnmappedWriter unmapped_writer;
     u64 unranged_without_exp120{};
     EngineWriteNotes engine_write_notes{};
     static constexpr u32 PendingWriteWords = 8;

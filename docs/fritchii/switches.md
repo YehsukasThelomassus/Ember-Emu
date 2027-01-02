@@ -8817,3 +8817,10 @@ programs. `1`: a list draw (EDEN_NX2_LIST_DRAW, above) whose programs run that w
 more once a draw asked for more (log: "Mesh emulation: a list draw asked for ..."). `0`: the front reads the count back and waits for the
 GPU, as in Fritchii 6.5. The "Mesh emulation draws" line says how many were counted on the card; EDEN_NX2_LIST_DIAG=1 and
 EDEN_NX2_LIST_WAIT_TRACE=1 show lists taken and the waits that are left.
+
+### FRITCHII_UNMAPPED_BLITS
+
+Ember. Boot, default 1. `1`: a 2D blit whose whole target is unmapped counts as writing nothing, until a GPU mapping changes
+(src/video_core/unmapped_writer.h). `0`: it counts as a write anywhere, as in Fritchii 6.5: every snapshot the front has of GPU-written
+pages ends, and its next reads of them wait for the back. Ocarina of Time sends one such blit a frame. The "DMA snapshot unranged
+notes" line (EXP120) counts them, with what the back found when it ran them.

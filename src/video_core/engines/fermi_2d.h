@@ -6,6 +6,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <memory>
 #include "common/bit_field.h"
@@ -315,6 +316,10 @@ public:
     /// the texture cache's copy writes an image, not guest memory). False before the front saw
     /// every destination register, for an undecodable format or an empty surface.
     [[nodiscard]] bool FrontBlitRange(GPUVAddr& begin, u64& size) const;
+
+    /// Blits run so far whose target began on a page that was not mapped, or was (log only).
+    static inline std::atomic<u64> ran_unmapped{};
+    static inline std::atomic<u64> ran_mapped{};
 
 private:
     /// FrontNoteMethod's copy of the destination surface registers (dst, 0x200 to 0x209).

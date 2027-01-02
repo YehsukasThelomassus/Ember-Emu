@@ -2773,6 +2773,16 @@
                        </property>
                      </widget>
                    </item>
+                   <item row="12" column="0">
+                     <widget class="QCheckBox" name="enable_joycon2link_direct">
+                       <property name="toolTip">
+                         <string>Reads wireless Joy-Con 2 from the separate program JoyCon2Link. Requires restarting Ember</string>
+                       </property>
+                       <property name="text">
+                         <string>Joy-Con 2 through JoyCon2Link (Direct)</string>
+                       </property>
+                     </widget>
+                   </item>
                    <item row="10" column="0">
                      <widget class="QCheckBox" name="joycon2_mouse_left">
                        <property name="toolTip">

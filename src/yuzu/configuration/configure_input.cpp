@@ -7,6 +7,10 @@
 #include <memory>
 #include <thread>
 
+#include <QHBoxLayout>
+#include <QMessageBox>
+#include <QPushButton>
+
 #include "common/settings.h"
 #include "common/settings_enums.h"
 #include "core/core.h"
@@ -15,6 +19,7 @@
 #include "core/hle/service/sm/sm.h"
 #include "hid_core/frontend/emulated_controller.h"
 #include "hid_core/hid_core.h"
+#include "input_common/drivers/joycon2link.h"
 #include "qt_common/qt_compat.h"
 #include "ui_configure_input.h"
 #include "ui_configure_input_advanced.h"
@@ -180,8 +185,99 @@ void ConfigureInput::Initialize(InputCommon::InputSubsystem* input_subsystem,
     connect(ui->buttonClearAll, &QPushButton::clicked, [this] { ClearAll(); });
     connect(ui->buttonRestoreDefaults, &QPushButton::clicked, [this] { RestoreDefaults(); });
 
+    AddDirectJoyConActions(max_players);
+
     RetranslateUI();
     LoadConfiguration();
+    last_applied_direct_split = AppliedDirectSplit();
+}
+
+void ConfigureInput::AddDirectJoyConActions(std::size_t max_players) {
+    const bool can_join = player_controllers[0]->CanSelectDirectJoyCon(2);
+    const bool can_split = max_players >= 2 && player_controllers[0]->CanSelectDirectJoyCon(0) &&
+                           player_controllers[1]->CanSelectDirectJoyCon(1);
+    if (!can_join && !can_split) {
+        return;
+    }
+    auto* const actions = new QWidget(this);
+    auto* const row = new QHBoxLayout(actions);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addStretch();
+    ui->verticalLayout_5->insertWidget(0, actions);
+
+    if (can_join) {
+        auto* const join = new QPushButton(tr("Join Joy-Cons on P1"), actions);
+        row->addWidget(join);
+        connect(join, &QPushButton::clicked, this, [this] {
+            auto* const p1 = player_controllers[0];
+            auto* const p2 = player_controllers[1];
+            if (!p1->CanSelectDirectJoyCon(2)) {
+                return;
+            }
+            // Keep the bindings each player customized, P1's over P2's.
+            const auto p1_previous = p1->CurrentBindings();
+            const auto p1_defaults = p1->DirectLayoutDefaults();
+            const auto p2_previous = p2->CurrentBindings();
+            const auto p2_defaults = p2->DirectLayoutDefaults();
+            p1->SelectDirectJoyCon(2);
+            p1->KeepCustomDirectBindings(p2_previous, p2_defaults, 1);
+            p1->KeepCustomDirectBindings(p1_previous, p1_defaults, -1);
+            connected_controller_checkboxes[0]->setChecked(true);
+            if (p2->UsesDirectJoyCon()) {
+                PropagatePlayerNumberChanged(1, false);
+            }
+        });
+    }
+    if (can_split) {
+        auto* const split = new QPushButton(tr("Split Joy-Cons across P1 and P2"), actions);
+        row->addWidget(split);
+        connect(split, &QPushButton::clicked, this, [this] {
+            auto* const p1 = player_controllers[0];
+            auto* const p2 = player_controllers[1];
+            if (!p1->CanSelectDirectJoyCon(0) || !p2->CanSelectDirectJoyCon(1)) {
+                return;
+            }
+            // A connected P2 with another controller would lose its device and its bindings.
+            if (connected_controller_checkboxes[1]->isChecked() && !p2->UsesDirectJoyCon()) {
+                QMessageBox::information(
+                    this, tr("Split Joy-Cons across P1 and P2"),
+                    tr("Player 2 is connected with a controller that is not a JoyCon2Link Direct "
+                       "Joy-Con. Disconnect Player 2 or change its device first."));
+                return;
+            }
+            // Keep the bindings each player customized on the hand it now has, P1's over P2's.
+            const auto p1_previous = p1->CurrentBindings();
+            const auto p1_defaults = p1->DirectLayoutDefaults();
+            const auto p2_previous = p2->CurrentBindings();
+            const auto p2_defaults = p2->DirectLayoutDefaults();
+            p1->SelectDirectJoyCon(0);
+            p2->SelectDirectJoyCon(1);
+            p1->KeepCustomDirectBindings(p1_previous, p1_defaults, 0);
+            p2->KeepCustomDirectBindings(p2_previous, p2_defaults, 1);
+            p2->KeepCustomDirectBindings(p1_previous, p1_defaults, 1);
+            connected_controller_checkboxes[0]->setChecked(true);
+            connected_controller_checkboxes[1]->setChecked(true);
+        });
+    }
+}
+
+std::optional<bool> ConfigureInput::AppliedDirectSplit() const {
+    const auto* const p1 = system.HIDCore().GetEmulatedControllerByIndex(0);
+    if (!p1->IsConnected(false) || !player_controllers[0]->UsesDirectJoyCon()) {
+        return std::nullopt;
+    }
+    using Style = Core::HID::NpadStyleIndex;
+    const auto p1_style = p1->GetNpadStyleIndex(false);
+    if (p1_style == Style::JoyconDual) {
+        return false;
+    }
+    const auto* const p2 = system.HIDCore().GetEmulatedControllerByIndex(1);
+    if (p1_style == Style::JoyconLeft && p2->IsConnected(false) &&
+        p2->GetNpadStyleIndex(false) == Style::JoyconRight &&
+        player_controllers[1]->UsesDirectJoyCon()) {
+        return true;
+    }
+    return std::nullopt;
 }
 
 void ConfigureInput::PropagatePlayerNumberChanged(size_t player_index, bool checked,
@@ -232,6 +328,12 @@ void ConfigureInput::ApplyConfiguration() {
     Settings::values.vibration_enabled.SetValue(ui->vibrationGroup->isChecked());
     Settings::values.motion_enabled.SetValue(ui->motionGroup->isChecked());
     Settings::values.players.SetGlobal(was_global);
+
+    const auto applied_split = AppliedDirectSplit();
+    if (applied_split && applied_split != last_applied_direct_split) {
+        InputCommon::NotifyJoyCon2LinkLayout(*applied_split);
+    }
+    last_applied_direct_split = applied_split;
 }
 
 void ConfigureInput::changeEvent(QEvent* event) {
