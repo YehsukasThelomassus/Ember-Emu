@@ -47,11 +47,7 @@ std::optional<u32> ParseNumber(std::string_view text) {
     return number;
 }
 
-CheckResult CheckFritchii([[maybe_unused]] const FritchiiVersion& current) {
-#ifndef _WIN32
-    // Ember only publishes Windows packages.
-    return {};
-#else
+CheckResult CheckFritchii(const FritchiiVersion& current) {
     auto source = DefaultSource();
     if (const char* override_url = std::getenv("EDEN_UPDATE_URL");
         override_url != nullptr && *override_url != '\0') {
@@ -74,6 +70,15 @@ CheckResult CheckFritchii([[maybe_unused]] const FritchiiVersion& current) {
     }
     const auto releases = Common::Net::Release::ListFromJson(
         std::string_view{*response.body}, source.origin, std::string{ReleaseRepo});
+#ifndef _WIN32
+    // Only says that there is one: an AppImage or a package is replaced by the player, so there is
+    // no file to install and the window opens the release page.
+    auto update = SelectFritchiiUpdate(releases, current, source, LinuxFileEnd);
+    if (update) {
+        LOG_INFO(Frontend, "Received update {} ({})", update->title, update->tag);
+    }
+    return {.update = std::move(update)};
+#else
     auto update = SelectFritchiiUpdate(releases, current, source);
     if (!update) {
         return {};
@@ -205,8 +210,8 @@ std::optional<FritchiiVersion> ParseFritchiiTag(std::string_view tag) {
                                    : std::nullopt;
 }
 
-std::string FritchiiAssetName(const FritchiiVersion& version) {
-    return fmt::format("Ember-v{}-Windows-x64.zip", version.ToString());
+std::string FritchiiAssetName(const FritchiiVersion& version, std::string_view package) {
+    return fmt::format("Ember-v{}{}", version.ToString(), package);
 }
 
 Source DefaultSource() {
@@ -280,9 +285,11 @@ std::optional<Common::Net::Asset> SelectReleaseFile(const Common::Net::Release& 
 } // namespace
 
 std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release& release,
-                                                      const Source& source) {
+                                                      const Source& source,
+                                                      std::string_view package) {
     const auto version = ParseFritchiiTag(release.tag);
-    return version ? SelectReleaseFile(release, source, FritchiiAssetName(*version)) : std::nullopt;
+    return version ? SelectReleaseFile(release, source, FritchiiAssetName(*version, package))
+                   : std::nullopt;
 }
 
 std::optional<Common::Net::Asset> SelectSumsAsset(const Common::Net::Release& release,
@@ -338,7 +345,7 @@ bool HiddenFromUpdater(const Common::Net::Release& release) {
 
 std::optional<Common::Net::Release> SelectFritchiiUpdate(
     std::span<const Common::Net::Release> releases, const FritchiiVersion& current,
-    const Source& source) {
+    const Source& source, std::string_view package) {
     const Common::Net::Release* selected = nullptr;
     FritchiiVersion newest = current;
     for (const auto& release : releases) {
@@ -348,7 +355,7 @@ std::optional<Common::Net::Release> SelectFritchiiUpdate(
             continue;
         }
         const auto version = ParseFritchiiTag(release.tag);
-        if (version && *version > newest && SelectFritchiiAsset(release, source)) {
+        if (version && *version > newest && SelectFritchiiAsset(release, source, package)) {
             newest = *version;
             selected = &release;
         }

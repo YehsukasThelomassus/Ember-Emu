@@ -2152,8 +2152,10 @@ int HardwareWaitMode() {
                 result = 2;
             }
         }
-        LOG_INFO(Common, "FRITCHII_HWWAIT={}: {} (CPU: WAITPKG {}, MONITORX {}, TSC clock {})",
-                 requested,
+        LOG_INFO(Common,
+                 "FRITCHII_HWWAIT={} FRITCHII_HWWAIT_GPU={}: {} (CPU: WAITPKG {}, MONITORX {}, TSC "
+                 "clock {})",
+                 requested, HardwareWaitSites(),
                  result == 1   ? "spin waits use UMWAIT (C0.1)"
                  : result == 2 ? "spin waits use MWAITX"
                                : "off, this CPU has no usable hardware wait",

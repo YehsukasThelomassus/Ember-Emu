@@ -10,6 +10,19 @@
 
 namespace Vulkan::vk {
 
+/// FRITCHII_PASS_TIMES (renderer_vulkan/vk_pass_times.h): told of each pass and dispatch.
+class PassClock {
+public:
+    virtual ~PassClock() = default;
+    virtual void Bound(VkPipelineBindPoint point) noexcept = 0;
+    virtual void Named(VkPipelineBindPoint point, u64 hash_a, u64 hash_b,
+                       const char* label) noexcept = 0;
+    virtual void PassBegins(VkCommandBuffer cmdbuf, const VkRenderPassBeginInfo& info,
+                            u32 draws) noexcept = 0;
+    virtual void PassEnded(VkCommandBuffer cmdbuf, u32 draws) noexcept = 0;
+    virtual void Dispatched(VkCommandBuffer cmdbuf) noexcept = 0;
+};
+
 /// FRITCHII_SLOW_GPU (docs/fritchii/switches.md): what one main-queue submission's command
 /// buffers hold, counted by the vk::CommandBuffer wrappers on the thread that records them (the
 /// Vulkan worker) while t_cmd_stats points here. Every other thread leaves t_cmd_stats null and
@@ -26,6 +39,7 @@ struct CmdStats {
         u32 uses{};
     };
 
+    PassClock* clock{}; ///< null unless FRITCHII_PASS_TIMES is on
     u32 draws{};
     u32 indirect_draws{};
     u32 dispatches{};
@@ -58,6 +72,9 @@ struct CmdStats {
 
     void Bind(VkPipelineBindPoint point, VkPipeline handle) noexcept {
         ++pipeline_binds;
+        if (clock != nullptr) [[unlikely]] {
+            clock->Bound(point);
+        }
         const bool is_compute = point == VK_PIPELINE_BIND_POINT_COMPUTE;
         auto& table = is_compute ? compute : graphics;
         u8& count = is_compute ? compute_count : graphics_count;
@@ -79,6 +96,9 @@ struct CmdStats {
 
     /// Names the pipeline bound last at `point` (its program hashes, or a pass label).
     void Name(VkPipelineBindPoint point, u64 hash_a, u64 hash_b, const char* label) noexcept {
+        if (clock != nullptr) [[unlikely]] {
+            clock->Named(point, hash_a, hash_b, label);
+        }
         const bool is_compute = point == VK_PIPELINE_BIND_POINT_COMPUTE;
         const s8 current = is_compute ? compute_current : graphics_current;
         if (current < 0) {

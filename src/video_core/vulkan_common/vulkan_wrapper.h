@@ -1328,12 +1328,18 @@ public:
         // FRITCHII_SLOW_GPU's counts (vulkan_cmd_stats.h): a thread_local load while off.
         if (CmdStats* const stats = t_cmd_stats) [[unlikely]] {
             ++stats->render_passes;
+            if (stats->clock != nullptr) [[unlikely]] {
+                stats->clock->PassBegins(handle, renderpass_bi, stats->draws);
+            }
         }
         dld->vkCmdBeginRenderPass(handle, &renderpass_bi, contents);
     }
 
     void EndRenderPass() const noexcept {
         dld->vkCmdEndRenderPass(handle);
+        if (CmdStats* const stats = t_cmd_stats; stats && stats->clock) [[unlikely]] {
+            stats->clock->PassEnded(handle, stats->draws);
+        }
     }
 
     void BeginQuery(VkQueryPool query_pool, u32 query, VkQueryControlFlags flags) const noexcept {
@@ -1549,6 +1555,9 @@ public:
             stats->Dispatch(false);
         }
         dld->vkCmdDispatch(handle, x, y, z);
+        if (CmdStats* const stats = t_cmd_stats; stats && stats->clock) [[unlikely]] {
+            stats->clock->Dispatched(handle);
+        }
     }
 
     void DispatchIndirect(VkBuffer indirect_buffer, VkDeviceSize offset,
@@ -1562,6 +1571,9 @@ public:
             stats->Dispatch(true);
         }
         dld->vkCmdDispatchIndirect(handle, indirect_buffer, offset);
+        if (CmdStats* const stats = t_cmd_stats; stats && stats->clock) [[unlikely]] {
+            stats->clock->Dispatched(handle);
+        }
     }
 
     void PipelineBarrier(VkPipelineStageFlags src_stage_mask, VkPipelineStageFlags dst_stage_mask,

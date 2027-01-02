@@ -878,6 +878,13 @@ void Scheduler::AllocateWorkerCommandBuffer() {
     // FRITCHII_SLOW_GPU (live, default 1): reads finished submissions back, stamps this one's
     // start, counts its commands from the next chunk on. Last, so the stamps above go uncounted.
     slow_gpu.Begin(device, current_upload_cmdbuf, *master_semaphore);
+    // FRITCHII_PASS_TIMES (diagnostic): needs the counting above.
+    if (PassTimes::Wanted()) [[unlikely]] {
+        pass_times.Begin(device, current_upload_cmdbuf, current_cmdbuf, *master_semaphore);
+        if (vk::CmdStats* const stats = slow_gpu.Counting()) {
+            stats->clock = pass_times.Clock();
+        }
+    }
     // FRITCHII_SIM_GPU_SLOW (test): reads finished submissions back, stamps this one's start.
     if (sim_gpu_slow.Wanted()) [[unlikely]] {
         sim_gpu_slow.Begin(device, current_upload_cmdbuf, *master_semaphore);
@@ -1268,6 +1275,7 @@ u64 Scheduler::SubmitExecution(VkSemaphore signal_semaphore, VkSemaphore wait_se
         }
         submit_times.End(cmdbuf, signal_value); // FRITCHII_SUBMIT_TIMES; nothing when off
         // FRITCHII_SLOW_GPU: the end stamp, the contents kept; stops the counting.
+        pass_times.End(signal_value);
         slow_gpu.End(cmdbuf, signal_value, origin);
         const auto end_start = std::chrono::steady_clock::now();
         cmdbuf.End();

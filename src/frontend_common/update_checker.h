@@ -69,7 +69,11 @@ std::optional<FritchiiVersion> RunningVersion();
 std::optional<FritchiiVersion> ParseFritchiiTag(std::string_view tag);
 
 // "Ember-v1.0-Windows-x64.zip".
-std::string FritchiiAssetName(const FritchiiVersion& version);
+/// What the name ends in on each system (tools/ember/package-linux.sh makes the Linux one).
+constexpr std::string_view WindowsFileEnd = "-Windows-x64.zip";
+constexpr std::string_view LinuxFileEnd = "-Linux-x86_64.AppImage";
+std::string FritchiiAssetName(const FritchiiVersion& version,
+                              std::string_view package = WindowsFileEnd);
 
 // Every release lists the SHA-256 of its files in this one.
 inline constexpr std::string_view SumsName = "SHA256SUMS.txt";
@@ -92,7 +96,8 @@ std::optional<Source> ParseSourceOverride(std::string_view url);
 
 // The Windows package of an Ember release, when its URL belongs to `source`.
 std::optional<Common::Net::Asset> SelectFritchiiAsset(const Common::Net::Release& release,
-                                                      const Source& source);
+                                                      const Source& source,
+                                                      std::string_view package = WindowsFileEnd);
 
 // The release's SHA256SUMS.txt, when its URL belongs to `source`.
 std::optional<Common::Net::Asset> SelectSumsAsset(const Common::Net::Release& release,
@@ -114,10 +119,10 @@ inline constexpr std::string_view HiddenReleaseMarker = "<!-- ember:no-update --
 // Whether the release's notes carry HiddenReleaseMarker.
 [[nodiscard]] bool HiddenFromUpdater(const Common::Net::Release& release);
 
-// The newest release that is newer than `current`, has a Windows package and isn't hidden from
+// The newest release that is newer than `current`, has a package for this system and isn't hidden from
 // the updater.
 std::optional<Common::Net::Release> SelectFritchiiUpdate(
     std::span<const Common::Net::Release> releases, const FritchiiVersion& current,
-    const Source& source);
+    const Source& source, std::string_view package = WindowsFileEnd);
 
 } // namespace UpdateChecker

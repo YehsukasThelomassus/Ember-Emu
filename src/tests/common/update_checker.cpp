@@ -422,6 +422,25 @@ TEST_CASE("Ember picks the newest newer release that has a package", "[updater]"
     CHECK_FALSE(UpdateChecker::SelectFritchiiUpdate({}, {1, 0}, source));
 }
 
+TEST_CASE("Ember on Linux hears of releases with a Linux package only", "[updater]") {
+    const auto releases = std::array{
+        MakeEmberRelease("ember-v1.1", {EmberUrl("ember-v1.1", "Ember-v1.1-Windows-x64.zip"),
+                                        EmberUrl("ember-v1.1", "Ember-v1.1-Linux-x86_64.AppImage")}),
+        MakeEmberRelease("ember-v1.2", {EmberUrl("ember-v1.2", "Ember-v1.2-Windows-x64.zip")}),
+    };
+    const auto source = UpdateChecker::DefaultSource();
+    const auto linux_update = UpdateChecker::SelectFritchiiUpdate(
+        releases, FritchiiVersion{1, 0}, source, UpdateChecker::LinuxFileEnd);
+    REQUIRE(linux_update);
+    CHECK(linux_update->tag == "ember-v1.1");
+    const auto windows_update =
+        UpdateChecker::SelectFritchiiUpdate(releases, FritchiiVersion{1, 0}, source);
+    REQUIRE(windows_update);
+    CHECK(windows_update->tag == "ember-v1.2");
+    CHECK_FALSE(UpdateChecker::SelectFritchiiUpdate(releases, FritchiiVersion{1, 1}, source,
+                                                    UpdateChecker::LinuxFileEnd));
+}
+
 TEST_CASE("Ember never offers a release whose notes hide it from the updater", "[updater]") {
     const auto make = [](const std::string& tag, const std::string& name, std::string body) {
         auto release = MakeEmberRelease(tag, {EmberUrl(tag, name)});

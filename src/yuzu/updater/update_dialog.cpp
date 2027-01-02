@@ -173,6 +173,9 @@ UpdateDialog::UpdateDialog(const Common::Net::Release& release,
 
     if (assets.empty()) {
         ui->groupBox->setHidden(true);
+        ui->buttonBox->button(QDialogButtonBox::Yes)->setText(tr("Open Release Page"));
+        ui->label_2->setText(tr("Download it from the release page and replace your copy. Your "
+                                "settings and saves stay where they are."));
         connect(this, &QDialog::accepted, this, [release]() {
             QDesktopServices::openUrl(QUrl{QString::fromStdString(release.html_url)});
         });
