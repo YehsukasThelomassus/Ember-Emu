@@ -119,6 +119,7 @@ Open requests read the same morning (not merged in Lichii yet):
 | [#4488](https://github.com/zortos293/Lichii/pull/4488): a large ASTC array that is stored re-compressed is uploaded whole after a write | danieljesus | taken | The fault was here too, and concerns every Radeon: none of them reads ASTC itself. A game that rewrote one layer of an array of 64 MiB or more could show a broken texture or crash. Its test needs a fixture Ember doesn't have, so it is checked by reading only |
 | [#4487](https://github.com/zortos293/Lichii/pull/4487): watched pages of a layer after a faulted write | danieljesus | not needed | Only where games run on the processor itself (ARM, Apple) |
 | [#4489](https://github.com/zortos293/Lichii/pull/4489): a DMA copy over an image in several pieces | danieljesus | not needed | The function it corrects came to Lichii later and isn't in Ember |
+| [#4497](https://github.com/zortos293/Lichii/pull/4497): Ocarina's *No sharpening* at every picture size | zortos293 | watched | The gap is here too: the option only acts when the game draws at the output's size. The request's program numbers belong to another update of the game and were not checked here. With FSR, the recommended setup, the option plays no part |
 
 ## Looked at in parts
 
