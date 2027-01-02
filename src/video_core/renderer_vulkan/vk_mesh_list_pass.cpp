@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <tuple>
 
+#include "common/common_types.h"
 #include "video_core/host_shaders/vulkan_mesh_list_draw_comp_spv.h"
 #include "video_core/renderer_vulkan/vk_mesh_list_pass.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"

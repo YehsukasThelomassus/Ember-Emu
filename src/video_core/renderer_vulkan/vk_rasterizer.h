@@ -773,6 +773,18 @@ private:
     std::vector<MeshArena> mesh_arenas;
     size_t mesh_arena_current{~size_t{}};
     u64 mesh_arena_size{64ULL << 20};
+    /// The "Mesh emulation draws" line.
+    struct {
+        u64 draws{};
+        u64 empty{};
+        u64 lists{};  ///< counted on the card
+        u64 groups{}; ///< of the other draws
+        u64 frames{};
+        u64 frames_drawn{};
+        u64 last_frame{~0ULL};
+        u64 output{}; ///< bytes the finished submissions' task draws asked for
+        bool frame_drawn{};
+    } mesh_emulation_stats;
     /// List draws of emulated task/mesh pipelines (MeshListPass; null with VK_EXT_mesh_shader or
     /// FRITCHII_LIST_DRAW_EMULATED=0), and the workgroups their buffers are made for: with a task
     /// program and without. Both grow when a submission's draws asked for more.
