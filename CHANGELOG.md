@@ -13,7 +13,7 @@ with AVX2.
 - **Adaptive Tuning:** after some play, Ember can suggest a better picture size. It changes nothing by itself unless you allow it.
   Menus, pauses and a game left alone don't count as play.
 - **Performance Report** (Tools): how your last sessions really ran. Average, 1% and 0.1% low, stutters with their likely
-  cause where Ember knows it, and what held the frame rate back. Two sessions can be compared side by side. "Copy as Text"
+  cause where Ember knows it, other programs that take the processor among them, what helps, and what held the frame rate back. Two sessions can be compared side by side. "Copy as Text"
   holds no names or folders.
 - **Settings History** (Tools): a copy whenever your settings change, what changed in plain words, and one click back. The
   last 100 copies are kept and can have names. If your settings can't be saved first, nothing is restored or reset.
@@ -24,6 +24,11 @@ with AVX2.
 - **Overlay:** View > 1% Low shows the 1% low of real play, and a small word while a menu or a game left alone isn't counted.
 - **Mouse and keyboard** (Tools), off by default, for Ocarina of Time 2.0.0: the mouse turns the camera and aims, with 14
   speeds and optional acceleration. A ready-made key layout is one click, and so is the way back to your own bindings.
+- **Ocarina of Time on Radeon:** the game lets the graphics card decide which objects to draw, and how much of each. On Radeon
+  cards Fritchii 6.5 has to read that answer back before it can go on. Ember leaves it on the card. The quiet place we
+  test in has over two thousand such draws a second.
+- A copy the game sends every frame to a place that doesn't exist no longer makes the emulated graphics card wait for
+  everything before it.
 - Shorter waits for new shaders when many are built at once. On AMD, a new object may appear a moment later instead of
   holding up the frame.
 - Settings are saved in one step, so a crash can't leave a damaged settings file.

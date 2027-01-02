@@ -2124,10 +2124,21 @@ bool WaitForFlag(const std::atomic<bool>& flag, std::chrono::steady_clock::time_
     return flag.load(std::memory_order_acquire);
 }
 
+int HardwareWaitSites() {
+    static const int sites = [] {
+        const char* const text = std::getenv("FRITCHII_HWWAIT_GPU");
+        return text == nullptr ? 0 : std::atoi(text) & (HwWaitDrain | HwWaitRender | HwWaitEngine);
+    }();
+    return sites;
+}
+
 int HardwareWaitMode() {
     static const int mode = [] {
         const char* text = std::getenv("FRITCHII_HWWAIT");
-        const int requested = text == nullptr ? 0 : std::atoi(text);
+        int requested = text == nullptr ? 0 : std::atoi(text);
+        if (HardwareWaitSites() != 0) {
+            requested = (std::max)(requested, 2);
+        }
         if (requested <= 0) {
             return 0;
         }
@@ -2178,7 +2189,8 @@ void HardwareWaitWhileEqual(const std::atomic<u64>& word, u64 seen, u32 cycles) 
         // Control bit 0 set: C0.1, the faster wake (Event::WaitFor uses C0.2). Absolute deadline.
         _umwait(1, Common::X64::FencedRDTSC() + cycles);
     } else {
-        _mm_mwaitx(1 << 1, 0u, cycles);
+        // Hint 0xF0: no C-state. The thread stops all the same, and wakes without delay.
+        _mm_mwaitx(1 << 1, 0xF0u, cycles);
     }
 #else
     (void)word;

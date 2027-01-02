@@ -131,6 +131,10 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   command list. Fritchii feeds that number straight into the draw, but only with native mesh shaders, which are off on Radeon because
   they hang the driver. So there the emulator waited for the card to read the number back, for every such draw. Now a small program on
   the card passes it on. Tested on the RX 6950 XT with made-up counts. `FRITCHII_LIST_DRAW_EMULATED=0` turns it off.
+- 2D copies to memory that isn't mapped (`unmapped_writer.h`). Ocarina of Time sends about one a frame in the place we test in. It can't
+  change anything, but its target has no address, so the emulator took it for a write to anywhere. From then on, each read of data
+  the card had written waited for everything before it. Such a copy is now known by its unmapped target, as long as the memory map stays
+  the same. `FRITCHII_UNMAPPED_BLITS=0` turns it off.
 
 ## Credit that must stay
 

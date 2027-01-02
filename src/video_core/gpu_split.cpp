@@ -2043,7 +2043,13 @@ bool GpuSplit::WaitFor(u64 target, DrainSite site) {
 }
 
 void GpuSplit::Backoff(u32 spins, u64 target, bool on_engine) {
-    if (const int hardware_wait = Common::HardwareWaitMode(); hardware_wait != 0) [[unlikely]] {
+    static const bool hardware_wait = [] {
+        const char* const text = std::getenv("FRITCHII_HWWAIT");
+        const bool asked = (text != nullptr && std::atoi(text) > 0) ||
+                           (Common::HardwareWaitSites() & Common::HwWaitDrain) != 0;
+        return asked && Common::HardwareWaitMode() != 0;
+    }();
+    if (hardware_wait) [[unlikely]] {
         // FRITCHII_HWWAIT: the pause phase as 256 hardware waits of 64 pauses' time each (the
         // same wall time), on the position the wait reads first; a store to it ends the wait.
         // A wait that turns on the other position ends at its time limit, like 64 pauses.
@@ -4612,11 +4618,21 @@ void GpuSplit::BackLoop(std::stop_token stop_token) {
                 }
             };
             // The front usually sends more within microseconds: spin briefly before sleeping.
+            static const bool doze = (Common::HardwareWaitSites() & Common::HwWaitEngine) != 0 &&
+                                     Common::HardwareWaitMode() != 0;
+            static const u32 slice = doze ? Common::PauseCycles() * 16 : 0;
             for (u32 spins = 0; spins < 8192 && available == read_position &&
                                 !hook_requested.load(std::memory_order_relaxed) &&
                                 !(ring_on && link.BackRequestPending());
                  ++spins) {
-                Pause();
+                if (doze && published.load(std::memory_order_acquire) == available) {
+                    // FRITCHII_HWWAIT_GPU: new words end it, the other reasons are seen within
+                    // 16 pauses' time. Words the stage has not passed on yet: pauses, as before.
+                    Common::HardwareWaitWhileEqual(published, available, slice);
+                    spins += 15;
+                } else {
+                    Pause();
+                }
                 available = limit();
             }
             if (ring_on && link.BackRequestPending()) {

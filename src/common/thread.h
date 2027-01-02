@@ -222,6 +222,13 @@ bool WaitForFlag(const std::atomic<bool>& flag, std::chrono::steady_clock::time_
 /// WAITPKG, the fast-wake C0.1 state), 2 = MWAITX on AMD too. Returns what this CPU runs: 0 off
 /// (also when it lacks the instruction or an invariant TSC), 1 UMWAIT, 2 MWAITX. Logged once.
 [[nodiscard]] int HardwareWaitMode();
+/// FRITCHII_HWWAIT_GPU (boot, bits): which waits of the GPU threads use it.
+enum HardwareWaitSite : int {
+    HwWaitDrain = 1,  ///< the front waits for the back (GpuSplit::Backoff)
+    HwWaitRender = 2, ///< R has no packet (OneFollower)
+    HwWaitEngine = 4, ///< the back has no words (GpuSplit::BackLoop)
+};
+[[nodiscard]] int HardwareWaitSites();
 
 /// HardwareWaitMode() != 0: waits in hardware while `word` still holds `seen`, at most `cycles`
 /// TSC cycles. A store to the word's cache line or an interrupt ends it early. The word is checked
