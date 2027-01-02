@@ -607,3 +607,97 @@ TEST_CASE("Partial depth and stencil copies leave everything else alone",
         CHECK(Wrong(h->ReadImage(), expected) == std::pair<size_t, size_t>{});
     }
 }
+
+TEST_CASE("Every level of a depth and stencil image gets its own texels",
+          "[video_core][vulkan][depth_stencil_transfer]") {
+    const auto format = GENERATE(PixelFormat::D32_FLOAT_S8_UINT, PixelFormat::S8_UINT_D24_UNORM,
+                                 PixelFormat::D24_UNORM_S8_UINT);
+    CAPTURE(static_cast<u32>(format));
+    const auto h = std::make_unique<Harness>(format, 2);
+    auto info = h->info;
+    info.resources.levels = 3;
+    const auto image = std::make_unique<Vulkan::Image>(h->runtime, info, 0x200000, 0);
+    REQUIRE_FALSE(image->OutOfMemory());
+    const auto copies = VideoCommon::FullDownloadCopies(info);
+    REQUIRE(copies.size() == 3);
+    const size_t size = h->GuestSize(copies);
+    const u32 bytes = h->Wide() ? 8 : 4;
+    const auto upload = h->staging.Request(size, Vulkan::MemoryUsage::Upload);
+    std::ranges::fill(upload.mapped_span.first(size), u8{});
+    for (u32 i = 0; i < size / bytes; ++i) {
+        // Values that differ in every level
+        h->StoreGuest(upload.mapped_span.data() + i * bytes,
+                      {h->Wide() ? std::bit_cast<u32>(static_cast<float>(i + 1) / 4096.0f)
+                                 : (i + 1) * 0x1001,
+                       static_cast<u8>(i * 5 + 1)});
+    }
+    image->UploadMemory(upload, copies);
+    // One at a time, each into its place: a level that got another's texels shows
+    const auto download = h->staging.Request(size, Vulkan::MemoryUsage::Download);
+    std::ranges::fill(download.mapped_span.first(size), u8{0xEE});
+    for (const auto& copy : copies) {
+        image->DownloadMemory(download, std::span{&copy, 1});
+    }
+    h->scheduler.Finish();
+    for (const auto& copy : copies) {
+        CAPTURE(copy.image_subresource.base_level);
+        CHECK(std::ranges::equal(
+            download.mapped_span.subspan(copy.buffer_offset, copy.buffer_size),
+            upload.mapped_span.subspan(copy.buffer_offset, copy.buffer_size)));
+    }
+}
+
+TEST_CASE("Copying a depth and stencil image takes every level along",
+          "[video_core][vulkan][depth_stencil_transfer]") {
+    const auto format = GENERATE(PixelFormat::D32_FLOAT_S8_UINT, PixelFormat::S8_UINT_D24_UNORM,
+                                 PixelFormat::D24_UNORM_S8_UINT);
+    CAPTURE(static_cast<u32>(format));
+    const auto h = std::make_unique<Harness>(format, 2);
+    auto info = h->info;
+    info.resources.levels = 3;
+    const auto image = std::make_unique<Vulkan::Image>(h->runtime, info, 0x200000, 0);
+    REQUIRE_FALSE(image->OutOfMemory());
+    const auto copies = VideoCommon::FullDownloadCopies(info);
+    REQUIRE(copies.size() == 3);
+    const size_t size = h->GuestSize(copies);
+    const u32 bytes = h->Wide() ? 8 : 4;
+    const auto upload = h->staging.Request(size, Vulkan::MemoryUsage::Upload);
+    std::ranges::fill(upload.mapped_span.first(size), u8{});
+    for (u32 i = 0; i < size / bytes; ++i) {
+        // Values that differ in every level
+        h->StoreGuest(upload.mapped_span.data() + i * bytes,
+                      {h->Wide() ? std::bit_cast<u32>(static_cast<float>(i + 1) / 4096.0f)
+                                 : (i + 1) * 0x1001,
+                       static_cast<u8>(i * 5 + 1)});
+    }
+    image->UploadMemory(upload, copies);
+    const auto other = h->staging.Request(size, Vulkan::MemoryUsage::Upload);
+    std::ranges::fill(other.mapped_span.first(size), u8{0x3E});
+    const auto copied = std::make_unique<Vulkan::Image>(h->runtime, info, 0x300000, 0);
+    REQUIRE_FALSE(copied->OutOfMemory());
+    copied->UploadMemory(other, copies);
+    std::vector<VideoCommon::ImageCopy> levels;
+    for (const auto& copy : copies) {
+        levels.push_back({
+            .src_subresource = copy.image_subresource,
+            .dst_subresource = copy.image_subresource,
+            .src_offset = {},
+            .dst_offset = {},
+            .extent = copy.image_extent,
+        });
+    }
+    h->runtime.CopyImage(*copied, *image, levels);
+    // One at a time, each into its place: a level that got another's texels shows
+    const auto download = h->staging.Request(size, Vulkan::MemoryUsage::Download);
+    std::ranges::fill(download.mapped_span.first(size), u8{0xEE});
+    for (const auto& copy : copies) {
+        copied->DownloadMemory(download, std::span{&copy, 1});
+    }
+    h->scheduler.Finish();
+    for (const auto& copy : copies) {
+        CAPTURE(copy.image_subresource.base_level);
+        CHECK(std::ranges::equal(
+            download.mapped_span.subspan(copy.buffer_offset, copy.buffer_size),
+            upload.mapped_span.subspan(copy.buffer_offset, copy.buffer_size)));
+    }
+}

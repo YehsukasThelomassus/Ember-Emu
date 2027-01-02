@@ -299,6 +299,10 @@ public:
 
     void CopyImage(Image& dst, Image& src, std::span<const VideoCommon::ImageCopy> copies);
 
+    /// Copies between depth and stencil images with several levels through a buffer, where the
+    /// driver's own copy is wrong. False: nothing was done.
+    bool CopyDepthStencilLevels(Image& dst, Image& src, std::span<const VkImageCopy> copies);
+
     void CopyImageMSAA(Image& dst, Image& src, std::span<const VideoCommon::ImageCopy> copies);
 
     bool ShouldReinterpret(Image& dst, Image& src);

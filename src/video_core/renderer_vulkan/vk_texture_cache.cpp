@@ -968,6 +968,15 @@ struct RangedBarrierRange {
         };
     }
 };
+/// The access of a barrier before the first transfer into an image. AMD's Windows driver (26.12.1,
+/// RX 6950 XT) leaves the depth compression data of a new depth and stencil image with several
+/// levels as the memory had it when neither side of that barrier says "memory write": the largest
+/// level of a small one then reads as depth 0, whatever was copied into it.
+[[nodiscard]] constexpr VkAccessFlags FirstTransferWriteAccess(VkImageAspectFlags aspect_mask) {
+    return VK_ACCESS_TRANSFER_WRITE_BIT |
+           ((aspect_mask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0 ? VK_ACCESS_MEMORY_WRITE_BIT : 0);
+}
+
 void CopyBufferToImage(vk::CommandBuffer cmdbuf, VkBuffer src_buffer, VkImage image,
                        VkImageAspectFlags aspect_mask, bool is_initialized,
                        std::span<const VkBufferImageCopy> copies) {
@@ -989,7 +998,7 @@ void CopyBufferToImage(vk::CommandBuffer cmdbuf, VkBuffer src_buffer, VkImage im
             .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
             .pNext = nullptr,
             .srcAccessMask = WRITE_ACCESS_FLAGS,
-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = FirstTransferWriteAccess(aspect_mask),
             .oldLayout = is_initialized ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
             .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -1236,7 +1245,7 @@ void BlitScale(Scheduler& scheduler, VkImage src_image, VkImage dst_image, const
                 .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT |
                                  VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
                                  VK_ACCESS_TRANSFER_WRITE_BIT,
-                .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                .dstAccessMask = FirstTransferWriteAccess(aspect_mask),
                 .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, // Discard contents
                 .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
@@ -2710,6 +2719,85 @@ bool TextureCacheRuntime::IsFormatScalable(PixelFormat format) {
     }
 }
 
+bool TextureCacheRuntime::CopyDepthStencilLevels(Image& dst, Image& src,
+                                                 std::span<const VkImageCopy> copies) {
+    // AMD's Windows driver (26.12.1, RX 6950 XT) writes wrong stencil values when it copies
+    // between depth and stencil images with several levels, one command a level or not. Copies
+    // from and to a buffer are right.
+    constexpr VkImageAspectFlags both = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    if (device.GetDriverID() != VK_DRIVER_ID_AMD_PROPRIETARY || dst.AspectMask() != both ||
+        src.AspectMask() != both || dst.info.num_samples > 1 || src.info.num_samples > 1 ||
+        (dst.info.resources.levels <= 1 && src.info.resources.levels <= 1)) {
+        return false;
+    }
+    boost::container::small_vector<VkBufferImageCopy, 16> reads;
+    boost::container::small_vector<VkBufferImageCopy, 16> writes;
+    VkDeviceSize size = 0;
+    for (const VkImageCopy& copy : copies) {
+        const VkDeviceSize texels = VkDeviceSize{copy.extent.width} * copy.extent.height *
+                                    copy.extent.depth * copy.srcSubresource.layerCount;
+        for (const VkImageAspectFlags aspect :
+             {VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_ASPECT_STENCIL_BIT}) {
+            VkBufferImageCopy& read = reads.emplace_back(VkBufferImageCopy{
+                .bufferOffset = size,
+                .bufferRowLength = 0,
+                .bufferImageHeight = 0,
+                .imageSubresource = copy.srcSubresource,
+                .imageOffset = copy.srcOffset,
+                .imageExtent = copy.extent,
+            });
+            read.imageSubresource.aspectMask = aspect;
+            VkBufferImageCopy& write = writes.emplace_back(read);
+            write.imageSubresource = copy.dstSubresource;
+            write.imageSubresource.aspectMask = aspect;
+            write.imageOffset = copy.dstOffset;
+            // Depth takes 4 bytes a texel in a buffer, of D24S8 as of D32S8, and stencil 1.
+            size = Common::AlignUp(size + texels * (aspect == VK_IMAGE_ASPECT_DEPTH_BIT ? 4 : 1),
+                                   VkDeviceSize{16});
+        }
+    }
+    if (size == 0 || !FitsStagingPool(size)) {
+        return false;
+    }
+    const StagingBufferRef scratch = staging_buffer_pool.Request(size, MemoryUsage::DeviceLocal);
+    for (size_t i = 0; i < reads.size(); ++i) {
+        reads[i].bufferOffset += scratch.offset;
+        writes[i].bufferOffset += scratch.offset;
+    }
+    scheduler.RequestOutsideRenderPassOperationContext();
+    scheduler.Record([dst_image = dst.Handle(), src_image = src.Handle(), buffer = scratch.buffer,
+                      reads = std::move(reads),
+                      writes = std::move(writes)](vk::CommandBuffer cmdbuf) {
+        static constexpr VkMemoryBarrier before{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .pNext = nullptr,
+            .srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+        };
+        static constexpr VkMemoryBarrier between{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .pNext = nullptr,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+        };
+        static constexpr VkMemoryBarrier after{
+            .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .pNext = nullptr,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+        };
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               0, before);
+        cmdbuf.CopyImageToBuffer(src_image, VK_IMAGE_LAYOUT_GENERAL, buffer, reads);
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
+                               between);
+        cmdbuf.CopyBufferToImage(buffer, dst_image, VK_IMAGE_LAYOUT_GENERAL, writes);
+        cmdbuf.PipelineBarrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                               0, after);
+    });
+    return true;
+}
+
 void TextureCacheRuntime::CopyImage(Image& dst, Image& src,
                                     std::span<const VideoCommon::ImageCopy> copies) {
     if (ENABLE_MSAA_RESOLVE_CONSUME) {
@@ -2741,6 +2829,9 @@ void TextureCacheRuntime::CopyImage(Image& dst, Image& src,
     });
     const VkImage dst_image = dst.Handle();
     const VkImage src_image = src.Handle();
+    if (CopyDepthStencilLevels(dst, src, vk_copies)) {
+        return;
+    }
     scheduler.RequestOutsideRenderPassOperationContext();
     scheduler.Record([dst_image, src_image, aspect_mask, vk_copies](vk::CommandBuffer cmdbuf) {
         RangedBarrierRange dst_range;
@@ -4279,7 +4370,7 @@ void Image::ClearToZero(bool current) {
             .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
             .pNext = nullptr,
             .srcAccessMask = WRITE_ACCESS_FLAGS,
-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = FirstTransferWriteAccess(vk_aspect_mask),
             .oldLayout = was_initialized ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
             .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
