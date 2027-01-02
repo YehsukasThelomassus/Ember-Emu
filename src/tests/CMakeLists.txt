@@ -103,6 +103,8 @@ add_executable(tests
     video_core/pending_maps.cpp
     video_core/maxwell_fast_method.cpp
     video_core/split_write_tracker.cpp
+    video_core/fragment_barrier.cpp
+    video_core/pass_prelude.cpp
     video_core/pass_times.cpp
     video_core/unmapped_writer.cpp
     hid_core/sensor_info.cpp

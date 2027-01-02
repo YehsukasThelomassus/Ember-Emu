@@ -8709,7 +8709,8 @@ once, occlusion counting draws and first-time targets still wait. 0 = as 6.5. No
 Boot, default 0 = as Fritchii 6.5, 1 = on. A guest wait for idle inside a render pass whose draws wrote
 nothing but its attachments, with no query result waiting to be synced, keeps the pass open instead
 of ending it and recording a full barrier. The pass ends at the next draw that samples one of its
-attachments (the rule the fragment barrier already uses). Draws with storage writes or transform
+attachments, or that writes storage itself (the rule the fragment barrier already uses; the second part
+is Ember's: an earlier draw may still read what it overwrites). Draws with storage writes or transform
 feedback, and pending query syncs, take the full wait as before. Port of zortos293/Lichii 19fb883e5b
 (Augusto Almeida), where it is on by default. Off here until a comparison in a game shows a gain.
 
@@ -8840,6 +8841,15 @@ programs. `1`: a list draw (EDEN_NX2_LIST_DRAW, above) whose programs run that w
 more once a draw asked for more (log: "Mesh emulation: a list draw asked for ..."). `0`: the front reads the count back and waits for the
 GPU, as in Fritchii 6.5. The "Mesh emulation draws" line says how many were counted on the card; EDEN_NX2_LIST_DIAG=1 and
 EDEN_NX2_LIST_WAIT_TRACE=1 show lists taken and the waits that are left.
+
+### FRITCHII_MESH_BATCH
+
+Ember. Boot, default 0. Without VK_EXT_mesh_shader a mesh draw's programs run as compute dispatches, which cannot run inside a render
+pass: each such draw ends the pass, runs one to four dispatches with a wait after each, and the next draw begins the pass again. `1`: if
+the draw samples none of the open pass's targets, and no draw of the pass stored anything outside them, its dispatches run in front of
+that pass, which stays open; the dispatches of all such draws run together, step by step (src/video_core/renderer_vulkan/vk_pass_prelude.h).
+Passes end for other reasons too, so it does more with EDEN_NX2_PERF_ON=fragment_barrier and EDEN_NX2_DEFER_WFI=1. The log counts the
+draws grouped and why the others ran alone ("Mesh emulation: ... draws grouped before their render pass").
 
 ### FRITCHII_UNMAPPED_BLITS
 

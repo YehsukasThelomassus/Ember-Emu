@@ -2032,6 +2032,7 @@ void QueryCacheRuntime::PauseHostConditionalRendering() {
     if (impl->is_hcr_running) {
         impl->scheduler.Record(
             [](vk::CommandBuffer cmdbuf) { cmdbuf.EndConditionalRenderingEXT(); });
+        impl->scheduler.CloseBeforePass();
     }
     impl->is_hcr_running = false;
 }
@@ -2049,6 +2050,7 @@ void QueryCacheRuntime::ResumeHostConditionalRendering() {
         impl->scheduler.Record([hcr_setup = impl->hcr_setup](vk::CommandBuffer cmdbuf) {
             cmdbuf.BeginConditionalRenderingEXT(hcr_setup);
         });
+        impl->scheduler.CloseBeforePass();
     }
     impl->is_hcr_running = true;
 }

@@ -2720,8 +2720,10 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
         texture_cache.UpdateRenderTargets(false);
         const std::span<const VideoCommon::ImageViewInOut> view_span{views.data(), views.size()};
         texture_cache.CheckFeedbackLoop(view_span);
-        if (scheduler.HasFragmentBarrier() &&
-            (scheduler.RenderPassHasStores() || texture_cache.SamplesRenderTarget(view_span))) {
+        // Ember: a draw that stores ends it too (an earlier draw may still read those bytes).
+        if (scheduler.FragmentBarrierEndsPass(
+                writes_storage || key.state.xfb_enabled != 0,
+                [&] { return texture_cache.SamplesRenderTarget(view_span); })) {
             scheduler.RequestOutsideRenderPassOperationContext();
         }
     }
@@ -2739,6 +2741,10 @@ bool GraphicsPipeline::ConfigureImpl(bool is_indexed) {
         if (occl_flag_parent != nullptr) [[unlikely]] {
             occl_prepass_rescaling = rescaling.Data(); // FRITCHII_OCCL_FLAG pre-pass
             occl_prepass_render_area = render_area;
+        }
+        if (mesh_emulation) {
+            mesh_may_group = PassPrelude::Enabled() &&
+                             !texture_cache.SamplesRenderTarget({views.data(), views.size()});
         }
         configured = ConfigureDraw(rescaling, render_area);
     }
@@ -2841,8 +2847,8 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
     };
     if (mesh_emulation) {
         // The mesh program runs as a compute dispatch outside the render pass and writes the
-        // triangles the draw then reads; both use the descriptor set committed here.
-        scheduler.RequestOutsideRenderPassOperationContext();
+        // triangles the draw then reads; both use the descriptor set committed here. Alone it
+        // ends the pass; FRITCHII_MESH_BATCH runs it in front of the open one if it can.
         // A list draw: its workgroup count stays on the card (MeshListPass).
         MeshListPass* const list_pass = list_draw ? mesh_list_pass : nullptr;
         MeshListPass::Draw list{};
@@ -2870,11 +2876,6 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
                 mesh_emulation->max_primitives * mesh_emulation->primitive_vertices;
             list.constants.max_groups = device.GetMaxComputeWorkGroupCount()[0];
         }
-        if (!IsBuilt()) {
-            scheduler.Record([this](vk::CommandBuffer) {
-                build->Wait(!worker_only_build || HeldDrawsClaimBuilds(), HeldDrawsBoostBuilds());
-            });
-        }
         // EDEN_NX2_MESH_FIRST: the task (or mesh) compute shader adds the draw's first
         // workgroup index, as the native mesh path does.
         const bool push_draw_base{MeshFirstEnabled()};
@@ -2887,59 +2888,55 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         const bool no_words =
             list_pass != nullptr &&
             list.buffers[MeshListPass::Words].buffer == VK_NULL_HANDLE;
-        scheduler.Record([this, descriptor_data, groups = no_words ? 0U : mesh_groups,
-                          capacity = mesh_capacity,
-                          task_buffers = mesh_task_buffers,
-                          rescaling_data = rescaling.Data(), is_rescaling = texture_cache.IsRescaling(),
-                          uses_render_area = render_area.uses_render_area,
-                          render_area_data = render_area.words, push_draw_base, draw_base,
-                          list_pass, list](vk::CommandBuffer cmdbuf) {
-            mesh_descriptor_set = VK_NULL_HANDLE;
-            const bool has_task{mesh_emulation->has_task};
-            const bool ready{pipeline && mesh_compute_pipeline && !build->Failed() &&
-                             (!has_task || (task_compute_pipeline && distribution_pipeline))};
-            // Without its pipeline a list draw still keeps the front's copy of the words.
-            if (groups == 0 || (!ready && list_pass == nullptr)) {
-                return;
-            }
-            const auto memory_barrier = [&](VkAccessFlags src_access, VkAccessFlags dst_access,
-                                            VkPipelineStageFlags src_stages,
-                                            VkPipelineStageFlags dst_stages) {
-                const VkMemoryBarrier barrier{
-                    .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                    .pNext = nullptr,
-                    .srcAccessMask = src_access,
-                    .dstAccessMask = dst_access,
-                };
-                cmdbuf.PipelineBarrier(src_stages, dst_stages, 0, barrier);
-            };
-            // The scheduler orders earlier compute writes only before the next render pass
-            // (COMPUTE -> ALL_GRAPHICS); these dispatches run before it, and the programs read
-            // what the game's compute passes wrote (foliage instance lists, for one).
-            memory_barrier(VK_ACCESS_MEMORY_WRITE_BIT,
-                           VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
-                           vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-            // A list draw: the count from the card, as the first dispatch's arguments (and, with
-            // no task program to follow, the draw's).
+        using PassPrelude::Bit;
+        using Step = PassPrelude::Step;
+        u32 steps{};
+        if (mesh_groups != 0 && !no_words) {
+            steps = Bit(Step::Programs) | (list_pass != nullptr ? Bit(Step::Count) : 0U) |
+                    (mesh_emulation->has_task ? Bit(Step::Distribute) | Bit(Step::Meshes) : 0U);
+        }
+        // What the steps and the draw share, on the worker alone. Not in the pipeline: work of
+        // several draws with this pipeline can run before the first of them draws.
+        struct MeshRun {
+            VkDescriptorSet descriptor_set{};
             VkDescriptorSet list_set{};
-            if (list_pass != nullptr) {
-                list_set = list_pass->CommitSet(list);
-                list_pass->Record(cmdbuf, list_set, list, 0);
-                memory_barrier(VK_ACCESS_SHADER_WRITE_BIT,
-                               VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT |
-                                   VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_HOST_READ_BIT,
-                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
-                                   VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_HOST_BIT);
+            bool started{};
+            bool ready{};
+        };
+        const auto run{std::make_shared<MeshRun>()};
+        auto work = [this, run, descriptor_data, groups = mesh_groups, capacity = mesh_capacity,
+                     task_buffers = mesh_task_buffers, rescaling_data = rescaling.Data(),
+                     is_rescaling = texture_cache.IsRescaling(),
+                     uses_render_area = render_area.uses_render_area,
+                     render_area_data = render_area.words, push_draw_base, draw_base, list_pass,
+                     list, wait_for_build = !IsBuilt()](vk::CommandBuffer cmdbuf, Step step) {
+            const bool has_task{mesh_emulation->has_task};
+            if (!std::exchange(run->started, true)) {
+                if (wait_for_build) {
+                    build->Wait(!worker_only_build || HeldDrawsClaimBuilds(),
+                                HeldDrawsBoostBuilds());
+                }
+                run->ready = pipeline && mesh_compute_pipeline && !build->Failed() &&
+                             (!has_task || (task_compute_pipeline && distribution_pipeline));
+                if (list_pass != nullptr) {
+                    run->list_set = list_pass->CommitSet(list);
+                }
+                if (run->ready) {
+                    run->descriptor_set = descriptor_allocator.Commit();
+                    device.GetLogical().UpdateDescriptorSet(
+                        run->descriptor_set, *descriptor_update_template, descriptor_data);
+                }
             }
-            if (!ready) {
+            if (step == Step::Count) {
+                // A list draw: the count from the card, as the first dispatch's arguments (and,
+                // with no task program to follow, the draw's). Without its pipeline a list draw
+                // still keeps the front's copy of the words.
+                list_pass->Record(cmdbuf, run->list_set, list, 0);
                 return;
             }
-            const VkDescriptorSet descriptor_set{descriptor_allocator.Commit()};
-            device.GetLogical().UpdateDescriptorSet(descriptor_set, *descriptor_update_template,
-                                                    descriptor_data);
-            mesh_descriptor_set = descriptor_set;
+            if (!run->ready) {
+                return;
+            }
             // The task and mesh programs read the draw's push constants and descriptors.
             const auto bind_program_state = [&] {
                 constexpr VkShaderStageFlags push_stages{VK_SHADER_STAGE_ALL_GRAPHICS |
@@ -2960,93 +2957,117 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
                                          sizeof(draw_base), &draw_base);
                 }
                 cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline_layout, 0,
-                                          descriptor_set, nullptr);
+                                          run->descriptor_set, nullptr);
             };
-            if (!has_task) {
-                cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *mesh_compute_pipeline);
+            if (step == Step::Programs) {
+                // One task workgroup per draw group writes its payload (mesh workgroup count at
+                // word 1); without a task program, the mesh workgroups themselves.
+                cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE,
+                                    has_task ? *task_compute_pipeline : *mesh_compute_pipeline);
+                vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE,
+                                  has_task ? "mesh emulation: task" : "mesh emulation: mesh alone",
+                                  false);
                 bind_program_state();
                 if (list_pass != nullptr) {
-                    cmdbuf.DispatchIndirect(task_buffers[2].buffer, task_buffers[2].offset);
+                    cmdbuf.DispatchIndirect(
+                        task_buffers[2].buffer,
+                        task_buffers[2].offset +
+                            (has_task ? MeshListPass::ARGS_TASK_DISPATCH_OFFSET : 0U));
                 } else {
                     cmdbuf.Dispatch(groups, 1, 1);
                 }
-                memory_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                               VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);
                 return;
             }
-            // 1. One task workgroup per draw group writes its payload (mesh workgroup count at
-            //    word 1).
-            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *task_compute_pipeline);
-            bind_program_state();
-            if (list_pass != nullptr) {
-                cmdbuf.DispatchIndirect(task_buffers[2].buffer,
-                                        task_buffers[2].offset +
-                                            MeshListPass::ARGS_TASK_DISPATCH_OFFSET);
-            } else {
-                cmdbuf.Dispatch(groups, 1, 1);
+            if (step == Step::Meshes) {
+                // The mesh workgroups, as many as the tasks asked for (up to the arena's end).
+                cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *mesh_compute_pipeline);
+                vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, "mesh emulation: mesh", false);
+                bind_program_state();
+                cmdbuf.DispatchIndirect(task_buffers[2].buffer, task_buffers[2].offset);
+                return;
             }
-            memory_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-            // 2. Distribution: each task's first mesh workgroup, the draw's place in the output
-            //    arena, and the mesh dispatch and draw arguments.
+            // Distribution: each task's first mesh workgroup, the draw's place in the output
+            // arena, and the mesh dispatch and draw arguments.
             if (list_pass != nullptr) {
-                list_pass->Record(cmdbuf, list_set, list, 1);
-            } else {
-                const VkDescriptorSet distribution_set{distribution_allocator.Commit()};
-                std::array<VkDescriptorBufferInfo, 4> buffer_infos{};
-                std::array<VkWriteDescriptorSet, 4> writes{};
-                for (u32 binding = 0; binding < 4; ++binding) {
-                    buffer_infos[binding] = {
-                        .buffer = task_buffers[binding].buffer,
-                        .offset = task_buffers[binding].offset,
-                        .range = task_buffers[binding].size,
-                    };
-                    writes[binding] = {
-                        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                        .pNext = nullptr,
-                        .dstSet = distribution_set,
-                        .dstBinding = binding,
-                        .dstArrayElement = 0,
-                        .descriptorCount = 1,
-                        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                        .pImageInfo = nullptr,
-                        .pBufferInfo = &buffer_infos[binding],
-                        .pTexelBufferView = nullptr,
-                    };
-                }
-                device.GetLogical().UpdateDescriptorSets(writes, {});
-                const Shader::Backend::SPIRV::MeshEmulationDistributionConstants constants{
-                    .tasks = groups,
-                    .payload_words = mesh_emulation->payload_stride,
-                    .capacity_words = capacity,
-                    .block_words = mesh_emulation->block_words,
-                    .vertices_per_group =
-                        mesh_emulation->max_primitives * mesh_emulation->primitive_vertices,
-                    .max_groups = device.GetMaxComputeWorkGroupCount()[0],
+                list_pass->Record(cmdbuf, run->list_set, list, 1);
+                return;
+            }
+            const VkDescriptorSet distribution_set{distribution_allocator.Commit()};
+            std::array<VkDescriptorBufferInfo, 4> buffer_infos{};
+            std::array<VkWriteDescriptorSet, 4> writes{};
+            for (u32 binding = 0; binding < 4; ++binding) {
+                buffer_infos[binding] = {
+                    .buffer = task_buffers[binding].buffer,
+                    .offset = task_buffers[binding].offset,
+                    .range = task_buffers[binding].size,
                 };
-                cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_pipeline);
-                cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_layout, 0,
-                                          distribution_set, nullptr);
-                cmdbuf.PushConstants(*distribution_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                                     sizeof(constants), &constants);
-                cmdbuf.Dispatch(1, 1, 1);
+                writes[binding] = {
+                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                    .pNext = nullptr,
+                    .dstSet = distribution_set,
+                    .dstBinding = binding,
+                    .dstArrayElement = 0,
+                    .descriptorCount = 1,
+                    .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                    .pImageInfo = nullptr,
+                    .pBufferInfo = &buffer_infos[binding],
+                    .pTexelBufferView = nullptr,
+                };
             }
-            // The host reads the arena counter once the submission finishes.
-            memory_barrier(VK_ACCESS_SHADER_WRITE_BIT,
-                           VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT |
-                               VK_ACCESS_HOST_READ_BIT,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
-                               VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_HOST_BIT);
-            // 3. The mesh workgroups, as many as the tasks asked for (up to the arena's end).
-            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *mesh_compute_pipeline);
-            bind_program_state();
-            cmdbuf.DispatchIndirect(task_buffers[2].buffer, task_buffers[2].offset);
-            memory_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                           VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);
+            device.GetLogical().UpdateDescriptorSets(writes, {});
+            const Shader::Backend::SPIRV::MeshEmulationDistributionConstants constants{
+                .tasks = groups,
+                .payload_words = mesh_emulation->payload_stride,
+                .capacity_words = capacity,
+                .block_words = mesh_emulation->block_words,
+                .vertices_per_group =
+                    mesh_emulation->max_primitives * mesh_emulation->primitive_vertices,
+                .max_groups = device.GetMaxComputeWorkGroupCount()[0],
+            };
+            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_pipeline);
+            vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, "mesh emulation: distribute", false);
+            cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_layout, 0,
+                                      distribution_set, nullptr);
+            cmdbuf.PushConstants(*distribution_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                                 sizeof(constants), &constants);
+            cmdbuf.Dispatch(1, 1, 1);
+        };
+        if (steps != 0) {
+            using BeforePass = Scheduler::BeforePass;
+            static std::array<u64, static_cast<size_t>(BeforePass::Count) + 1> answers{};
+            bool grouped{};
+            if (PassPrelude::Enabled()) {
+                // The last entry: the draw samples an attachment of the pass.
+                size_t answer{answers.size() - 1};
+                if (std::exchange(mesh_may_group, false)) {
+                    const BeforePass result{scheduler.AddBeforePass(
+                        texture_cache.GetFramebuffer(), steps, PassPrelude::Batch::Work{work})};
+                    grouped = result == BeforePass::Added;
+                    answer = static_cast<size_t>(result);
+                }
+                if (++answers[answer]; answers[answer] % 20000 == 0) {
+                    LOG_INFO(Render_Vulkan,
+                             "Mesh emulation: {} draws grouped before their render pass, alone: {} "
+                             "with no pass open, {} after stores, {} after the pass went to the "
+                             "worker, {} that sample its targets",
+                             answers[0], answers[1], answers[2], answers[3], answers[4]);
+                }
+            }
+            if (!grouped) {
+                scheduler.RequestOutsideRenderPassOperationContext();
+                scheduler.Record([steps, work = std::move(work)](vk::CommandBuffer cmdbuf) {
+                    PassPrelude::Run(
+                        steps,
+                        [&](PassPrelude::Barrier barrier) {
+                            PassPrelude::RecordBarrier(cmdbuf, barrier);
+                        },
+                        [&](Step step) { work(cmdbuf, step); });
+                });
+            }
+        }
+        // For the draw, which the worker records after this (none: nothing ran).
+        scheduler.Record([this, run](vk::CommandBuffer) {
+            mesh_descriptor_set = run->descriptor_set;
         });
     }
     if (list_draw && !mesh_emulation) {

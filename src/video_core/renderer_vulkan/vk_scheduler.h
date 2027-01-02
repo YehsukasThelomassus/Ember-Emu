@@ -32,6 +32,7 @@
 #include "video_core/renderer_vulkan/fragment_barrier_state.h"
 #include "video_core/renderer_vulkan/vk_master_semaphore.h"
 #include "video_core/renderer_vulkan/vk_mem_stage_hook.h"
+#include "video_core/renderer_vulkan/vk_pass_prelude.h"
 #include "video_core/renderer_vulkan/vk_sim_gpu_slow.h"
 #include "video_core/renderer_vulkan/vk_pass_times.h"
 #include "video_core/renderer_vulkan/vk_submit_times.h"
@@ -132,12 +133,39 @@ public:
     void RequestOutsideRenderPassOperationContext(
         std::source_location location = std::source_location::current());
 
+    /// Why work could not run in front of the open render pass (AddBeforePass).
+    enum class BeforePass : u32 {
+        Added,
+        NoPass,    ///< no pass is open for the framebuffer: the work needs no new pass either
+        Stores,    ///< a draw of the pass stored something the work may read
+        Handed,    ///< the pass's begin is with the worker already
+        Count,
+    };
+    /// Ember (FRITCHII_MESH_BATCH): runs compute work in front of the open render pass, which stays
+    /// open. Only for work that samples none of the pass's attachments (the caller checks). The
+    /// first call makes the passes begun from then on take work.
+    [[nodiscard]] BeforePass AddBeforePass(const Framebuffer* framebuffer, u32 steps,
+                                           PassPrelude::Batch::Work&& work);
+
+    /// Work added later must not move in front of the open pass: a command that holds from here on
+    /// (conditional rendering) changes what it does.
+    void CloseBeforePass() noexcept {
+        pass_prelude.reset();
+    }
+
     void DeferFragmentBarrier() {
         fragment_barrier.Defer(state.renderpass != VK_NULL_HANDLE);
     }
 
     bool HasFragmentBarrier() const {
         return fragment_barrier.Pending();
+    }
+
+    /// FragmentBarrierState::EndsPass for the open render pass.
+    template <typename SamplesTarget>
+    bool FragmentBarrierEndsPass(bool draw_stores, SamplesTarget&& samples_target) const {
+        return fragment_barrier.EndsPass(render_pass_has_stores, draw_stores,
+                                         std::forward<SamplesTarget>(samples_target));
     }
 
     void NoteRenderPassStores() {
@@ -501,6 +529,9 @@ private:
     void BeginRenderPassImpl(const Framebuffer* framebuffer, VkRenderPass renderpass,
                              const VkClearValue* clear_values, u32 clear_value_count);
 
+    /// Whether RequestRenderpass(framebuffer) keeps the open pass.
+    [[nodiscard]] bool IsOpenPassOf(const Framebuffer* framebuffer) const;
+
     /// If a deferred clear is pending.
     void RealizeDeferredClear();
 
@@ -613,6 +644,11 @@ private:
     vk::CommandBuffer current_upload_cmdbuf;
 
     DeferredClear deferred_clear;
+
+    /// AddBeforePass: the work in front of the open pass, while its begin is in this thread's
+    /// chunk; null after that, and with no pass open.
+    std::shared_ptr<PassPrelude::Batch> pass_prelude;
+    bool pass_preludes{}; ///< passes take work in front of them
 
     std::unique_ptr<CommandChunk> chunk;
     std::function<void()> on_submit;

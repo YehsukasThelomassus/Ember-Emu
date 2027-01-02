@@ -64,7 +64,7 @@ void main() {
         }
         // The most any draw of the submission asked for: the host makes later buffers hold it.
         const uint most = has_task != 0 ? 1 : 2;
-        counter[most] = max(counter[most], asked);
+        atomicMax(counter[most], asked);
         args[ARGS_TASKS] = count;
         args[ARGS_TASK_DISPATCH + 0] = count;
         args[ARGS_TASK_DISPATCH + 1] = 1;
@@ -83,8 +83,8 @@ void main() {
         total += payload[task * payload_words + 1];
     }
     // Keeps counting past the arena's end: the host sees what the submission needed.
-    const uint base = counter[0];
-    counter[0] = base + total * block_words;
+    // Atomic: the draws in front of one render pass take their places at the same time.
+    const uint base = atomicAdd(counter[0], total * block_words);
     const uint room = base < capacity_words ? capacity_words - base : 0;
     args[ARGS_REQUESTED] = total;
     args[ARGS_BASE] = base;

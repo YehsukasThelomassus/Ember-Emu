@@ -269,6 +269,10 @@ TEST_CASE("Mesh fallback distribution pass binds its buffers and constants",
                inst.operands.size() == 1 + sizeof(SPIRV::MeshEmulationDistributionConstants) / 4;
     })};
     REQUIRE(has_constants);
+    // Draws in front of one render pass take their place in the arena at the same time.
+    REQUIRE(std::ranges::count_if(instructions, [](const Instruction& inst) {
+                return inst.op == spv::Op::OpAtomicIAdd;
+            }) == 1);
 }
 
 TEST_CASE("Mesh fallback reserves auxiliary storage buffers in the descriptor set limit",

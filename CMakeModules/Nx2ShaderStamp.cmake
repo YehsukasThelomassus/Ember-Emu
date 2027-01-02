@@ -56,7 +56,7 @@ set(KnownStamps "143b6220486fb09b;3dc8b3ea00f9b392")
 # Ember 1.0 (the fifth pair): vk_graphics_pipeline.cpp and .h. A list draw of an emulated task/mesh pipeline takes its
 # workgroup count on the card (MeshListPass, a small program of its own in host_shaders): what is recorded for the
 # draw changed. No guest shader, key or create info changed: the pipelines are the same.
-set(SameAsReleased "096d887be421a8e2=143b6220486fb09b;6f72127d45416a88=3dc8b3ea00f9b392;b5c5872d73c7b2f5=143b6220486fb09b;38ac598e3ce14246=3dc8b3ea00f9b392;8d53a706d6a35da8=143b6220486fb09b;d00a48d2b9b3e4f0=3dc8b3ea00f9b392;5334218565a5bff9=143b6220486fb09b;af1f57f3091b9055=3dc8b3ea00f9b392;6481e9558329f700=143b6220486fb09b;30010d2c8d0abda8=3dc8b3ea00f9b392")
+set(SameAsReleased "096d887be421a8e2=143b6220486fb09b;6f72127d45416a88=3dc8b3ea00f9b392;b5c5872d73c7b2f5=143b6220486fb09b;38ac598e3ce14246=3dc8b3ea00f9b392;8d53a706d6a35da8=143b6220486fb09b;d00a48d2b9b3e4f0=3dc8b3ea00f9b392;5334218565a5bff9=143b6220486fb09b;af1f57f3091b9055=3dc8b3ea00f9b392;6481e9558329f700=143b6220486fb09b;30010d2c8d0abda8=3dc8b3ea00f9b392;8637ad716e734a3a=143b6220486fb09b;5ed78372b7d59b62=3dc8b3ea00f9b392")
 
 # The SHA-256 of a file as if its FRITCHII_STAMP_SKIP blocks weren't there, line endings as in the
 # file. file(READ) gives LF line endings on every platform, so CRLF goes back on before hashing.

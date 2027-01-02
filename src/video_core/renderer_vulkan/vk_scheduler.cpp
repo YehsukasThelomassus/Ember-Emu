@@ -411,6 +411,8 @@ void Scheduler::DispatchWork() {
         {
             std::scoped_lock ql{queue_mutex};
             work_queue.push(std::move(chunk));
+            // The worker runs what is in front of the open pass from here on.
+            pass_prelude.reset();
             // Only written under queue_mutex: a plain increment, no locked add.
             dispatch_serial.store(dispatch_serial.load(std::memory_order_relaxed) + 1,
                                   std::memory_order_release);
@@ -547,6 +549,19 @@ void Scheduler::BeginRenderPassImpl(const Framebuffer* framebuffer, VkRenderPass
     for (u32 i = 0; i < clear_value_count && i < values.size(); ++i) {
         values[i] = clear_values[i];
     }
+    pass_prelude.reset();
+    if (pass_preludes) {
+        auto batch = std::make_shared<PassPrelude::Batch>();
+        Record([batch](vk::CommandBuffer cmdbuf) {
+            batch->Run(cmdbuf, [cmdbuf](PassPrelude::Barrier barrier) {
+                PassPrelude::RecordBarrier(cmdbuf, barrier);
+            });
+        });
+        // Its programs push constants of their own: the pass's first draw pushes all of its again.
+        state.rescaling_defined = false;
+        // (If the next command hands the chunk over, this pass takes none: DispatchWork.)
+        pass_prelude = std::move(batch);
+    }
     const bool after_compute = std::exchange(compute_writes_pending, false);
     Record([renderpass, framebuffer_handle, render_area, values, clear_value_count,
             after_compute](vk::CommandBuffer cmdbuf) {
@@ -658,16 +673,7 @@ void Scheduler::RequestRenderpass(const Framebuffer* framebuffer, std::source_lo
         RealizeDeferredClear();
         return;
     }
-    const VkRenderPass renderpass = framebuffer->RenderPass();
-    const VkFramebuffer framebuffer_handle = framebuffer->Handle();
-    const VkExtent2D render_area = framebuffer->RenderArea();
-    // A deferred clear's pass serves the draws after its first one too: ending it there and
-    // beginning the framebuffer's own pass stored the attachments only to load them back (about
-    // 9 render passes a frame in Ocarina of Time, at GraphicsPipeline::ConfigureDraw).
-    if (state.renderpass != VK_NULL_HANDLE &&
-        (renderpass == state.renderpass || state.clear_variant) &&
-        framebuffer_handle == state.framebuffer && render_area.width == state.render_area.width &&
-        render_area.height == state.render_area.height) {
+    if (IsOpenPassOf(framebuffer)) {
         return;
     }
     if (state.renderpass) {
@@ -675,7 +681,37 @@ void Scheduler::RequestRenderpass(const Framebuffer* framebuffer, std::source_lo
     }
     // Ends any active pass and realizes a deferred clear
     EndRenderPass();
-    BeginRenderPassImpl(framebuffer, renderpass, nullptr, 0);
+    BeginRenderPassImpl(framebuffer, framebuffer->RenderPass(), nullptr, 0);
+}
+
+bool Scheduler::IsOpenPassOf(const Framebuffer* framebuffer) const {
+    const VkExtent2D render_area = framebuffer->RenderArea();
+    // A deferred clear's pass serves the draws after its first one too: ending it there and
+    // beginning the framebuffer's own pass stored the attachments only to load them back (about
+    // 9 render passes a frame in Ocarina of Time, at GraphicsPipeline::ConfigureDraw).
+    return state.renderpass != VK_NULL_HANDLE &&
+           (framebuffer->RenderPass() == state.renderpass || state.clear_variant) &&
+           framebuffer->Handle() == state.framebuffer &&
+           render_area.width == state.render_area.width &&
+           render_area.height == state.render_area.height;
+}
+
+Scheduler::BeforePass Scheduler::AddBeforePass(const Framebuffer* framebuffer, u32 steps,
+                                               PassPrelude::Batch::Work&& work) {
+    pass_preludes = true;
+    if (deferred_clear.framebuffer != nullptr || !IsOpenPassOf(framebuffer)) {
+        return BeforePass::NoPass;
+    }
+    if (render_pass_has_stores) {
+        return BeforePass::Stores;
+    }
+    if (!pass_prelude) {
+        return BeforePass::Handed;
+    }
+    pass_prelude->Add(steps, std::move(work));
+    // Recorded work, if in a command that is there already.
+    ++record_serial;
+    return BeforePass::Added;
 }
 
 void Scheduler::RequestOutsideRenderPassOperationContext(std::source_location location) {
@@ -1397,6 +1433,7 @@ void Scheduler::EndRenderPass()
         ++recording_epoch;
         fragment_barrier.Reset();
         render_pass_has_stores = false;
+        pass_prelude.reset();
 
         if (query_cache) {
             query_cache->CounterClose(VideoCommon::QueryType::StreamingByteCount);

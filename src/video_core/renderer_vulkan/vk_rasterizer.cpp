@@ -8900,8 +8900,8 @@ void RasterizerVulkan::WaitForIdle() {
     }
     // EDEN_NX2_DEFER_WFI (boot, default 0; port of zortos293/Lichii 19fb883e5b by Augusto Almeida):
     // in a render pass whose draws stored nothing outside its attachments, with no query result to
-    // sync, the pass stays open. The next draw that samples one of its attachments, or follows a
-    // draw that stores, ends it (Configure's HasFragmentBarrier test), and EndRenderPass has the
+    // sync, the pass stays open. The next draw that samples one of its attachments, follows a
+    // draw that stores, or stores itself, ends it (Configure's FragmentBarrierEndsPass), and EndRenderPass has the
     // attachments' barriers. Without it, every wait for idle ends the pass. Off until an in-game
     // comparison shows a gain and no flicker: it changes synchronization.
     static const bool defer_clean_wfi = [] {

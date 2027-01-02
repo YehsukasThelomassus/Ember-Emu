@@ -134,6 +134,7 @@ void MeshListPass::Record(vk::CommandBuffer cmdbuf, VkDescriptorSet set, const D
     Constants constants = draw.constants;
     constants.step = step;
     cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline);
+    vk::NoteBoundPass(VK_PIPELINE_BIND_POINT_COMPUTE, "mesh emulation: list", false);
     cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *layout, 0, set, nullptr);
     cmdbuf.PushConstants(*layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
     cmdbuf.Dispatch(1, 1, 1);
