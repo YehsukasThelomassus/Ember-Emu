@@ -21,16 +21,21 @@ Time*, adds a small set of reviewed fixes, and builds the result for one kind of
 
 - **Mouse and keyboard, built in.** In *Ocarina of Time* 2.0.0 the mouse turns the game's own camera and aims, as in a PC
   game: raw movement, 14 speeds, optional acceleration. A ready-made key layout is one click away, and so are your old
-  bindings. Controllers keep working. It is off until you turn it on: **Tools > Mouse and Keyboard**, or in Auto Setup.
+  bindings. It is off until you turn it on: **Tools > Mouse and Keyboard**, or in Auto Setup.
+- **Your controller, whichever it is.** Xbox, DualShock 4 and DualSense, Switch Pro Controller and Joy-Con, Switch 2 Pro
+  Controller and Joy-Con 2, and anything else SDL knows. Motion aiming where the controller has a gyro, haptics and trigger
+  rumble on the DualSense, and a controller that drops out comes back to the same player. Most of this is Lichii's work;
+  [what we tested](docs/ember/CONTROLLERS.md).
 - **Settings that take care of themselves.** On the first start, *Auto Setup* looks at your PC and offers Recommended, Best
-  picture or Highest frame rate. Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran,
-  with one-click undo. It changes nothing by itself unless you allow it.
+  picture or Highest frame rate. It also reads what AMD Software is set to, globally and for Ember, warns about combinations
+  that cost smoothness, says what to set instead, and looks again when you are done. It never changes AMD Software itself.
+  Later, *Adaptive Tuning* can suggest a better picture size from how the game really ran, with one-click undo.
 - **Performance numbers you can trust.** Only real play counts: menus, pauses, loading screens and a game left alone are
   left out. The 1% low comes from single frames, not from averages. *Performance Report* shows your last sessions and
   compares two of them. Where the cause isn't clear, it says so. Everything stays on your PC.
-- **Settings that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't leave
-  half a file, and copies from another emulator only when you ask. *Settings History* keeps a copy at every change and
-  says what changed. Saves are not part of it.
+- **Settings and saves that don't get lost.** Ember has its own folder, saves its settings in one step so that a crash can't
+  leave half a file, and copies from another emulator only when you ask. *Settings History* keeps a copy at every change and
+  says what changed. *Earlier Saves* copies a game's saves when you start and close it, and puts one back when you ask.
 
 How that compares with Fritchii 6.5 and Lichii, with sources: [COMPARISON.md](docs/ember/COMPARISON.md). The performance
 overlay and the first form of the settings backups come from Fritchii.

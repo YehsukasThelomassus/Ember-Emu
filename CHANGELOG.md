@@ -64,8 +64,8 @@ with AVX2.
 - Preparing shaders uses no more threads than the PC has GB of memory.
 - **Auto Setup reads AMD Software:** the global settings and those of Ember's own entry. It takes them into account, warns about
   choices that cost smoothness, such as two frame limits at once, says what to set instead, and checks again when you are done.
-- **Controllers:** Switch 2 Pro Controller and Joy-Con 2 over Bluetooth and the Pro Controller over USB, haptics and trigger
-  rumble on the DualSense, and a controller that leaves and comes back keeps its player. All of it from Lichii's work. Tested
+- **Controllers:** Switch 2 Pro Controller over Bluetooth and USB, Joy-Con 2 over USB or through JoyCon2Link, haptics on the
+  DualSense, trigger rumble, and a controller that leaves and comes back keeps its player. All of it from Lichii's work. Tested
   with simulated controllers only.
 - Depth images with stencil keep their exact values when a game reads or writes them from the processor. AMD's driver treats
   them in a special way for emulators of this family, and then the values were wrong.
