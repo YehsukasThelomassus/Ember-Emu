@@ -160,6 +160,7 @@ add_library(video_core STATIC
     nx2_ghost_pools.h
     nx2_precompile.cpp
     nx2_precompile.h
+    nx2_first_list.h
     nx2_predict.cpp
     nx2_predict.h
     nx2_recipe.cpp

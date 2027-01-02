@@ -8,7 +8,7 @@
 #include <QPushButton>
 
 #include "common/logging.h"
-#include "video_core/nx2_predict.h"
+#include "video_core/nx2_first_list.h"
 
 namespace EmberPrepare {
 
