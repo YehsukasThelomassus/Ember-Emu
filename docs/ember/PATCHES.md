@@ -141,6 +141,16 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   Measured the same way: no clear difference in frame rate, lows or stutters. Processor time per frame was 71.2 ms with it and 72.2 ms
   without (0.0 to 2.8 %).
 
+- Mesh draws on Radeon run together (`vk_pass_prelude.h`). There, a mesh draw's programs run as compute work, which can't happen inside
+  a render pass. So each of about 44 such draws a frame ended the pass, ran up to four steps with a wait after each, and began the
+  pass again. Now the steps of all draws of a pass run in front of it, with one wait per step. In the place we test in, 79 % of the
+  draws can. A draw that reads what the pass has drawn, or writes buffers, stays where it was. Lichii
+  [#2492](https://github.com/zortos293/Lichii/pull/2492) by danieljesus had the idea of moving this work first, for Apple's graphics;
+  the rule about writes is from there. `FRITCHII_MESH_BATCH=0` turns it off.
+  Measured on and off in the same build, four pairs of 45 seconds without a frame limit: 117.7 against 114.7 frames per second
+  (95 % interval of the difference: +2.0 to +3.4 %), 2.1 % less processor time per frame (0.1 to 4.1 %). The card had about 7 % less
+  to do (736 to 683 ms per second, one run each). Lows and stutters: no clear difference. Neighbouring frames differ a little more,
+  1.2 against 1.1 ms. Brightness, colours, detail and sudden jumps of the picture were the same, by numbers.
 - Linux (`.github/workflows/ember-linux.yml`, `tools/ember/package-linux.sh`): an AppImage and a `.tar.gz`, built and tested by GitHub.
   Asked to end (SIGTERM), Ember closes without a question. The update check opens the release page there. [What was tested](LINUX.md).
 - Joy-Con driver: two places that read memory in a way C++ doesn't define, a copy of nothing from a null pointer and motion samples

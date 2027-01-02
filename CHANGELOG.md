@@ -75,6 +75,8 @@ with AVX2.
 - Depth images with stencil keep their exact values when a game reads or writes them from the processor. AMD's driver treats
   them in a special way for emulators of this family, and then the values were wrong.
 - Sound: after a hitch the sound queue fills up again, so later slow frames are less likely to crackle.
+- Radeon: the many small mesh draws of Ocarina of Time no longer interrupt the picture one by one. About 2.7 % more frames per second in
+  the place we test in, and less work for the card.
 - FSR 3.1.6, and no stall when the picture size changes while playing.
 - Many rare faults fixed, most of them by Lichii's authors: crashes and hangs while closing or loading, wrong results in the
   processor emulation, and writes out of bounds in the sound renderer.

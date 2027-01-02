@@ -8844,9 +8844,9 @@ EDEN_NX2_LIST_WAIT_TRACE=1 show lists taken and the waits that are left.
 
 ### FRITCHII_MESH_BATCH
 
-Ember. Boot, default 0. Without VK_EXT_mesh_shader a mesh draw's programs run as compute dispatches, which cannot run inside a render
+Ember. Boot, default 1. Without VK_EXT_mesh_shader a mesh draw's programs run as compute dispatches, which cannot run inside a render
 pass: each such draw ends the pass, runs one to four dispatches with a wait after each, and the next draw begins the pass again. `1`: if
-the draw samples none of the open pass's targets, and no draw of the pass stored anything outside them, its dispatches run in front of
+the draw samples none of the open pass's targets, writes no buffers itself, and no draw of the pass stored anything outside them, its dispatches run in front of
 that pass, which stays open; the dispatches of all such draws run together, step by step (src/video_core/renderer_vulkan/vk_pass_prelude.h).
 Passes end for other reasons too, so it does more with EDEN_NX2_PERF_ON=fragment_barrier and EDEN_NX2_DEFER_WFI=1. The log counts the
 draws grouped and why the others ran alone ("Mesh emulation: ... draws grouped before their render pass").

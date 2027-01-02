@@ -11,7 +11,7 @@ namespace Vulkan::PassPrelude {
 bool Enabled() {
     static const bool enabled = [] {
         const char* const value = std::getenv("FRITCHII_MESH_BATCH");
-        const bool on = value != nullptr && value[0] != '\0' && value[0] != '0';
+        const bool on = value == nullptr || value[0] != '0';
         LOG_INFO(Render_Vulkan, "Mesh emulation: draws of a render pass are {} (FRITCHII_MESH_BATCH)",
                  on ? "grouped before it" : "run one by one");
         return on;
