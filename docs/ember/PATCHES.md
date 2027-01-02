@@ -44,6 +44,7 @@ measurement in a game is the whole of `1fdb2edf55` against 6.5 ([RESULTS.md](RES
 | State writes kept for a method that never comes have a limit | [Lichii #4500](https://github.com/zortos293/Lichii/pull/4500), zortos293 | Memory that grew without end in some games | Unit test | The base is a Lichii that has it |
 | A refused acquire, present or new swapchain only costs the picture | The idea and the list of answers: [Lichii #4477](https://github.com/zortos293/Lichii/pull/4477), zortos293 | A monitor that is switched, unplugged or off must not end the game | Unit test of the decisions. Not tried with a real monitor yet | as above |
 | A submit refused for memory is tried once more | [Lichii #4479](https://github.com/zortos293/Lichii/pull/4479), zortos293 | Work that is done gives the driver memory back | Code review, nobody has seen it happen in Ember | as above |
+| Image transitions are ordered against what follows them | [Lichii #3783](https://github.com/zortos293/Lichii/pull/3783), danieljesus | After a copy, nothing made the next draw wait for the source image | Code review and the unit tests. Nobody has seen a wrong picture from it | The base is a Lichii that has it |
 | Word lists, 32-bit privileged instructions, suspended delivery tasks | Lichii [#4475](https://github.com/zortos293/Lichii/pull/4475), [#4476](https://github.com/zortos293/Lichii/pull/4476), [#4501](https://github.com/zortos293/Lichii/pull/4501), zortos293 | Other games and the HOME Menu | Lichii's unit tests | as above |
 | Windows PGO profile | [Lichii](PROFILE.md), zortos293 | Optimizes the code both projects share | The match is printed by every build | A profile trained on Ember replaces it |
 
@@ -125,7 +126,8 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   these formats hold floats, and copies to and from buffers carry those floats where the specification wants 24-bit numbers.
   - 6.5 and Lichii use that name, and so does Ember: it stays, because its other effects inside the driver are unknown. So Ember
     treats such an image as what it is, and converts on the GPU in both directions. All 2^24 values come back unchanged.
-  - `FRITCHII_VK_APP_NAME` starts Ember under another name, to measure what the profile does.
+  - `FRITCHII_VK_APP_NAME` starts Ember under another name, to measure what the profile does. Measured, four pairs: no clear
+    difference in anything. The first start under the new name took twice as long, so the name stays.
 - Auto Setup reads AMD Software's settings, global and for Ember, through AMD's own interfaces (ADLX and the driver's library). It uses
   them for its choice, says which ones cost frame rate or smoothness and what to set instead, and looks again after the change.
   Ember never changes a setting of AMD Software, and nothing it reads leaves the PC.

@@ -96,6 +96,7 @@
 <section aria-labelledby="changes">
   <h2 id="changes">What changed, and what we know</h2>
   <ul class="cards">
+    <li><h3>Smoother camera turns</h3><p>Large images on their way back to the game's memory no longer land all in one frame. In our test place the 0.1% low rose from 52 to 67 frames per second, and stutters fell from 3.9 to 1.0 a minute.</p><p class="proof">Measured: the same Ember with this on and off, four passes each, one place in Ocarina of Time. Ryzen 7 5700X3D, Radeon RX 6950 XT. The average frame rate stayed the same.</p></li>
     <li><h3>Less work in the processor emulation</h3><p>Two common estimate instructions take a short path: 8.6 to 2.7&nbsp;ns and 7.2 to 3.5&nbsp;ns per call.</p><p class="proof">Measured in a synthetic test on a Ryzen 7 5700X3D, with identical results for 18.4 billion inputs. Not measured in games.</p></li>
     <li><h3>Fewer graphics card barriers</h3><p>Games that copy command lists on the graphics card now wait once per batch, not once per copy.</p><p class="proof">Reviewed. In use in Lichii since December 2026. Not measured on AMD.</p></li>
     <li><h3>Closing works</h3><p>Closing a game while its shaders are being prepared could hang for good. And switching the monitor off could end the game. Both are fixed.</p><p class="proof">Both faults were found and explained on a Radeon RX 6950 XT. The fixes for the hang come from Lichii.</p></li>

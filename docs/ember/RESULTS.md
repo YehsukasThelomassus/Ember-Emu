@@ -66,6 +66,7 @@ On by default. A second change was part of this test, but by the program's own c
 ## No clear difference
 
 - The upscaler in groups of 64 (`FRITCHII_UPSCALE_WAVE=64`). One pass of the other side was uneven (108 to 117 frames per second).
+- Another program name for AMD's driver (`FRITCHII_VK_APP_NAME=Ember`), which has a hidden profile for "yuzu Emulator".
 
 ## What the game's visibility tests cost
 

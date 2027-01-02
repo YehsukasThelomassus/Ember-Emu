@@ -90,6 +90,11 @@ preliminary: one easy place in *Ocarina of Time*, on one PC that was not quiet, 
 Ember stutters less is not settled. [Every pass, the method and the weak points](docs/ember/RESULTS.md). If you compare the two
 yourself, please [tell us](../../issues/new/choose), whatever comes out.
 
+**Fewer long frames when the camera turns.** Large images on their way back to the game's memory used to land all in one frame. Ember
+spreads them out. The same build with this on and off, four passes each in the same place: the **0.1 % low rose from 52 to 67 frames
+per second** (+28 %, 95 % interval +14 to +44 %), the 1 % low from 77.5 to 81.9, and stutters fell from 3.9 to 1.0 a minute. The
+average stayed the same. [All passes](docs/ember/RESULTS.md#embers-own-changes-switched-on-and-off).
+
 **One thing is worse for now:** Fritchii ships recipes that prepare many shaders ahead, from the first start. They belong to
 Frizti and may not be used in other builds. Ember makes a list of its own on your PC, from your copy of the game and what you have
 played, so expect more stutter in the first session. How close the list comes to Fritchii's is not measured yet.
