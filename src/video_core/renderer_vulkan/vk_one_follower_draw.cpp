@@ -979,10 +979,12 @@ bool OneFollowerDraw::FillAndPush(Maxwell3D& engine, bool is_indexed, u64 seq, b
         }
         // UNLEND's Mesh bit covers native task/mesh pipelines only (RouteDraw tests the device;
         // this is the pipeline's own word for it).
-        // FRITCHII_ONEF_MESH_EMU: emulated mesh pipelines are posted too (not list draws). A
+        // FRITCHII_ONEF_MESH_EMU: emulated mesh pipelines are posted too (list draws when the
+        // count stays on the card, MeshListPass). A
         // mesh pipeline whose emulation was refused (no VkPipeline: R drops the draw) stays lent,
         // as before, so the skip counters keep their meaning.
-        if (pipeline->IsEmulatedMesh() ? (list || !OneF::EmulatedMeshPostable())
+        if (pipeline->IsEmulatedMesh() ? ((list && rasterizer.mesh_list_pass == nullptr) ||
+                                          !OneF::EmulatedMeshPostable())
                                        : (pipeline->IsMeshPipeline() &&
                                           !rasterizer.device.IsExtMeshShaderSupported()))
             [[unlikely]] {

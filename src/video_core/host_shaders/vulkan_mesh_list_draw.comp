@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: Copyright 2027 Ember
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#version 450
+
+// Task/mesh draws without VK_EXT_mesh_shader whose workgroup count the guest's GPU work wrote
+// (vk_mesh_list_pass.h). One invocation, run twice for a draw with a task program:
+// STEP_COUNT before the guest's programs: the count, clamped to what the draw's buffers hold, as
+//   the arguments of the first dispatch.
+// STEP_DISTRIBUTE between the task and the mesh program: each task's first mesh workgroup, the
+//   draw's place in the output arena, and the arguments of the mesh dispatch and the draw. The
+//   same work as Shader::Backend::SPIRV::EmitMeshEmulationDistribution, for a count on the card.
+
+layout(local_size_x = 1) in;
+
+layout(std430, set = 0, binding = 0) readonly buffer Payload { uint payload[]; };
+layout(std430, set = 0, binding = 1) writeonly buffer Offsets { uint offsets[]; };
+layout(std430, set = 0, binding = 2) buffer Arguments { uint args[]; };
+layout(std430, set = 0, binding = 3) buffer Counter { uint counter[]; };
+layout(std430, set = 0, binding = 4) readonly buffer Words { uint words[]; };
+layout(std430, set = 0, binding = 5) writeonly buffer Keep { uint keep[]; };
+
+layout(push_constant) uniform Constants {
+    uint step_index;
+    uint has_task;
+    uint word_index;
+    uint keep_index;
+    uint max_count;
+    uint payload_words;
+    uint capacity_words;
+    uint block_words;
+    uint vertices_per_group;
+    uint max_groups;
+};
+
+const uint STEP_COUNT = 0;
+const uint NO_KEEP = 0xFFFFFFFFu;
+
+// Words of the arguments (emit_spirv.h, MESH_EMULATION_ARGS_*), then the task dispatch's own.
+const uint ARGS_DISPATCH = 0;
+const uint ARGS_REQUESTED = 3;
+const uint ARGS_DRAW = 4;
+const uint ARGS_BASE = 8;
+const uint ARGS_TASKS = 9;
+const uint ARGS_TASK_DISPATCH = 12;
+
+void WriteDraw(uint groups) {
+    args[ARGS_DISPATCH + 0] = groups;
+    args[ARGS_DISPATCH + 1] = 1;
+    args[ARGS_DISPATCH + 2] = 1;
+    args[ARGS_DRAW + 0] = groups * vertices_per_group;
+    args[ARGS_DRAW + 1] = 1;
+    args[ARGS_DRAW + 2] = 0;
+    args[ARGS_DRAW + 3] = 0;
+}
+
+void main() {
+    if (step_index == STEP_COUNT) {
+        const uint asked = words[word_index];
+        const uint count = min(asked, max_count);
+        if (keep_index != NO_KEEP) {
+            keep[keep_index] = asked;
+            keep[keep_index + 1] = words[word_index + 1];
+        }
+        // The most any draw of the submission asked for: the host makes later buffers hold it.
+        const uint most = has_task != 0 ? 1 : 2;
+        counter[most] = max(counter[most], asked);
+        args[ARGS_TASKS] = count;
+        args[ARGS_TASK_DISPATCH + 0] = count;
+        args[ARGS_TASK_DISPATCH + 1] = 1;
+        args[ARGS_TASK_DISPATCH + 2] = 1;
+        if (has_task == 0) {
+            args[ARGS_REQUESTED] = asked;
+            args[ARGS_BASE] = 0;
+            WriteDraw(count);
+        }
+        return;
+    }
+    const uint tasks = args[ARGS_TASKS];
+    uint total = 0;
+    for (uint task = 0; task < tasks; ++task) {
+        offsets[task] = total;
+        total += payload[task * payload_words + 1];
+    }
+    // Keeps counting past the arena's end: the host sees what the submission needed.
+    const uint base = counter[0];
+    counter[0] = base + total * block_words;
+    const uint room = base < capacity_words ? capacity_words - base : 0;
+    args[ARGS_REQUESTED] = total;
+    args[ARGS_BASE] = base;
+    WriteDraw(min(min(total, room / block_words), max_groups));
+}

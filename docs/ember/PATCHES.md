@@ -126,8 +126,11 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   them for its choice, says which ones cost frame rate or smoothness and what to set instead, and looks again after the change.
   Ember never changes a setting of AMD Software, and nothing it reads leaves the PC.
 - Mouse and keyboard play on Linux (`ember_mouse_desktop_x11.cpp`): the same play loop over X11, for X11 desktops, XWayland and Steam's
-  gaming mode. `ember_mouse_x11_tests` is there to check it against a
-  real X server with simulated input; it has not passed yet. Not yet played.
+  gaming mode. `ember_mouse_x11_tests` passes against a real X server with simulated input. Not yet played.
+- List draws on Radeon (`vk_mesh_list_pass.h`). Ocarina of Time culls its objects on the graphics card and writes each one's size into a
+  command list. Fritchii feeds that number straight into the draw, but only with native mesh shaders, which are off on Radeon because
+  they hang the driver. So there the emulator waited for the card to read the number back, for every such draw. Now a small program on
+  the card passes it on. Tested on the RX 6950 XT with made-up counts. `FRITCHII_LIST_DRAW_EMULATED=0` turns it off.
 
 ## Credit that must stay
 

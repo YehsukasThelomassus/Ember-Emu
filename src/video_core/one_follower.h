@@ -115,7 +115,7 @@ enum class LentReason : u8 {
     Transient,       ///< state R's view cannot carry yet (channel switch pending, view not seeded)
     /// Its kind's bit is in the mask but this draw needs what R's path cannot do: a list draw
     /// whose two words are read on the CPU (ListDrawReadsBack), an emulated mesh draw (the
-    /// staging pool and the mesh arenas).
+    /// staging pool and the mesh arenas; list draws with FRITCHII_LIST_DRAW_EMULATED=0).
     NoPath,
     Count,
 };

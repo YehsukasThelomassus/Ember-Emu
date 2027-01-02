@@ -2818,10 +2818,58 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
         }
     }
 
+    // List draws (nx2_list_draw.h): the buffer that holds the draw's two words.
+    const bool list_draw = buffer_cache.runtime.Player().ListDrawArgsRequested();
+    const auto list_words = [this]() -> std::pair<VkBuffer, VkDeviceSize> {
+        using Link = VideoCommon::MemoryStageLink;
+        MemStage& seam = buffer_cache.runtime.Seam();
+        const MemStage::DrawPacket* const ring_packet =
+            seam.HeldFromRing() ? seam.HeldDraw() : nullptr;
+        if (ring_packet != nullptr && (ring_packet->flags & MemStage::ListArgs) != 0) {
+            // FRITCHII_MEMSTAGE_LIST_DRAWS: GPUMem's fill bound the two words and took their
+            // buffer and offset where this call took them (GetDrawIndirectBuffer after the
+            // geometry section), at the same position in the stream.
+            Link::Get().NoteListDrawn();
+            return {ring_packet->indirect.buffer, ring_packet->indirect.offset};
+        }
+        if (Link::BackServed()) [[unlikely]] {
+            Link::Note(Link::Check::ListArgsMissing, "ConfigureDraw");
+        }
+        const auto [list_buffer, list_offset] = seam.Ref(
+            MemStage::Site::ListArgs, [&] { return buffer_cache.GetDrawIndirectBuffer(); });
+        return {list_buffer->Handle(), list_offset};
+    };
     if (mesh_emulation) {
         // The mesh program runs as a compute dispatch outside the render pass and writes the
         // triangles the draw then reads; both use the descriptor set committed here.
         scheduler.RequestOutsideRenderPassOperationContext();
+        // A list draw: its workgroup count stays on the card (MeshListPass).
+        MeshListPass* const list_pass = list_draw ? mesh_list_pass : nullptr;
+        MeshListPass::Draw list{};
+        if (list_pass != nullptr) {
+            const auto [words_buffer, words_offset] = list_words();
+            const MeshEmulationBuffer& args{mesh_task_buffers[2]};
+            list_pass->SetWords(list, words_buffer, words_offset);
+            const auto keep = buffer_cache.runtime.Player().NoteEmulatedListDraw(
+                words_buffer != VK_NULL_HANDLE ? args.buffer : VkBuffer{VK_NULL_HANDLE},
+                args.offset + Shader::Backend::SPIRV::MESH_EMULATION_DRAW_ARGS_OFFSET);
+            if (keep.buffer != VK_NULL_HANDLE) {
+                list_pass->SetKeep(list, keep.buffer, keep.offset);
+            }
+            for (size_t index = 0; index < mesh_task_buffers.size(); ++index) {
+                list.buffers[index] = {mesh_task_buffers[index].buffer,
+                                       mesh_task_buffers[index].offset,
+                                       mesh_task_buffers[index].size};
+            }
+            list.constants.has_task = mesh_emulation->has_task ? 1 : 0;
+            list.constants.max_count = mesh_groups;
+            list.constants.payload_words = mesh_emulation->payload_stride;
+            list.constants.capacity_words = mesh_capacity;
+            list.constants.block_words = mesh_emulation->block_words;
+            list.constants.vertices_per_group =
+                mesh_emulation->max_primitives * mesh_emulation->primitive_vertices;
+            list.constants.max_groups = device.GetMaxComputeWorkGroupCount()[0];
+        }
         if (!IsBuilt()) {
             scheduler.Record([this](vk::CommandBuffer) {
                 build->Wait(!worker_only_build || HeldDrawsClaimBuilds(), HeldDrawsBoostBuilds());
@@ -2835,16 +2883,57 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
             const u32 first{maxwell3d->draw_manager.draw_state.vertex_buffer.first};
             (stage_infos[0].is_task ? draw_base.task : draw_base.mesh) = first;
         }
-        scheduler.Record([this, descriptor_data, groups = mesh_groups, capacity = mesh_capacity,
+        // (No words, no workgroups: nothing is dispatched, and no draw follows.)
+        const bool no_words =
+            list_pass != nullptr &&
+            list.buffers[MeshListPass::Words].buffer == VK_NULL_HANDLE;
+        scheduler.Record([this, descriptor_data, groups = no_words ? 0U : mesh_groups,
+                          capacity = mesh_capacity,
                           task_buffers = mesh_task_buffers,
                           rescaling_data = rescaling.Data(), is_rescaling = texture_cache.IsRescaling(),
                           uses_render_area = render_area.uses_render_area,
-                          render_area_data = render_area.words, push_draw_base,
-                          draw_base](vk::CommandBuffer cmdbuf) {
+                          render_area_data = render_area.words, push_draw_base, draw_base,
+                          list_pass, list](vk::CommandBuffer cmdbuf) {
             mesh_descriptor_set = VK_NULL_HANDLE;
             const bool has_task{mesh_emulation->has_task};
-            if (!pipeline || !mesh_compute_pipeline || build->Failed() || groups == 0 ||
-                (has_task && (!task_compute_pipeline || !distribution_pipeline))) {
+            const bool ready{pipeline && mesh_compute_pipeline && !build->Failed() &&
+                             (!has_task || (task_compute_pipeline && distribution_pipeline))};
+            // Without its pipeline a list draw still keeps the front's copy of the words.
+            if (groups == 0 || (!ready && list_pass == nullptr)) {
+                return;
+            }
+            const auto memory_barrier = [&](VkAccessFlags src_access, VkAccessFlags dst_access,
+                                            VkPipelineStageFlags src_stages,
+                                            VkPipelineStageFlags dst_stages) {
+                const VkMemoryBarrier barrier{
+                    .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                    .pNext = nullptr,
+                    .srcAccessMask = src_access,
+                    .dstAccessMask = dst_access,
+                };
+                cmdbuf.PipelineBarrier(src_stages, dst_stages, 0, barrier);
+            };
+            // The scheduler orders earlier compute writes only before the next render pass
+            // (COMPUTE -> ALL_GRAPHICS); these dispatches run before it, and the programs read
+            // what the game's compute passes wrote (foliage instance lists, for one).
+            memory_barrier(VK_ACCESS_MEMORY_WRITE_BIT,
+                           VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                           vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER,
+                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+            // A list draw: the count from the card, as the first dispatch's arguments (and, with
+            // no task program to follow, the draw's).
+            VkDescriptorSet list_set{};
+            if (list_pass != nullptr) {
+                list_set = list_pass->CommitSet(list);
+                list_pass->Record(cmdbuf, list_set, list, 0);
+                memory_barrier(VK_ACCESS_SHADER_WRITE_BIT,
+                               VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT |
+                                   VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_HOST_READ_BIT,
+                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                               VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+                                   VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_HOST_BIT);
+            }
+            if (!ready) {
                 return;
             }
             const VkDescriptorSet descriptor_set{descriptor_allocator.Commit()};
@@ -2873,28 +2962,14 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
                 cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *pipeline_layout, 0,
                                           descriptor_set, nullptr);
             };
-            const auto memory_barrier = [&](VkAccessFlags src_access, VkAccessFlags dst_access,
-                                            VkPipelineStageFlags src_stages,
-                                            VkPipelineStageFlags dst_stages) {
-                const VkMemoryBarrier barrier{
-                    .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                    .pNext = nullptr,
-                    .srcAccessMask = src_access,
-                    .dstAccessMask = dst_access,
-                };
-                cmdbuf.PipelineBarrier(src_stages, dst_stages, 0, barrier);
-            };
-            // The scheduler orders earlier compute writes only before the next render pass
-            // (COMPUTE -> ALL_GRAPHICS); these dispatches run before it, and the programs read
-            // what the game's compute passes wrote (foliage instance lists, for one).
-            memory_barrier(VK_ACCESS_MEMORY_WRITE_BIT,
-                           VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
-                           vk::PIPELINE_STAGE_GRAPHICS_COMPUTE_TRANSFER,
-                           VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
             if (!has_task) {
                 cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *mesh_compute_pipeline);
                 bind_program_state();
-                cmdbuf.Dispatch(groups, 1, 1);
+                if (list_pass != nullptr) {
+                    cmdbuf.DispatchIndirect(task_buffers[2].buffer, task_buffers[2].offset);
+                } else {
+                    cmdbuf.Dispatch(groups, 1, 1);
+                }
                 memory_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                                VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);
@@ -2904,50 +2979,60 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
             //    word 1).
             cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *task_compute_pipeline);
             bind_program_state();
-            cmdbuf.Dispatch(groups, 1, 1);
+            if (list_pass != nullptr) {
+                cmdbuf.DispatchIndirect(task_buffers[2].buffer,
+                                        task_buffers[2].offset +
+                                            MeshListPass::ARGS_TASK_DISPATCH_OFFSET);
+            } else {
+                cmdbuf.Dispatch(groups, 1, 1);
+            }
             memory_barrier(VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
                            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
             // 2. Distribution: each task's first mesh workgroup, the draw's place in the output
             //    arena, and the mesh dispatch and draw arguments.
-            const VkDescriptorSet distribution_set{distribution_allocator.Commit()};
-            std::array<VkDescriptorBufferInfo, 4> buffer_infos{};
-            std::array<VkWriteDescriptorSet, 4> writes{};
-            for (u32 binding = 0; binding < 4; ++binding) {
-                buffer_infos[binding] = {
-                    .buffer = task_buffers[binding].buffer,
-                    .offset = task_buffers[binding].offset,
-                    .range = task_buffers[binding].size,
+            if (list_pass != nullptr) {
+                list_pass->Record(cmdbuf, list_set, list, 1);
+            } else {
+                const VkDescriptorSet distribution_set{distribution_allocator.Commit()};
+                std::array<VkDescriptorBufferInfo, 4> buffer_infos{};
+                std::array<VkWriteDescriptorSet, 4> writes{};
+                for (u32 binding = 0; binding < 4; ++binding) {
+                    buffer_infos[binding] = {
+                        .buffer = task_buffers[binding].buffer,
+                        .offset = task_buffers[binding].offset,
+                        .range = task_buffers[binding].size,
+                    };
+                    writes[binding] = {
+                        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                        .pNext = nullptr,
+                        .dstSet = distribution_set,
+                        .dstBinding = binding,
+                        .dstArrayElement = 0,
+                        .descriptorCount = 1,
+                        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                        .pImageInfo = nullptr,
+                        .pBufferInfo = &buffer_infos[binding],
+                        .pTexelBufferView = nullptr,
+                    };
+                }
+                device.GetLogical().UpdateDescriptorSets(writes, {});
+                const Shader::Backend::SPIRV::MeshEmulationDistributionConstants constants{
+                    .tasks = groups,
+                    .payload_words = mesh_emulation->payload_stride,
+                    .capacity_words = capacity,
+                    .block_words = mesh_emulation->block_words,
+                    .vertices_per_group =
+                        mesh_emulation->max_primitives * mesh_emulation->primitive_vertices,
+                    .max_groups = device.GetMaxComputeWorkGroupCount()[0],
                 };
-                writes[binding] = {
-                    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                    .pNext = nullptr,
-                    .dstSet = distribution_set,
-                    .dstBinding = binding,
-                    .dstArrayElement = 0,
-                    .descriptorCount = 1,
-                    .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
-                    .pImageInfo = nullptr,
-                    .pBufferInfo = &buffer_infos[binding],
-                    .pTexelBufferView = nullptr,
-                };
+                cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_pipeline);
+                cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_layout, 0,
+                                          distribution_set, nullptr);
+                cmdbuf.PushConstants(*distribution_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                                     sizeof(constants), &constants);
+                cmdbuf.Dispatch(1, 1, 1);
             }
-            device.GetLogical().UpdateDescriptorSets(writes, {});
-            const Shader::Backend::SPIRV::MeshEmulationDistributionConstants constants{
-                .tasks = groups,
-                .payload_words = mesh_emulation->payload_stride,
-                .capacity_words = capacity,
-                .block_words = mesh_emulation->block_words,
-                .vertices_per_group =
-                    mesh_emulation->max_primitives * mesh_emulation->primitive_vertices,
-                .max_groups = device.GetMaxComputeWorkGroupCount()[0],
-            };
-            cmdbuf.BindPipeline(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_pipeline);
-            cmdbuf.BindDescriptorSets(VK_PIPELINE_BIND_POINT_COMPUTE, *distribution_layout, 0,
-                                      distribution_set, nullptr);
-            cmdbuf.PushConstants(*distribution_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0,
-                                 sizeof(constants), &constants);
-            cmdbuf.Dispatch(1, 1, 1);
             // The host reads the arena counter once the submission finishes.
             memory_barrier(VK_ACCESS_SHADER_WRITE_BIT,
                            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT |
@@ -2964,29 +3049,11 @@ bool GraphicsPipeline::ConfigureDraw(const RescalingPushConstant& rescaling,
                            VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);
         });
     }
-    if (buffer_cache.runtime.Player().ListDrawArgsRequested()) {
-        // List draws (nx2_list_draw.h): outside the render pass, before the
-        // draw's counters start.
-        using Link = VideoCommon::MemoryStageLink;
-        MemStage& seam = buffer_cache.runtime.Seam();
-        const MemStage::DrawPacket* const ring_packet =
-            seam.HeldFromRing() ? seam.HeldDraw() : nullptr;
-        if (ring_packet != nullptr && (ring_packet->flags & MemStage::ListArgs) != 0) {
-            // FRITCHII_MEMSTAGE_LIST_DRAWS: GPUMem's fill bound the two words and took their
-            // buffer and offset where this call took them (GetDrawIndirectBuffer after the
-            // geometry section), at the same position in the stream.
-            buffer_cache.runtime.Player().RecordListDrawArgs(
-                ring_packet->indirect.buffer, ring_packet->indirect.offset, IsMeshPipeline());
-            Link::Get().NoteListDrawn();
-        } else {
-            if (Link::BackServed()) [[unlikely]] {
-                Link::Note(Link::Check::ListArgsMissing, "ConfigureDraw");
-            }
-            const auto [list_buffer, list_offset] = seam.Ref(
-                MemStage::Site::ListArgs, [&] { return buffer_cache.GetDrawIndirectBuffer(); });
-            buffer_cache.runtime.Player().RecordListDrawArgs(list_buffer->Handle(), list_offset,
-                                                             IsMeshPipeline());
-        }
+    if (list_draw && !mesh_emulation) {
+        // Outside the render pass, before the draw's counters start.
+        const auto [list_buffer, list_offset] = list_words();
+        buffer_cache.runtime.Player().RecordListDrawArgs(list_buffer, list_offset,
+                                                         IsMeshPipeline());
     }
     scheduler.RequestRenderpass(texture_cache.GetFramebuffer());
     if (writes_storage || key.state.xfb_enabled != 0) {

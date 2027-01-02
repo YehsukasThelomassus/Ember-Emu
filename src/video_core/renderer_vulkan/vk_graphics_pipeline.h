@@ -29,6 +29,7 @@
 #include "video_core/renderer_vulkan/vk_buffer_cache.h"
 #include "video_core/renderer_vulkan/vk_descriptor_buffer.h"
 #include "video_core/renderer_vulkan/vk_descriptor_pool.h"
+#include "video_core/renderer_vulkan/vk_mesh_list_pass.h"
 #include "video_core/renderer_vulkan/vk_pipeline_library.h"
 #include "video_core/renderer_vulkan/vk_texture_cache.h"
 #include "video_core/renderer_vulkan/vk_update_descriptor.h"
@@ -329,6 +330,7 @@ public:
         mesh_output_offset = offset;
         mesh_output_size = size;
         mesh_groups = groups;
+        mesh_list_pass = nullptr;
     }
 
     struct MeshEmulationBuffer {
@@ -345,6 +347,12 @@ public:
                                      u32 capacity_words) noexcept {
         mesh_task_buffers = {payload, offsets, args, counter};
         mesh_capacity = capacity_words;
+    }
+    /// The next Configure's workgroup count is the list's (nx2_list_draw.h): `pass` takes it from
+    /// the words on the card, up to the count the buffers above were made for. Without a task
+    /// program only the argument and counter buffers are used. After the two calls above.
+    void SetMeshEmulationList(MeshListPass* pass) noexcept {
+        mesh_list_pass = pass;
     }
 
     [[nodiscard]] bool MeshEmulationHasTask() const noexcept {
@@ -881,6 +889,7 @@ private:
     DescriptorAllocator distribution_allocator;
     std::array<MeshEmulationBuffer, 4> mesh_task_buffers{};
     u32 mesh_capacity{};
+    MeshListPass* mesh_list_pass{}; ///< the next draw is a list draw
 
     std::optional<PipelineBuild> build;
 };

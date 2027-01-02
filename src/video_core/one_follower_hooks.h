@@ -36,8 +36,8 @@ inline bool g_e_pipeline{};
 /// (rule 3) and R runs the emulation in PrepareDraw/Configure as it does for a lent one. Unset:
 /// on only on AMD's proprietary driver, where it was tested; elsewhere (NVIDIA Pascal and older,
 /// Intel iGPUs, RADV before RDNA2) they stay lent as in v6.2, since the rasterizer's staging pool
-/// R then uses has other users on E. 1 / 0 = posted / lent everywhere. Indirect and list emulated
-/// draws stay lent. First asked at a draw or in ReadSwitches, after the device named its driver.
+/// R then uses has other users on E. 1 / 0 = posted / lent everywhere. Indirect emulated draws
+/// stay lent, list draws too with FRITCHII_LIST_DRAW_EMULATED=0. First asked at a draw or in ReadSwitches, after the device named its driver.
 [[nodiscard]] inline bool EmulatedMeshPostable() noexcept {
     static const bool on = [] {
         const char* const value = std::getenv("FRITCHII_ONEF_MESH_EMU");

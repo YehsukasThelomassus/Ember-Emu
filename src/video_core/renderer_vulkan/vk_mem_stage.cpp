@@ -5624,6 +5624,19 @@ void MemPlayer::RecordListDrawArgs(VkBuffer source, VkDeviceSize offset, bool me
     list_draw_args = {*list_draw_buffer, args, mesh};
 }
 
+MemPlayer::ListKeepPlace MemPlayer::NoteEmulatedListDraw(VkBuffer args, VkDeviceSize offset) {
+    CheckBack("NoteEmulatedListDraw");
+    list_draw_args = {args, offset, false, true};
+    const u64 keep_id = list_draw_keep_id;
+    if (keep_id == 0 || args == VK_NULL_HANDLE) {
+        return {};
+    }
+    EnsureListKeepBuffer();
+    const u32 slot = static_cast<u32>(keep_id % LIST_KEEP_SLOTS);
+    list_keeps[slot] = {keep_id, scheduler.CurrentTick(), true, 2, {}};
+    return {*list_keep_buffer, VkDeviceSize{slot} * LIST_KEEP_SLOT_BYTES};
+}
+
 void MemPlayer::EnsureListKeepBuffer() {
     if (list_keep_buffer) {
         return;
@@ -5633,7 +5646,7 @@ void MemPlayer::EnsureListKeepBuffer() {
         .pNext = nullptr,
         .flags = 0,
         .size = VkDeviceSize{LIST_KEEP_SLOTS} * LIST_KEEP_SLOT_BYTES,
-        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .queueFamilyIndexCount = 0,
         .pQueueFamilyIndices = nullptr,
