@@ -9,7 +9,7 @@ Ember runs, then pick it under **Emulation > Configure > Controls**, or let Auto
 | DualShock 4, DualSense | USB, Bluetooth | Motion, rumble. DualSense: haptics that follow the frequency, over USB |
 | Switch Pro Controller, Joy-Con | Bluetooth, USB | Motion, rumble |
 | Switch 2 Pro Controller | USB, Bluetooth LE | Motion, rumble |
-| Joy-Con 2 | In the charging grip over USB, or wireless through the separate program JoyCon2Link (Controls > Advanced > *JoyCon2Link Direct*) | Motion, rumble, mouse sensor for games that use it |
+| Joy-Con 2 | In the charging grip over USB, or wireless through the separate program JoyCon2Link (Controls > Advanced > *Joy-Con 2 through JoyCon2Link*) | Motion, rumble, mouse sensor for games that use it |
 | Anything else SDL 3 knows | | Whatever SDL reports |
 
 - **Motion aiming:** in Ocarina of Time the game's own "Aim with Motion Controls" works with every controller that has a gyro.
