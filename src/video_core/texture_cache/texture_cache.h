@@ -3136,8 +3136,9 @@ void TextureCache<P>::SweepColdImages() {
         const int keep_learned =
             VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_cold_sweep_keep_learned,
                                              "FRITCHII_COLD_SWEEP_KEEP_LEARNED", 1);
-        if (keep_learned > 0 && !superseded && LearnedWriteback(image)) {
-            const bool newer = keep_learned < 2 && ColdSuperseded(image_id, image);
+        if (keep_learned > 0 && LearnedWriteback(image)) {
+            const bool newer =
+                keep_learned < 2 && (superseded || ColdSuperseded(image_id, image));
             if (!newer && total_used_memory < expected_memory &&
                 frame_tick - lru_cache.Tick(image.lru_index) < ColdKeepLearnedFrames &&
                 keep_fits(image)) {
