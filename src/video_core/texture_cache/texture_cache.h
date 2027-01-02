@@ -6037,6 +6037,10 @@ bool TextureCache<P>::UploadWrittenLayers(Image& image) {
         if (layers.empty() || layers.size() == num_layers) {
             return false;
         }
+        if (True(image.flags & ImageFlagBits::AcceleratedUpload) &&
+            !runtime.CanAccelerateImageUploadLayers(image)) {
+            return false; // the whole array again
+        }
         UploadLayers(image, layers);
         return true;
     } else {

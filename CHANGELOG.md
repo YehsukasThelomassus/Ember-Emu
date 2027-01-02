@@ -60,6 +60,7 @@ with AVX2.
 - When the graphics driver refuses work because memory is short, Ember waits for the card and tries again before it gives up.
 - Aimed at stutter, and not yet measured in the game: large textures stay on cards with 14 GB or more, a compute shader that
   isn't ready no longer stops the game, large textures are decoded in smaller steps, and less work interrupts the game's threads.
+- Large texture arrays that a game changes layer by layer can no longer break on Radeon cards (Lichii's danieljesus found it).
 - Shaders now wait for texture uploads and copies in every case. Before, a texture could be read a moment too early.
 - Ocarina of Time: the temporal upscaler stays on in views where it used to fall back to the game's own, and the item menu
   should close without a black flash above 60 fps.
