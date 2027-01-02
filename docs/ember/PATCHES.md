@@ -131,10 +131,15 @@ in the game, the patch stays out and Ember says why. `FRITCHII_EMBER_MOUSE=0` tu
   command list. Fritchii feeds that number straight into the draw, but only with native mesh shaders, which are off on Radeon because
   they hang the driver. So there the emulator waited for the card to read the number back, for every such draw. Now a small program on
   the card passes it on. Tested on the RX 6950 XT with made-up counts. `FRITCHII_LIST_DRAW_EMULATED=0` turns it off.
+  Measured on and off in the same build, four pairs of 45 seconds: 113.6 against 111.0 frames per second (95 % interval of the
+  difference: -0.2 to +4.6 %, so not settled). The typical slowest frame of a second was 10.8 against 11.5 ms (off is 0.5 to 12.3 %
+  longer). Stutters did not differ. The card was about 90 % busy in both, so this place leaves the processor side little to win.
 - 2D copies to memory that isn't mapped (`unmapped_writer.h`). Ocarina of Time sends about one a frame in the place we test in. It can't
   change anything, but its target has no address, so the emulator took it for a write to anywhere. From then on, each read of data
   the card had written waited for everything before it. Such a copy is now known by its unmapped target, as long as the memory map stays
   the same. `FRITCHII_UNMAPPED_BLITS=0` turns it off.
+  Measured the same way: no clear difference in frame rate, lows or stutters. Processor time per frame was 71.2 ms with it and 72.2 ms
+  without (0.0 to 2.8 %).
 
 ## Credit that must stay
 
