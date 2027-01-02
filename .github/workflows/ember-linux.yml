@@ -122,7 +122,7 @@ jobs:
           elif [ "$JOB" = sanitize ]; then
             flags+=(
               -DBUILD_TESTING=ON -DYUZU_TESTS=ON -DENABLE_QT=OFF
-              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -DZSTD_ASAN_DONT_POISON_WORKSPACE=1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function -fno-sanitize-recover=undefined"
+              "-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g1 -DZSTD_ASAN_DONT_POISON_WORKSPACE=1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize=vptr,function"
               "-DCMAKE_C_FLAGS_RELEASE=-O1 -g1 -fno-omit-frame-pointer -fsanitize=address"
             )
             link+=" -fsanitize=address,undefined"
@@ -188,7 +188,10 @@ jobs:
           failed=0
           for program in $CHECKED; do
             echo "== $program"
-            xvfb-run -a --server-args="-screen 0 1280x720x24" "build/out/bin/$program" || failed=1
+            xvfb-run -a --server-args="-screen 0 1280x720x24" "build/out/bin/$program" > "$RUNNER_TEMP/$program.log" 2>&1 || failed=1
+            # Undefined behavior doesn't end the program, so that one run shows all of it.
+            if grep -q 'runtime error:' "$RUNNER_TEMP/$program.log"; then failed=1; fi
+            head -c 400000 "$RUNNER_TEMP/$program.log"
           done
           exit "$failed"
 
