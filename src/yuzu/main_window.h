@@ -361,6 +361,7 @@ private:
     void SetupSigInterrupts();
     static void HandleSigInterrupt(int);
     void OnSigInterruptNotifierActivated();
+    void CloseWithoutAsking(int dialogs_left);
 #endif
     void SetGamemodeEnabled(bool state);
 
