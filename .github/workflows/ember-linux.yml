@@ -74,7 +74,7 @@ jobs:
           curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
           echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM main" | sudo tee /etc/apt/sources.list.d/llvm.list > /dev/null
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends $PACKAGES "clang-$LLVM" "lld-$LLVM" "llvm-$LLVM" "g++-$GCC"
+          sudo apt-get install -y -q --no-install-recommends $PACKAGES "clang-$LLVM" "lld-$LLVM" "llvm-$LLVM" "libclang-rt-$LLVM-dev" "g++-$GCC"
           "clang-$LLVM" --version
           echo "GCC_DIR=/usr/lib/gcc/$(gcc -dumpmachine)/$GCC" >> "$GITHUB_ENV"
 
