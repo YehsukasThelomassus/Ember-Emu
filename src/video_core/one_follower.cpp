@@ -1240,9 +1240,18 @@ void RenderMain(std::stop_token stop) {
                 0, VideoCore::Nx2Debug::SwitchValue(VideoCore::Nx2Debug::g_onef_r_spin,
                                                     "FRITCHII_ONEF_R_SPIN",
                                                     static_cast<int>(SpinLimit))));
+            static const bool doze = (Common::HardwareWaitSites() & Common::HwWaitRender) != 0 &&
+                                     Common::HardwareWaitMode() != 0;
+            // FRITCHII_HWWAIT_GPU: 64 pauses' time at once, and the next packet ends it.
+            static const u32 slice = doze ? Common::PauseCycles() * 64 : 0;
             for (u32 spins = 0; sent == g.read_at && !stop.stop_requested(); ++spins) {
                 if (spins < spin_limit) {
-                    Pause();
+                    if (doze) {
+                        Common::HardwareWaitWhileEqual(g.sent, sent, slice);
+                        spins += 63;
+                    } else {
+                        Pause();
+                    }
                 } else {
                     g.r_sleeping.store(true, std::memory_order_seq_cst);
                     const u32 seen = g.r_wake.load(std::memory_order_seq_cst);

@@ -6539,6 +6539,16 @@ only, and only where CPUID says the CPU has the instruction and the wall clock i
 - Log: "FRITCHII_HWWAIT=N: spin waits use UMWAIT (C0.1) | MWAITX | off, this CPU has no usable
   hardware wait (CPU: WAITPKG yes/no, MONITORX yes/no, TSC clock yes/no)" (Common, Info) once.
 
+### FRITCHII_HWWAIT_GPU
+
+FRITCHII_HWWAIT_GPU (boot, bits, default 0; Ember). Waits of the GPU threads that use the hardware
+wait of FRITCHII_HWWAIT (MWAITX on AMD, UMWAIT on Intel) in place of PAUSE. Unmeasured.
+- 1 = the front waits for the back (the site FRITCHII_HWWAIT has), 2 = the render thread R has no
+  packet, 4 = the back has no words. 7 = all.
+- The length of the spin phase stays about the same, and so does the sleep after it. The thread still
+  counts as busy in Task Manager. The gain, if any, is for the other thread of the same core.
+- MWAITX is asked for no C-state (hint 0xF0), for the quickest wake.
+
 ### FRITCHII_JIT_CHAIN
 
 FRITCHII_JIT_CHAIN (boot, bits, default 0; Fable A 2.2). Off with cycle counting (single core).
