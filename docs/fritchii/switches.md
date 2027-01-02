@@ -7650,6 +7650,18 @@ waits, host waits over 2 s (must be 0; each logged every 2 s with both queues' t
   when no other download covers the read's range; any other landing waits for the main tick as
   before. Off (0 or 1): nothing changes, one load per read download.
 
+### FRITCHII_PASS_TIMES
+
+FRITCHII_PASS_TIMES=1 (boot, diagnostic, default 0; Ember, vk_pass_times.h): which render passes and
+dispatches the graphics card spends its time on. Needs FRITCHII_SLOW_GPU on (the default). Every 10 s
+a table, the longest first ("Pass times: ms/s, share, uses/s, us each, draws: what").
+- A GPU timestamp after each render pass, each dispatch and what lies between them, written once all
+  work before it has finished. A step's time is what it added to the end of the work before it: the
+  times add up to the busy time, and a step that ran beside a longer one counts little.
+- Passes of one or two draws are told apart by their programs, others by size and render pass.
+- 127 steps a submission; what comes past them counts as "between". The stamps themselves cost time:
+  compare frame rates without this.
+
 ### FRITCHII_SUBMIT_TIMES
 
 FRITCHII_SUBMIT_TIMES=1 (read at first use, diagnostic, default 0; vk_submit_times.h): turns

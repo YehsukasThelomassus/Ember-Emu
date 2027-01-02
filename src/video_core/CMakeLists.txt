@@ -337,6 +337,8 @@ add_library(video_core STATIC
     renderer_vulkan/vk_sim_gpu_slow.h
     renderer_vulkan/vk_sim_link_hog.cpp
     renderer_vulkan/vk_sim_link_hog.h
+    renderer_vulkan/vk_pass_times.cpp
+    renderer_vulkan/vk_pass_times.h
     renderer_vulkan/vk_submit_times.cpp
     renderer_vulkan/vk_submit_times.h
     renderer_vulkan/vk_swapchain.cpp
